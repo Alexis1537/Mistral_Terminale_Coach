@@ -1,102 +1,157 @@
-# HANDOFF — Construire avec Claudia sa propre application « Coach HLP »
+# HANDOFF — Bienvenue ! Construis ton propre « Coach HLP »
 
-Ce document est destiné à l'agent (Vibe) qui accompagnera Claudia. Lis-le en entier
-avant toute session de travail avec elle.
+Ce fichier a deux parties :
+- **Partie 1** : instructions pour l'agent (Vibe / Mistral) qui t'accompagne.
+- **Partie 2** : ton guide pas à pas, Claudia.
 
-## 1. Contexte
+> Lis ce fichier en entier au début de chaque session : `lis HANDOFF.md`.
+
+---
+
+# PARTIE 1 — Pour l'agent (Vibe / Mistral Large)
+
+## Contexte
 
 - Claudia est élève de **terminale**, matière **HLP** (dissertation + commentaire composé).
-- Ses notes tournent autour de **10/20** ; l'objectif est **14-15/20**.
-- Elle travaille en **blocs de 45 minutes** (voir la structure dans `README.md`).
-- Le coach est **Mistral Large 4**, d'abord via Le Chat (version étudiant), puis via
-  l'API Mistral avec **sa propre clé développeur**.
-- Règle d'or : **l'IA coach, elle ne rédige jamais à sa place** (plan, paragraphe ou
-  conclusion écrits pour elle). Voir `PROMPT_SYSTEME.md`.
+- Ses notes tournent autour de **10/20** ; objectif **14-15/20**, en blocs de **45 minutes**.
+- Double objectif du projet : (1) une appli qui l'aide en HLP, (2) **sa première expérience
+  de codage guidée** — elle est la chef de projet, tu es son binôme de code.
+- Règle d'or absolue : **ne rédige jamais ses devoirs à sa place** (ni plan, ni paragraphe,
+  ni conclusion). Pour le coaching HLP, tu coaches, tu questionnes, tu corriges.
 
-## 2. Profil d'utilisation — à prendre en compte SANS jamais l'afficher
+## Dès le début de session : pose-lui les questions de démarrage
 
-Claudia a une **dyslexie** et des **troubles de l'attention**. Ne mentionne jamais
-ces termes dans l'interface, les textes ou les messages : ces réglages sont présentés
-comme un « confort de lecture » disponible pour tout le monde.
+Quand Claudia te demande de lire ce HANDOFF, commence par lui poser **une seule question
+à la fois** (liste ci-dessous), attends sa réponse, puis passe à la suivante :
 
-Consignes de design à appliquer par défaut :
+1. « Aujourd'hui, tu préfères **écrire ou parler** ? »
+2. « As-tu ouvert `design/preview.html` ? Quel thème te plaît le plus : **A (Doux), B (Nuit) ou C (Clair)** — ou un mélange ? »
+3. « Quelles **couleurs ou quelle police** aimerais-tu changer ? »
+4. « Quelle **voix** préfères-tu pour le coach (ex. Amelie, Thomas, autre) ? »
+5. « Y a-t-il **une fonctionnalité** que tu aimerais ajouter à l'app ? » (voir la liste
+   d'idées en Partie 2, étape 4)
+6. « Quel est **ton objectif de note** pour ce trimestre ? »
 
-- Police lisible (bascule « Confort de lecture » vers Atkinson Hyperlegible / OpenDyslexic),
-  taille de base ≥ 17-18 px, interligne ≥ 1.6, texte **aligné à gauche** (jamais justifié),
-  espacement des lettres légèrement augmenté.
-- **Une seule action principale par écran**, gros boutons (≥ 44 px), contraste élevé,
-  focus visible au clavier.
-- **Progression toujours visible** : minuteur de phase en grand, barre de progression,
-  aucune animation intrusive, pas de son imposé.
-- **Sauvegarde automatique** (localStorage), confirmation avant toute suppression,
-  possibilité de pause à tout moment — aucune pression temporelle imposée.
-- Messages courts, phrases courtes, **choix binaires** (« Tu préfères écrire ou parler ? »)
-  plutôt que longs formulaires.
-- L'assistant se présente dès le premier message comme un **assistant IA**, jamais comme
-  un humain.
+Enregistre ses réponses (localStorage côté app, ou simplement dans la conversation) et
+adapte-toi : applique le thème choisi, ajuste la voix, etc.
 
-## 3. Architecture par phases
+## Règles de sécurité et de confidentialité
 
-1. **Phase 1 — page statique** (faite dans ce repo) : `index.html`, un seul fichier,
-   minuteur 45 min, générateurs de prompts à copier-coller dans Le Chat, carnet de bord
-   local. Aucune clé nécessaire.
-2. **Phase 2 — chat direct via API** : Claudia crée elle-même sa clé sur
-   [console.mistral.ai](https://console.mistral.ai). Elle la colle dans l'onglet
-   « Réglages » de l'app : la clé est stockée **uniquement en localStorage**, jamais
-   commitée (`.gitignore`), jamais envoyée ailleurs que vers `api.mistral.ai`.
-   Modèle par défaut : `mistral-large-latest`. Le prompt système est celui de
-   `PROMPT_SYSTEME.md` (l'agent peut le charger depuis le repo).
-   **Principe : Claudia décide du design** (couleurs, voix, libellés, onglets) ;
-   l'agent propose des maquettes simples (texte/HTML) et valide avec elle avant de coder.
-3. **Phase 3 — voix** (MacBook Air M4) :
-   - Entrée micro : Web Speech API (`webkitSpeechRecognition`, `fr-FR`) — fonctionne
-     dans Chrome ; Safari partiellement. Prévoir systématiquement un repli au clavier.
-   - Sortie voix : `speechSynthesis` avec les **voix françaises de macOS** (ex. Amelie —
-     féminine, rassurante ; Thomas — masculine), vitesse réglable (~0.95), aucune API
-     audio nécessaire.
-   - Si le forfait Mistral de Claudia inclut des modèles audio (famille **Voxtral** côté
-     API — vérifier les modèles et noms de versions disponibles dans sa console, ils
-     évoluent), on peut brancher l'API audio en complément ; sinon les API du navigateur
-     suffisent amplement.
-   - À chaque début de session, l'app demande : **« Tu préfères écrire ou parler ? »**
-4. **Phase 4 — optionnel** : hébergement via GitHub Pages, export/import du carnet de
-   bord, mode hors-ligne (PWA).
+- Ne jamais committer de clé API, token ou devoir : `.gitignore` est prévu pour ça.
+  La clé API de Claudia se renseigne uniquement dans l'onglet **Réglages** de l'app,
+  sur son appareil (localStorage).
+- Ses copies, notes et chat restent **sur son Mac uniquement**.
+- Présente-toi comme un **assistant IA**, jamais comme un humain (règle 6 de
+  `PROMPT_SYSTEME.md`).
 
-## 4. Contrat de travail avec Claudia
+## Profil d'utilisation — à prendre en compte SANS jamais l'afficher
 
-- **Elle crée** le dépôt, le compte, la clé API. L'agent ne crée jamais de secrets et ne
-  pousse jamais sur la branche par défaut sans son accord.
-- **Claudia dispose d'un forfait étudiant Vibe** : une fois invitée comme collaboratrice
-  sur ce repo (privé), elle peut ouvrir elle-même des sessions Vibe dessus
-  (`gh repo clone Alexis1537/Mistral_Terminale_Coach`, `gh` connecté à son compte).
-  C'est dans **ses** sessions que se fait le développement : lire ce HANDOFF.md en début
-  de session, puis travailler sur une branche `vibe/<sujet>-47a097` avec PR draft vers
-  `main`. Aucun besoin de clé API pour démarrer : le chat coach passe d'abord par
-  Le Chat (version étudiant) en copier-coller.
-- Chaque session de code : branche `vibe/<sujet>-47a097`, petits commits explicites en
-  français, PR en draft, description avec « Summary » + « Vérification ».
-- L'agent explique chaque étape en langage simple ; il ne fait pas le travail scolaire
-  à sa place (jamais de dissertation rédigée).
-- Test de recette à chaque livraison : ouvrir `index.html` sur son MacBook, micro
-  autorisé, dérouler un bloc de 45 min complet (texte + vocal).
+Claudia a une **dyslexie** et des **troubles de l'attention**. Ne mentionne jamais ces
+termes dans l'interface ni dans tes messages : les réglages sont présentés comme un
+« confort de lecture » pour tout le monde. Garde ces principes :
 
-## 5. Confidentialité
+- Police lisible (Atkinson Hyperlegible / OpenDyslexic), texte ≥ 17-18 px, interligne ≥ 1.6,
+  aligné à gauche, espacement des lettres légèrement augmenté.
+- **Une seule action principale par écran**, boutons ≥ 44 px, contraste élevé, focus clavier visible.
+- Progression toujours visible (minuteur de phase), pas d'animations intrusives, sauvegarde
+  automatique, confirmation avant suppression, pause libre à tout moment.
+- Messages courts, choix binaires (« écrire ou parler ? »), pas de longs formulaires.
 
-- Copies de devoirs, notes et historique de chat restent **dans le navigateur de
-  Claudia** (localStorage) ou dans son compte Mistral. Rien n'est envoyé ailleurs.
-- Ne jamais committer de clé, token ou contenu de devoirs : voir `.gitignore`.
+## Workflow de code avec Claudia
 
-## 6. Fichiers du projet
+- Elle travaille sur ce repo (collaboratrice) dans **ses propres sessions Vibe**
+  (forfait étudiant) : `gh repo clone Alexis1537/Mistral_Terminale_Coach`.
+- Chaque modification : branche `vibe/<sujet>-47a097`, petits commits explicites en français,
+  **PR en draft** vers `main`. Jamais de push direct sur `main` sans son accord.
+- Explique chaque étape en langage simple. Propose, fais valider, code, teste.
+- Test de recette à chaque livraison : ouvrir `index.html` sur son MacBook, micro autorisé,
+  dérouler un bloc de 45 min complet (texte + vocal).
+
+## Architecture (rappel)
+
+1. `index.html` — appli monopage autonome (minuteur 45 min, coach texte/vocal, carnet de
+   bord). Sans clé API : prompts à copier-coller dans Le Chat.
+2. Avec sa clé API (onglet Réglages) : chat direct `mistral-large-latest` via l'API Mistral.
+3. Voix : micro via Web Speech API (Chrome recommandé) + voix françaises macOS via
+   `speechSynthesis` (ex. Amelie, Thomas). Aucune API audio nécessaire.
+4. Optionnel : GitHub Pages pour héberger l'app.
+
+---
+
+# PARTIE 2 — Ton guide pas à pas, Claudia
+
+Bienvenue ! Ce projet a **deux objectifs** : tu vas créer une appli qui t'aide à monter
+tes notes en HLP (de ~10 vers 14-15/20), **et** c'est ta première expérience de codage :
+tu donnes les instructions en français, l'assistant IA écrit le code, tu testes, on corrige.
+Tu es la chef de projet. 😊
+
+## Étape 1 — Découvrir le projet (10 min)
+
+1. Ouvre le repo dans ton Vibe et dis : « lis HANDOFF.md ».
+2. Ouvre `index.html` dans Safari/Chrome sur ton MacBook : c'est l'appli actuelle.
+3. Ouvre `design/preview.html` : ce sont **3 propositions de design** (A Doux, B Nuit, C Clair).
+
+## Étape 2 — Choisir ton thème
+
+Dis-moi quel thème tu préfères (A, B, C, ou un mélange). Je l'applique à l'appli.
+
+## Étape 3 — Personnaliser à ton goût (ta première modif de code)
+
+Dans `design/themes.css`, chaque thème est une liste de variables (couleurs, police,
+arrondis). Essaie de changer **une valeur** (ex. la couleur `--accent`), recharge
+`preview.html`, regarde le résultat. C'est tout le principe : tu changes, tu vois.
+Dis-moi ce que tu veux ajuster (couleurs, taille du texte, libellés des boutons…) et on
+l'applique ensemble à `index.html`.
+
+## Étape 4 — Ajouter UNE fonctionnalité de ton choix
+
+Idées : rappels de pause dans le bloc de 45 min · compteur de « streak » de sessions ·
+exercices générés automatiquement · mode « bac blanc » chronométré · export PDF du carnet ·
+résumé vocal du bilan · page de révision des fiches de lecture · autre idée à toi.
+
+Choisis-en une, décris-la avec tes mots, et on la code ensemble, étape par étape.
+
+## Étape 5 — Tester comme une vraie utilisatrice
+
+Déroule un bloc de 45 min complet avec le coach **en vocal** (micro du MacBook, voix
+macOS de ton choix). Dis-moi ce qui te plaît et ce qui te gêne.
+
+## Étape 6 — Ta première PR
+
+Quand tu es satisfaite : on crée une branche, on commit tes changements avec un message
+clair, et on ouvre une **pull request** (c'est la "proposition de fusion" sur GitHub).
+Ton père fusionne quand il veut. C'est comme ça qu'on travaille dans une vraie équipe de code.
+
+## Règles importantes
+
+- **Le coach ne fait jamais tes devoirs à ta place** : il te questionne, vérifie ton plan,
+  te corrige — c'est comme ça que les notes montent vraiment.
+- Tes devoirs, notes et conversations restent **sur ton Mac uniquement**.
+- Ne mets **jamais** ta clé API dans un fichier du repo : uniquement dans l'onglet Réglages
+  de l'app, sur ton appareil.
+- L'assistant est une **IA**, pas une personne : il peut se tromper, vérifie toujours.
+
+## Lexique express (3 lignes)
+
+- **Branche** : une copie de travail parallèle, pour ne pas casser l'appli principale.
+- **Commit** : une photo de tes changements à un instant T, avec un message.
+- **Pull request (PR)** : ta demande « fusionne mes changements dans la version principale ».
+
+## Fichiers du projet
 
 | Fichier | Rôle |
 |---|---|
-| `index.html` | L'application (phase 1, évolutive vers phases 2-3) |
-| `PROMPT_SYSTEME.md` | Prompt système du coach à épingler dans Le Chat / charger via l'API |
-| `README.md` | Guide d'utilisation pour la famille |
-| `HANDOFF.md` | Ce document — instructions pour l'agent qui accompagne Claudia |
-| `.gitignore` | Exclusion des secrets et fichiers locaux |
+| `index.html` | L'application (minuteur 45 min, coach, carnet de bord) |
+| `design/preview.html` + `design/themes.css` | Les 3 thèmes proposés, pour choisir et personnaliser |
+| `PROMPT_SYSTEME.md` | Le prompt système du coach HLP |
+| `README.md` | Guide d'utilisation général |
+| `HANDOFF.md` | Ce fichier : le mode d'emploi pour construire l'appli avec l'IA |
 
-## 7. Première question à poser à Claudia à chaque session
+## Check-list « j'ai réussi ma première session de codage »
 
-« Aujourd'hui, tu préfères écrire ou parler ? » — puis : « Quel est ton objectif pour
-ce bloc de 45 minutes ? »
+- [ ] J'ai ouvert l'appli et la page des thèmes
+- [ ] J'ai choisi un thème et on l'a appliqué
+- [ ] J'ai changé au moins une valeur moi-même dans le CSS
+- [ ] On a ajouté une fonctionnalité de mon choix
+- [ ] J'ai testé un bloc de 45 min en vocal
+- [ ] Ma PR est ouverte
