@@ -96,9 +96,11 @@ termes dans l'interface ni dans tes messages : les réglages sont présentés co
   `index.html` dans le Finder. Ne lui demande jamais d'ouvrir un terminal.
 - Pour le visuel sans ouvrir de navigateur : MCP **Playwright** en local (transport `stdio`).
   Ajout UNE SEULE FOIS sur la machine où tourne Vibe, dans un terminal :
-  `vibe mcp add playwright --transport stdio --command npx --arg -y --arg @playwright/mcp@latest`
-  (écrit dans `config.toml` ; Chromium s'installe au premier lancement). Vérifier dans la
-  session avec `/mcp` — les outils `playwright_*` apparaissent.
+  `vibe mcp add playwright --transport stdio --command npx --arg=-y --arg=@playwright/mcp@latest`
+  (forme `--arg=-y` obligatoire : avec un espace, `-y` est pris pour un flag et la commande
+  échoue avec « unexpected argument '-y' »). Ça écrit le serveur dans `config.toml` ;
+  Chromium s'installe au premier lancement. Vérifier dans la session avec `/mcp` — les
+  outils `playwright_*` apparaissent.
   ⚠️ Ne PAS passer par le formulaire « Custom MCP Connector » de Studio : il exige une URL
   (serveur MCP distant) et refuse les commandes `npx` (« Invalid URL »).
   Une fois actif, l'agent ouvre les pages lui-même et montre les captures **dans le chat** —
@@ -155,7 +157,7 @@ Les skills du dossier `skills/` te guident à chaque étape : `design-interview`
    « charge les skills du dossier `skills/` ».
 5. Pour voir les pages **sans jamais ouvrir de navigateur toi-même** : le MCP **Playwright**
    est configuré une fois pour toutes sur le Mac (par ton papa, commande
-   `vibe mcp add playwright --transport stdio --command npx --arg -y --arg @playwright/mcp@latest`).
+   `vibe mcp add playwright --transport stdio --command npx --arg=-y --arg=@playwright/mcp@latest`).
    L'agent ouvre alors les pages lui-même, fait des captures d'écran et te les montre
    **dans le chat** — le skill `wow-design` l'utilise automatiquement dès qu'il est actif.
 
