@@ -91,7 +91,11 @@ termes dans l'interface ni dans tes messages : les réglages sont présentés co
 ## Workflow de code avec Claudia
 
 - Elle travaille sur ce repo (collaboratrice) dans **ses propres sessions Vibe**
-  (forfait étudiant) : `gh repo clone Alexis1537/Mistral_Terminale_Coach`.
+  (forfait étudiant). **Zéro terminal pour elle** : GitHub Desktop (clone en un clic)
+  ou bouton **Code → Download ZIP** sur la page GitHub du repo, puis double-clic sur
+  `index.html` dans le Finder. Ne lui demande jamais d'ouvrir un terminal.
+- Pour le visuel sans ouvrir de navigateur : MCP **Playwright** (`npx @playwright/mcp@latest`)
+  dans sa session Vibe — l'agent ouvre les pages lui-même et montre les captures dans le chat.
 - Chaque modification : branche `vibe/<sujet>-47a097`, petits commits explicites en français,
   **PR en draft** vers `main`. Jamais de push direct sur `main` sans son accord.
 - Explique chaque étape en langage simple. Propose, fais valider, code, teste.
@@ -132,11 +136,20 @@ Les skills du dossier `skills/` te guident à chaque étape : `design-interview`
 (les questions à te poser), `wow-design` (maquettes + captures d'écran),
 `ui-mockup` (personnalisation), `feature-wizard` (ta première fonctionnalité).
 
-## Étape 1 — Découvrir le projet (10 min)
+## Étape 1 — Découvrir le projet (10 min, ZÉRO terminal)
 
-1. Ouvre le repo dans ton Vibe et dis : « lis HANDOFF.md ».
-2. Ouvre `index.html` dans Safari/Chrome sur ton MacBook : c'est l'appli actuelle.
-3. Ouvre `design/preview.html` : ce sont **3 propositions de design** (A Doux, B Nuit, C Clair).
+1. Récupère le projet **sans ouvrir de terminal** :
+   - sur la page GitHub du repo : bouton **Code → Download ZIP**, puis dézippe ; ou
+   - avec **GitHub Desktop** : File → Clone repository → `Alexis1537/Mistral_Terminale_Coach`.
+2. Dans le **Finder**, double-clique sur `index.html` : l'appli s'ouvre dans Safari/Chrome.
+3. Double-clique aussi sur `design/preview.html` et `design/accueil.html` : ce sont les
+   **3 propositions de design** (A Doux, B Nuit, C Clair) à comparer.
+4. Dans ta session Vibe sur ce projet, dis : « lis HANDOFF.md » et
+   « charge les skills du dossier `skills/` ».
+5. Pour voir les pages **sans jamais ouvrir de navigateur toi-même** : ajoute le MCP
+   **Playwright** à Vibe (`npx @playwright/mcp@latest`). L'agent ouvre alors les pages
+   lui-même, fait des captures d'écran et te les montre **dans le chat** — le skill
+   `wow-design` l'utilise automatiquement dès qu'il est disponible.
 
 ## Étape 2 — Choisir ton thème
 
