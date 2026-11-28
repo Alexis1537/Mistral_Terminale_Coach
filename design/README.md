@@ -1,6 +1,10 @@
 # Propositions de design pour Claudia
 
-Ouvrir **`preview.html`** dans le navigateur du MacBook et comparer les trois thèmes :
+Ouvrir **`preview.html`** dans le navigateur du MacBook et comparer les trois thèmes.
+Ouvrir aussi **`accueil.html`** : variante « page d'accueil » (hero + bouton principal
+« Démarrer le bloc » + 3 cartes) rendue dans les 3 thèmes — exemple concret de ce que
+produit le skill `wow-design` (étapes 1-3 : variantes à comparer avant captures
+d'écran dans `design/shots/`).
 
 | Thème | Ambiance | Pourquoi |
 |---|---|---|

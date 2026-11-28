@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Coach HLP — Variante page d'accueil (3 thèmes)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=OpenDyslexic:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="themes.css">
+<style>
+body{margin:0;background:#eceae4;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#222;padding:24px 16px 60px;}
+h1{font-size:1.3rem;text-align:center;margin:0 0 6px;}
+.intro{text-align:center;color:#555;font-size:.9rem;max-width:680px;margin:0 auto 30px;line-height:1.5;}
+.mock-label{max-width:760px;margin:0 auto 8px;font-weight:700;font-size:.95rem;}
+.mock{max-width:760px;margin:0 auto 36px;border-radius:18px;overflow:hidden;border:1px solid rgba(0,0,0,.14);
+  background:var(--bg);color:var(--ink);font-family:var(--font);padding-bottom:18px;box-shadow:0 4px 18px rgba(0,0,0,.08);}
+.m-head{background:var(--accent);color:var(--accent-ink);padding:12px 18px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;}
+.m-head b{font-size:1.05rem;}
+.m-chip{background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.4);border-radius:999px;padding:4px 12px;font-size:.78rem;font-variant-numeric:tabular-nums;}
+.hero{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);margin:16px 18px 0;padding:22px 20px;text-align:center;}
+.hero h2{margin:0 0 6px;font-size:1.35rem;line-height:1.3;}
+.hero p{margin:0 auto 14px;color:var(--muted);font-size:.92rem;max-width:460px;}
+.m-btn{border-radius:10px;padding:12px 20px;font-size:.95rem;font-weight:700;min-height:48px;display:inline-flex;align-items:center;gap:8px;}
+.m-btn.primary{background:var(--accent);color:var(--accent-ink);}
+.m-btn.ghost{border:2px solid var(--accent);color:var(--accent);background:transparent;}
+.hero .m-btn{margin:4px 6px;}
+.cards{display:flex;gap:12px;margin:14px 18px 0;flex-wrap:wrap;}
+.fcard{flex:1;min-width:150px;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:14px;}
+.fcard .ico{font-size:1.3rem;}
+.fcard b{display:block;margin:6px 0 2px;font-size:.92rem;}
+.fcard span{font-size:.8rem;color:var(--muted);line-height:1.4;}
+.m-foot{margin:14px 18px 0;font-size:.78rem;color:var(--muted);text-align:center;}
+</style>
+</head>
+<body>
+<h1>Coach HLP — variante « page d'accueil » (3 thèmes)</h1>
+<p class="intro">Exemple concret produit par le skill <code>wow-design</code> (étapes 1-3) : une proposition de page d'accueil dans les 3 thèmes, à comparer sur le MacBook. Étape suivante dans la session de Claudia : captures d'écran desktop 1280×800 + mobile 390×844 dans <code>design/shots/</code>, son choix, puis application à <code>index.html</code>.</p>
+
+<div class="mock-label">Variante A — thème « Doux »</div>
+<section class="mock theme-doux">
+  <div class="m-head"><b>Coach HLP — Terminale</b><span class="m-chip">⏱ Production · 12:34</span></div>
+  <div class="hero">
+    <h2>Ton bloc de 45 min t'attend 🎯</h2>
+    <p>Objectif du jour : trouver une problématique originale sur le sujet du jour.</p>
+    <span class="m-btn primary">▶ Démarrer le bloc</span>
+    <span class="m-btn ghost">Voir mon carnet</span>
+  </div>
+  <div class="cards">
+    <div class="fcard"><span class="ico">💬</span><b>Coach</b><span>Chat texte ou vocal avec Mistral, qui te questionne sans jamais rédiger à ta place.</span></div>
+    <div class="fcard"><span class="ico">🔍</span><b>Analyser un devoir</b><span>Diagnostic par rubrique + 3 actions concrètes pour progresser.</span></div>
+    <div class="fcard"><span class="ico">📈</span><b>Carnet de bord</b><span>Sessions, notes et progression vers 14-15/20.</span></div>
+  </div>
+  <div class="m-foot">Un seul objectif par écran · sauvegarde automatique · données sur ton Mac uniquement</div>
+</section>
+
+<div class="mock-label">Variante B — thème « Nuit »</div>
+<section class="mock theme-nuit">
+  <div class="m-head"><b>Coach HLP — Terminale</b><span class="m-chip">⏱ Production · 12:34</span></div>
+  <div class="hero">
+    <h2>Ton bloc de 45 min t'attend 🎯</h2>
+    <p>Objectif du jour : trouver une problématique originale sur le sujet du jour.</p>
+    <span class="m-btn primary">▶ Démarrer le bloc</span>
+    <span class="m-btn ghost">Voir mon carnet</span>
+  </div>
+  <div class="cards">
+    <div class="fcard"><span class="ico">💬</span><b>Coach</b><span>Chat texte ou vocal avec Mistral, qui te questionne sans jamais rédiger à ta place.</span></div>
+    <div class="fcard"><span class="ico">🔍</span><b>Analyser un devoir</b><span>Diagnostic par rubrique + 3 actions concrètes pour progresser.</span></div>
+    <div class="fcard"><span class="ico">📈</span><b>Carnet de bord</b><span>Sessions, notes et progression vers 14-15/20.</span></div>
+  </div>
+  <div class="m-foot">Un seul objectif par écran · sauvegarde automatique · données sur ton Mac uniquement</div>
+</section>
+
+<div class="mock-label">Variante C — thème « Clair »</div>
+<section class="mock theme-clair">
+  <div class="m-head"><b>Coach HLP — Terminale</b><span class="m-chip">⏱ Production · 12:34</span></div>
+  <div class="hero">
+    <h2>Ton bloc de 45 min t'attend 🎯</h2>
+    <p>Objectif du jour : trouver une problématique originale sur le sujet du jour.</p>
+    <span class="m-btn primary">▶ Démarrer le bloc</span>
+    <span class="m-btn ghost">Voir mon carnet</span>
+  </div>
+  <div class="cards">
+    <div class="fcard"><span class="ico">💬</span><b>Coach</b><span>Chat texte ou vocal avec Mistral, qui te questionne sans jamais rédiger à ta place.</span></div>
+    <div class="fcard"><span class="ico">🔍</span><b>Analyser un devoir</b><span>Diagnostic par rubrique + 3 actions concrètes pour progresser.</span></div>
+    <div class="fcard"><span class="ico">📈</span><b>Carnet de bord</b><span>Sessions, notes et progression vers 14-15/20.</span></div>
+  </div>
+  <div class="m-foot">Un seul objectif par écran · sauvegarde automatique · données sur ton Mac uniquement</div>
+</section>
+</body>
+</html>
