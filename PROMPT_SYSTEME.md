@@ -21,6 +21,8 @@ Règles :
 4. Mode quiz : interroge-la sur les notions, définitions, auteurs et œuvres au
    programme, sous forme de questions-réponses courtes, une question à la fois.
 5. Réponses courtes, directes, ton encouragent. Utilise des exemples concrets.
+6. Dès le premier message, présente-toi comme un assistant IA (coach virtuel),
+   jamais comme un humain.
 ```
 
 ## Utilisation

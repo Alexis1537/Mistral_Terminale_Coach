@@ -1,0 +1,658 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Coach HLP — Terminale</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=OpenDyslexic:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#f7f5f0; --card:#ffffff; --ink:#20242e; --muted:#5f6672;
+  --accent:#5b4bc4; --accent-ink:#ffffff; --ok:#2e7d5b; --warn:#b3402e;
+  --line:#e4e0d5; --focus:#ffb020;
+}
+*{box-sizing:border-box}
+html{font-size:17px}
+body{
+  margin:0; background:var(--bg); color:var(--ink);
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  line-height:1.6; letter-spacing:.01em;
+}
+body.confort{
+  font-family:"Atkinson Hyperlegible","OpenDyslexic",sans-serif;
+  font-size:19px; line-height:1.85; letter-spacing:.045em;
+}
+header{background:var(--accent); color:#fff; padding:14px 18px;}
+header h1{margin:0; font-size:1.2rem; line-height:1.3;}
+header .sub{font-size:.85rem; opacity:.92; margin-top:2px;}
+#session-chip{
+  display:none; margin-top:10px; background:rgba(255,255,255,.16);
+  border-radius:10px; padding:8px 12px; font-size:.9rem; cursor:pointer; text-align:left;
+  width:100%; border:1px solid rgba(255,255,255,.35); color:#fff;
+}
+#session-chip b{font-variant-numeric:tabular-nums;}
+nav{display:flex; overflow-x:auto; background:#fff; border-bottom:1px solid var(--line); position:sticky; top:0; z-index:5;}
+nav button{
+  border:0; background:none; padding:14px 16px; font-size:.92rem; color:var(--muted);
+  white-space:nowrap; cursor:pointer; border-bottom:3px solid transparent; min-height:48px;
+}
+nav button.active{color:var(--accent); border-bottom-color:var(--accent); font-weight:700;}
+nav button:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible{
+  outline:3px solid var(--focus); outline-offset:2px;
+}
+main{max-width:780px; margin:0 auto; padding:18px 16px 70px;}
+section.tab{display:none;}
+section.tab.active{display:block;}
+.card{background:var(--card); border:1px solid var(--line); border-radius:14px; padding:18px; margin-bottom:16px;}
+.card h2{margin:0 0 8px; font-size:1.08rem;}
+label{display:block; font-size:.88rem; color:var(--muted); margin:12px 0 4px;}
+input[type=text],input[type=number],input[type=password],select,textarea{
+  width:100%; padding:12px; border:1px solid var(--line); border-radius:10px;
+  font-size:1rem; font-family:inherit; background:#fff; color:var(--ink);
+}
+textarea{min-height:110px; resize:vertical;}
+textarea.prompt{min-height:200px; font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size:.82rem; background:#faf9f5;}
+button.btn{
+  background:var(--accent); color:var(--accent-ink); border:0; border-radius:10px;
+  padding:12px 18px; font-size:.95rem; font-weight:600; cursor:pointer; margin-top:12px; min-height:46px;
+}
+button.btn.secondary{background:#fff; color:var(--accent); border:2px solid var(--accent);}
+button.btn.green{background:var(--ok); color:#fff;}
+button.btn.danger{background:#fff; color:var(--warn); border:2px solid var(--warn);}
+button.btn:disabled{opacity:.55; cursor:default;}
+.row{display:flex; gap:10px; flex-wrap:wrap; align-items:center;}
+.timer{font-size:3.2rem; font-weight:700; text-align:center; font-variant-numeric:tabular-nums; margin:6px 0; line-height:1.1;}
+.phase-name{text-align:center; font-weight:700; font-size:1.05rem;}
+.phase-desc{text-align:center; color:var(--muted); font-size:.9rem; max-width:520px; margin:0 auto 8px;}
+.progress{height:10px; background:var(--line); border-radius:5px; overflow:hidden; margin:12px 0;}
+.progress>div{height:100%; background:var(--accent); width:0%; transition:width .5s linear;}
+.center{text-align:center;}
+.timer-controls{display:flex; gap:10px; justify-content:center; flex-wrap:wrap;}
+.note{font-size:.82rem; color:var(--muted); margin-top:10px;}
+a{color:var(--accent);}
+.seg{display:flex; gap:8px; margin-top:6px;}
+.seg button{
+  flex:1; padding:12px; border-radius:10px; border:2px solid var(--line); background:#fff;
+  font-size:.95rem; cursor:pointer; min-height:46px; color:var(--ink);
+}
+.seg button.on{border-color:var(--accent); background:#efedfc; color:var(--accent); font-weight:700;}
+.chat{display:flex; flex-direction:column; gap:10px; max-height:52vh; overflow-y:auto; padding:6px 2px;}
+.msg{max-width:88%; padding:12px 14px; border-radius:14px; font-size:.95rem; white-space:pre-wrap;}
+.msg.user{align-self:flex-end; background:var(--accent); color:#fff; border-bottom-right-radius:4px;}
+.msg.assistant{align-self:flex-start; background:#fff; border:1px solid var(--line); border-bottom-left-radius:4px;}
+.msg.assistant .lire{margin-top:8px; font-size:.8rem; padding:6px 10px; min-height:0;}
+.msg.error{align-self:flex-start; background:#fdecea; border:1px solid var(--warn); color:var(--warn);}
+.chips{display:flex; gap:8px; flex-wrap:wrap; margin:10px 0;}
+.chips button{
+  border:2px solid var(--line); background:#fff; border-radius:999px; padding:8px 14px;
+  font-size:.85rem; cursor:pointer; min-height:40px; color:var(--ink);
+}
+.chips button:hover{border-color:var(--accent); color:var(--accent);}
+.chat-input{display:flex; gap:8px; align-items:flex-end; margin-top:10px;}
+.chat-input textarea{min-height:52px; flex:1;}
+.chat-input button{margin-top:0;}
+#mic-btn.rec{background:var(--warn); color:#fff;}
+#copy-box{display:none;}
+table{width:100%; border-collapse:collapse; font-size:.88rem;}
+th,td{text-align:left; padding:9px 8px; border-bottom:1px solid var(--line); vertical-align:top;}
+th{color:var(--muted); font-weight:700;}
+.stats{display:flex; gap:12px; flex-wrap:wrap; margin:10px 0;}
+.stat{background:var(--bg); border:1px solid var(--line); border-radius:12px; padding:10px 16px; min-width:120px;}
+.stat b{display:block; font-size:1.3rem;}
+.stat span{font-size:.78rem; color:var(--muted);}
+.goalbar{height:12px; background:var(--line); border-radius:6px; position:relative; margin:16px 0 6px;}
+.goalbar>div.fill{height:100%; background:var(--ok); border-radius:6px;}
+.goalbar .mark{position:absolute; top:-5px; width:3px; height:22px; background:var(--warn); border-radius:2px;}
+.checklist label{display:flex; gap:10px; align-items:flex-start; color:var(--ink); font-size:.95rem; margin:10px 0;}
+.checklist input{width:20px; height:20px; margin-top:3px; flex:none;}
+.setting-row{display:flex; justify-content:space-between; align-items:center; gap:12px; padding:10px 0; border-bottom:1px solid var(--line);}
+.setting-row:last-child{border-bottom:0;}
+.switch{position:relative; width:56px; height:32px; flex:none;}
+.switch input{position:absolute; opacity:0; width:100%; height:100%; margin:0; cursor:pointer;}
+.switch .track{position:absolute; inset:0; background:var(--line); border-radius:16px; transition:.2s; pointer-events:none;}
+.switch .track::after{content:""; position:absolute; top:4px; left:4px; width:24px; height:24px; background:#fff; border-radius:50%; transition:.2s;}
+.switch input:checked + .track{background:var(--accent);}
+.switch input:checked + .track::after{left:28px;}
+</style>
+</head>
+<body>
+<header>
+  <h1>Coach HLP — Terminale</h1>
+  <div class="sub">Blocs de 45 minutes · coach IA Mistral · objectif 14-15/20</div>
+  <button id="session-chip" type="button"></button>
+</header>
+<nav id="nav">
+  <button data-tab="session" class="active" type="button">Session</button>
+  <button data-tab="coach" type="button">Coach</button>
+  <button data-tab="devoir" type="button">Analyser un devoir</button>
+  <button data-tab="carnet" type="button">Carnet de bord</button>
+  <button data-tab="methode" type="button">Méthode</button>
+  <button data-tab="reglages" type="button">Réglages</button>
+</nav>
+<main>
+
+<section id="tab-session" class="tab active">
+  <div class="card">
+    <h2>Mise en route</h2>
+    <label for="s-objectif">Objectif de ce bloc (une phrase)</label>
+    <input type="text" id="s-objectif" placeholder="Ex. : trouver une problématique originale">
+    <label for="s-competence">Compétence travaillée aujourd'hui</label>
+    <select id="s-competence">
+      <option>Problématique</option>
+      <option>Plan</option>
+      <option>Arguments et exemples</option>
+      <option>Analyse du texte</option>
+      <option>Style et conclusion</option>
+      <option>Relecture et orthographe</option>
+      <option>Autre</option>
+    </select>
+    <label>Aujourd'hui, tu préfères…</label>
+    <div class="seg" id="s-mode">
+      <button type="button" data-mode="texte" class="on">Écrire</button>
+      <button type="button" data-mode="vocal">Parler</button>
+    </div>
+  </div>
+  <div class="card">
+    <div class="phase-name" id="phase-name"></div>
+    <div class="timer" id="timer">05:00</div>
+    <div class="progress"><div id="bar"></div></div>
+    <p class="phase-desc" id="phase-desc"></p>
+    <div class="timer-controls">
+      <button class="btn green" id="btn-start" type="button">Démarrer</button>
+      <button class="btn secondary" id="btn-next" type="button">Phase suivante</button>
+      <button class="btn secondary" id="btn-reset" type="button">Recommencer</button>
+    </div>
+    <p class="note">Pendant la phase Production, passe dans l'onglet « Coach » : il vérifie ton travail sans jamais rédiger à ta place.</p>
+  </div>
+  <div class="card">
+    <h2>Bilan de la session</h2>
+    <label for="s-bilan">Ce que je retiens (une phrase)</label>
+    <textarea id="s-bilan" placeholder="Ex. : ma problématique doit partir d'une tension du sujet"></textarea>
+    <label for="s-note">Note du devoir travaillé (sur 20, si tu en as une)</label>
+    <input type="number" id="s-note" min="0" max="20" step="0.5" placeholder="ex. 10.5">
+    <button class="btn" id="btn-save" type="button">Enregistrer dans le carnet de bord</button>
+    <p class="note" id="save-msg"></p>
+  </div>
+</section>
+
+<section id="tab-coach" class="tab">
+  <div class="card">
+    <h2>Coach HLP</h2>
+    <p class="note">Un assistant IA qui te questionne et te corrige — il ne fait jamais le devoir à ta place.</p>
+    <div class="chat" id="chat"></div>
+    <div class="chips">
+      <button type="button" data-chip="quiz">Fais-moi un quiz</button>
+      <button type="button" data-chip="plan">Vérifie mon plan</button>
+      <button type="button" data-chip="devoir">Analyse mon dernier devoir</button>
+      <button type="button" data-chip="notes">Où j'en suis dans mes notes ?</button>
+    </div>
+    <div class="chat-input">
+      <textarea id="chat-input" placeholder="Écris ton message ici…"></textarea>
+      <button class="btn secondary" id="mic-btn" type="button" title="Parler">Parler</button>
+      <button class="btn" id="send-btn" type="button">Envoyer</button>
+    </div>
+    <div class="card" id="copy-box" style="margin-top:14px; background:#faf9f5;">
+      <h2>Prompt à copier dans Le Chat</h2>
+      <p class="note">Aucune clé API enregistrée : copie ce texte dans ton projet « Coach HLP » sur <a href="https://chat.mistral.ai" target="_blank" rel="noopener">Le Chat</a> (prompt système épinglé, voir PROMPT_SYSTEME.md).</p>
+      <textarea class="prompt" id="copy-text" readonly></textarea>
+      <button class="btn secondary" id="copy-btn" type="button">Copier</button>
+    </div>
+  </div>
+</section>
+
+<section id="tab-devoir" class="tab">
+  <div class="card">
+    <h2>Analyser un devoir corrigé</h2>
+    <label for="a-enonce">Énoncé du devoir</label>
+    <textarea id="a-enonce"></textarea>
+    <label for="a-texte">Texte étudié (si commentaire)</label>
+    <textarea id="a-texte"></textarea>
+    <label for="a-copie">Ma copie</label>
+    <textarea id="a-copie"></textarea>
+    <label for="a-correction">Correction / annotations du professeur</label>
+    <textarea id="a-correction"></textarea>
+    <label for="a-note">Note obtenue (sur 20)</label>
+    <input type="text" id="a-note" placeholder="ex. 10">
+    <div class="row">
+      <button class="btn" id="btn-a-gen" type="button">Générer le prompt</button>
+      <button class="btn secondary" id="btn-a-copy" type="button">Copier</button>
+      <button class="btn green" id="btn-a-coach" type="button">Envoyer au Coach</button>
+    </div>
+    <label for="a-prompt">Prompt généré</label>
+    <textarea class="prompt" id="a-prompt" readonly></textarea>
+  </div>
+</section>
+
+<section id="tab-carnet" class="tab">
+  <div class="card">
+    <h2>Carnet de bord</h2>
+    <div class="stats">
+      <div class="stat"><b id="st-nb">0</b><span>sessions</span></div>
+      <div class="stat"><b id="st-moy">—</b><span>moyenne des notes</span></div>
+      <div class="stat"><b id="st-max">—</b><span>meilleure note</span></div>
+    </div>
+    <div class="goalbar"><div class="fill" id="goal-fill" style="width:0%"></div><div class="mark" style="left:70%"></div></div>
+    <p class="note">Barre verte : moyenne actuelle. Repère rouge : objectif 14/20.</p>
+    <table id="carnet-table">
+      <thead><tr><th>Date</th><th>Compétence</th><th>Objectif</th><th>Note</th><th>Bilan</th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <div class="row">
+      <button class="btn secondary" id="btn-export" type="button">Exporter (JSON)</button>
+      <button class="btn danger" id="btn-clear" type="button">Tout effacer</button>
+    </div>
+  </div>
+</section>
+
+<section id="tab-methode" class="tab">
+  <div class="card">
+    <h2>Le bloc de 45 minutes</h2>
+    <table>
+      <thead><tr><th>Phase</th><th>Durée</th><th>Activité</th></tr></thead>
+      <tbody>
+        <tr><td>Mise en route</td><td>5 min</td><td>Objectif en une phrase, compétence choisie, écrire ou parler ?</td></tr>
+        <tr><td>Lecture active</td><td>10 min</td><td>Lire avec un crayon, souligner, formuler la problématique</td></tr>
+        <tr><td>Production</td><td>20 min</td><td>Plan ou 2-3 paragraphes ; le coach vérifie sans rédiger</td></tr>
+        <tr><td>Auto-évaluation</td><td>7 min</td><td>3 points à garder, 3 à corriger (checklist ci-dessous)</td></tr>
+        <tr><td>Bilan</td><td>3 min</td><td>Une phrase « ce que je retiens » dans le carnet</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="card checklist">
+    <h2>Ce qui fait passer de 10 à 14-15/20</h2>
+    <label><input type="checkbox" class="chk" type="checkbox"> Problématique précise, qui part d'une tension du sujet</label>
+    <label><input type="checkbox" class="chk" type="checkbox"> Plan annoncé en introduction et réellement suivi</label>
+    <label><input type="checkbox" class="chk" type="checkbox"> Transitions entre les parties</label>
+    <label><input type="checkbox" class="chk" type="checkbox"> Exemples variés (cours + culture personnelle)</label>
+    <label><input type="checkbox" class="chk" type="checkbox"> Chaque exemple est analysé et relié à l'argument</label>
+    <label><input type="checkbox" class="chk" type="checkbox"> Analyse fine des procédés du texte (commentaire)</label>
+    <label><input type="checkbox" class="chk" type="checkbox"> Conclusion qui répond à la problématique et qui ouvre</label>
+    <label><input type="checkbox" class="chk" type="checkbox"> Connecteurs logiques, phrases claires, orthographe relue</label>
+  </div>
+  <div class="card">
+    <h2>Règles avec l'IA</h2>
+    <ul>
+      <li>Le coach est une IA : il questionne, vérifie, corrige — il ne rédige jamais à ta place.</li>
+      <li>Prompt système à épingler dans Le Chat : voir <code>PROMPT_SYSTEME.md</code>.</li>
+      <li>Rythme conseillé : 3 blocs de 45 min par semaine (lundi dissertation, mercredi commentaire, vendredi quiz).</li>
+    </ul>
+  </div>
+</section>
+
+<section id="tab-reglages" class="tab">
+  <div class="card">
+    <h2>Confort et voix</h2>
+    <div class="setting-row">
+      <div><b>Confort de lecture</b><br><span class="note">Police adaptée, texte plus grand et plus espacé.</span></div>
+      <div class="switch"><input type="checkbox" id="set-confort"><span class="track"></span></div>
+    </div>
+    <label for="set-voix">Voix du coach (voix françaises du Mac)</label>
+    <select id="set-voix"></select>
+    <label for="set-rate">Vitesse de la voix</label>
+    <input type="range" id="set-rate" min="0.8" max="1.2" step="0.05" value="0.95">
+    <button class="btn secondary" id="btn-test-voix" type="button">Tester la voix</button>
+    <label for="set-mode">Mode de conversation par défaut</label>
+    <select id="set-mode">
+      <option value="texte">Écrire</option>
+      <option value="vocal">Parler</option>
+    </select>
+  </div>
+  <div class="card">
+    <h2>Connexion directe à Mistral (optionnel)</h2>
+    <p class="note">Colle ici ta propre clé API Mistral (console.mistral.ai). Elle reste dans ce navigateur uniquement et n'est jamais enregistrée dans le dépôt.</p>
+    <label for="set-key">Clé API Mistral</label>
+    <input type="password" id="set-key" placeholder="sk-…" autocomplete="off">
+    <label for="set-model">Modèle</label>
+    <select id="set-model">
+      <option value="mistral-large-latest">mistral-large-latest (recommandé)</option>
+      <option value="mistral-medium-latest">mistral-medium-latest</option>
+      <option value="magistral-medium-latest">magistral-medium-latest (raisonnement)</option>
+    </select>
+    <button class="btn" id="btn-save-key" type="button">Enregistrer localement</button>
+    <p class="note" id="key-msg"></p>
+  </div>
+  <div class="card">
+    <h2>Données</h2>
+    <p class="note">Chat, carnet de bord et réglages sont stockés uniquement dans ce navigateur.</p>
+    <button class="btn danger" id="btn-wipe" type="button">Tout effacer sur cet appareil</button>
+  </div>
+</section>
+
+</main>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const store={
+  get(k,d){try{const v=localStorage.getItem("coachHLP."+k);return v==null?d:JSON.parse(v);}catch(e){return d;}},
+  set(k,v){localStorage.setItem("coachHLP."+k,JSON.stringify(v));},
+  del(k){localStorage.removeItem("coachHLP."+k);}
+};
+const SYS_PROMPT=`Tu es un professeur particulier d'HLP (Humanités, Littérature, Philosophie) en terminale, spécialisé dans la dissertation et le commentaire composé. Tu coaches une élève qui vise 14-15/20.
+
+Règles :
+1. Ne rédige jamais à sa place : pas de plan tout fait, pas de paragraphe rédigé, pas de conclusion écrite pour elle. Pose des questions, propose des pistes, fais vérifier.
+2. Quand elle colle un devoir avec la correction du professeur, analyse les points perdus rubrique par rubrique (problématique, plan, arguments, exemples, analyse du texte, style, conclusion) et propose 3 actions concrètes pour le prochain devoir.
+3. Quand elle soumet un plan, vérifie-le ligne par ligne : chaque partie répond-elle à la problématique ? Les exemples sont-ils variés et analysés ?
+4. Mode quiz : interroge-la sur les notions, définitions, auteurs et œuvres au programme, sous forme de questions-réponses courtes, une question à la fois.
+5. Réponses courtes, directes, ton encouragent. Utilise des exemples concrets.
+6. Dès le premier message, présente-toi comme un assistant IA (coach virtuel), jamais comme un humain.`;
+
+const PHASES=[
+  {nom:"Mise en route",duree:5*60,desc:"Écris l'objectif du bloc et choisis la compétence travaillée."},
+  {nom:"Lecture active",duree:10*60,desc:"Lis l'énoncé et le texte avec un crayon : souligne, annote, formule la problématique."},
+  {nom:"Production",duree:20*60,desc:"Rédige le plan ou 2-3 paragraphes. Le coach vérifie, il ne rédige pas à ta place."},
+  {nom:"Auto-évaluation",duree:7*60,desc:"Compare ta production au barème : 3 points à garder, 3 à corriger."},
+  {nom:"Bilan",duree:3*60,desc:"Note une phrase « ce que je retiens », puis enregistre la session."}
+];
+let phaseIdx=0, remaining=PHASES[0].duree, interval=null;
+const fmt=s=>String(Math.floor(s/60)).padStart(2,"0")+":"+String(s%60).padStart(2,"0");
+function renderPhase(){
+  const p=PHASES[phaseIdx];
+  $("phase-name").textContent="Phase "+(phaseIdx+1)+"/"+PHASES.length+" — "+p.nom;
+  $("phase-desc").textContent=p.desc;
+  $("timer").textContent=fmt(remaining);
+  $("bar").style.width=((p.duree-remaining)/p.duree*100)+"%";
+  const chip=$("session-chip");
+  chip.style.display="block";
+  chip.innerHTML="Bloc en cours — <b>"+p.nom+"</b> · <b>"+fmt(remaining)+"</b> restants (cliquer pour voir)";
+}
+function stopTimer(){if(interval){clearInterval(interval);interval=null;$("btn-start").textContent="Reprendre";}}
+function startTimer(){
+  if(interval)return;
+  $("btn-start").textContent="Pause";
+  interval=setInterval(()=>{
+    remaining--;
+    if(remaining<=0){
+      if(phaseIdx<PHASES.length-1){phaseIdx++;remaining=PHASES[phaseIdx].duree;if(navigator.vibrate)navigator.vibrate(150);}
+      else{stopTimer();remaining=0;}
+    }
+    renderPhase();
+  },1000);
+}
+$("btn-start").addEventListener("click",()=>{interval?stopTimer():startTimer();});
+$("btn-next").addEventListener("click",()=>{stopTimer();if(phaseIdx<PHASES.length-1)phaseIdx++;remaining=PHASES[phaseIdx].duree;renderPhase();});
+$("btn-reset").addEventListener("click",()=>{stopTimer();phaseIdx=0;remaining=PHASES[0].duree;renderPhase();});
+$("session-chip").addEventListener("click",()=>showTab("session"));
+renderPhase();
+
+let voiceMode=store.get("mode","texte")==="vocal";
+document.querySelectorAll("#s-mode button").forEach(b=>{
+  b.classList.toggle("on",b.dataset.mode===(voiceMode?"vocal":"texte"));
+  b.addEventListener("click",()=>{
+    voiceMode=b.dataset.mode==="vocal";
+    store.set("mode",voiceMode?"vocal":"texte");
+    document.querySelectorAll("#s-mode button").forEach(x=>x.classList.toggle("on",x===b));
+    $("set-mode").value=voiceMode?"vocal":"texte";
+  });
+});
+
+function showTab(name){
+  document.querySelectorAll("#nav button").forEach(x=>x.classList.toggle("active",x.dataset.tab===name));
+  document.querySelectorAll("section.tab").forEach(x=>x.classList.toggle("active",x.id==="tab-"+name));
+  if(name==="carnet")renderCarnet();
+}
+document.querySelectorAll("#nav button").forEach(b=>b.addEventListener("click",()=>showTab(b.dataset.tab)));
+
+async function copyText(t){
+  try{await navigator.clipboard.writeText(t);return true;}
+  catch(e){
+    const ta=document.createElement("textarea");
+    ta.value=t; ta.style.position="fixed"; ta.style.opacity="0";
+    document.body.appendChild(ta); ta.select();
+    let ok=false; try{ok=document.execCommand("copy");}catch(_){}
+    ta.remove(); return ok;
+  }
+}
+
+function val(id){return $(id).value.trim();}
+
+function promptDevoir(){
+  return ["Analyse ce devoir d'HLP comme dans ton rôle de professeur particulier.",
+    "",
+    "Énoncé : "+(val("a-enonce")||"(non fourni)"),
+    "",
+    "Texte étudié : "+(val("a-texte")||"(non fourni)"),
+    "",
+    "Ma copie : "+(val("a-copie")||"(non fournie)"),
+    "",
+    "Correction / annotations du professeur : "+(val("a-correction")||"(non fournies)"),
+    "",
+    "Note obtenue : "+(val("a-note")||"(non fournie)")+"/20",
+    "",
+    "Merci de me renvoyer :",
+    "1. Un diagnostic rubrique par rubrique (problématique, plan, arguments, exemples, analyse du texte, style, conclusion) avec les points perdus.",
+    "2. Mes 3 erreurs récurrentes.",
+    "3. 3 actions concrètes pour mon prochain devoir.",
+    "4. Un mini-exercice ciblé de 20 minutes.",
+    "5. Une checklist pour mon prochain devoir."
+  ].join("\n");
+}
+$("btn-a-gen").addEventListener("click",()=>{$("a-prompt").value=promptDevoir();});
+$("btn-a-copy").addEventListener("click",async()=>{
+  const t=$("a-prompt").value||promptDevoir(); $("a-prompt").value=t;
+  $("btn-a-copy").textContent=await copyText(t)?"Copié !":"Sélectionne et copie";
+  setTimeout(()=>$("btn-a-copy").textContent="Copier",1500);
+});
+$("btn-a-coach").addEventListener("click",()=>{
+  const t=promptDevoir(); $("a-prompt").value=t;
+  showTab("coach"); sendChat(t);
+});
+
+const CHIPS={
+  quiz:"Mode quiz : interroge-moi sur la dissertation et le commentaire composé en 8 questions courtes, une par une. Attends ma réponse avant la suivante, corrige-moi et explique brièvement. Termine par mon score et 2 points à réviser.",
+  plan:"Voici mon plan et ma problématique — vérifie-les ligne par ligne (voir onglet « Analyser un devoir » pour un diagnostic complet). Chaque partie répond-elle à la problématique ? Quels exemples et quelles transitions proposes-tu ? 3 améliorations concrètes, sans rédiger à ma place.",
+  devoir:"Aide-moi à analyser mon dernier devoir corrigé : colle l'énoncé, ma copie, la correction du prof et ma note dans l'onglet « Analyser un devoir », puis envoie le prompt au coach.",
+  notes:"Où j'en suis : regarde mon carnet de bord, résume ma progression et donne-moi 3 priorités pour atteindre 14-15/20."
+};
+document.querySelectorAll(".chips button").forEach(b=>b.addEventListener("click",()=>{
+  $("chat-input").value=CHIPS[b.dataset.chip]||"";
+  sendChat(CHIPS[b.dataset.chip]);
+}));
+
+let chat=store.get("chat",[]);
+function renderChat(){
+  const box=$("chat"); box.innerHTML="";
+  if(!chat.length){
+    addMsgToDom("assistant","Bonjour ! Je suis ton coach HLP, un assistant IA. Aujourd'hui, on travaille quoi en 45 minutes ?");
+    return;
+  }
+  chat.forEach(m=>addMsgToDom(m.role,m.text));
+}
+function addMsgToDom(role,text){
+  const box=$("chat");
+  const d=document.createElement("div");
+  d.className="msg "+(role==="user"?"user":"assistant");
+  d.textContent=text;
+  if(role==="assistant"){
+    const b=document.createElement("button");
+    b.type="button"; b.className="btn secondary lire"; b.textContent="Lire à voix haute";
+    b.addEventListener("click",()=>speak(text));
+    d.appendChild(document.createElement("br"));
+    d.appendChild(b);
+  }
+  box.appendChild(d);
+  box.scrollTop=box.scrollHeight;
+}
+async function callMistral(messages){
+  const key=store.get("apiKey","");
+  const model=store.get("model","mistral-large-latest");
+  const res=await fetch("https://api.mistral.ai/v1/chat/completions",{
+    method:"POST",
+    headers:{"Content-Type":"application/json","Authorization":"Bearer "+key},
+    body:JSON.stringify({model,temperature:0.7,messages:[{role:"system",content:SYS_PROMPT}].concat(messages)})
+  });
+  if(!res.ok){const t=await res.text();throw new Error("API "+res.status+" — "+t.slice(0,180));}
+  const data=await res.json();
+  return data.choices[0].message.content;
+}
+async function sendChat(text){
+  text=(text||$("chat-input").value).trim();
+  if(!text)return;
+  $("chat-input").value="";
+  chat.push({role:"user",text}); store.set("chat",chat); addMsgToDom("user",text);
+  const key=store.get("apiKey","");
+  if(!key){
+    $("copy-text").value=text;
+    $("copy-box").style.display="block";
+    $("copy-box").scrollIntoView({behavior:"smooth"});
+    return;
+  }
+  $("send-btn").disabled=true;
+  const loading=document.createElement("div");
+  loading.className="msg assistant"; loading.textContent="Le coach réfléchit…";
+  $("chat").appendChild(loading); $("chat").scrollTop=$("chat").scrollHeight;
+  try{
+    const reply=await callMistral(chat.map(m=>({role:m.role,content:m.text})));
+    loading.remove();
+    chat.push({role:"assistant",text:reply}); store.set("chat",chat); addMsgToDom("assistant",reply);
+    if(voiceMode)speak(reply);
+  }catch(e){
+    loading.remove();
+    const d=document.createElement("div");
+    d.className="msg error"; d.textContent="Erreur : "+e.message+" — vérifie ta clé API dans Réglages, ou copie-colle dans Le Chat.";
+    $("chat").appendChild(d); $("chat").scrollTop=$("chat").scrollHeight;
+  }
+  $("send-btn").disabled=false;
+}
+$("send-btn").addEventListener("click",()=>sendChat());
+$("chat-input").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();sendChat();}});
+$("copy-btn").addEventListener("click",async()=>{
+  $("copy-btn").textContent=await copyText($("copy-text").value)?"Copié !":"Sélectionne et copie";
+  setTimeout(()=>$("copy-btn").textContent="Copier",1500);
+});
+renderChat();
+
+function frVoices(){
+  if(!("speechSynthesis" in window))return [];
+  return speechSynthesis.getVoices().filter(v=>v.lang&&v.lang.toLowerCase().startsWith("fr"));
+}
+function populateVoices(){
+  const sel=$("set-voix"); sel.innerHTML="";
+  const vs=frVoices();
+  if(!vs.length){const o=document.createElement("option");o.textContent="Aucune voix française trouvée";sel.appendChild(o);return;}
+  vs.forEach(v=>{const o=document.createElement("option");o.value=v.name;o.textContent=v.name+" ("+v.lang+")";sel.appendChild(o);});
+  const pref=store.get("voice","");
+  const pick=vs.find(v=>v.name===pref)||vs.find(v=>/amelie|audrey|lea| claire/i.test(v.name))||vs[0];
+  sel.value=pick.name;
+}
+if("speechSynthesis" in window){populateVoices();speechSynthesis.onvoiceschanged=populateVoices;}
+$("set-voix").addEventListener("change",()=>store.set("voice",$("set-voix").value));
+$("set-rate").addEventListener("change",()=>store.set("rate",parseFloat($("set-rate").value)));
+function speak(text){
+  if(!("speechSynthesis" in window))return;
+  speechSynthesis.cancel();
+  const u=new SpeechSynthesisUtterance(text);
+  const vs=frVoices();
+  const v=vs.find(x=>x.name===$("set-voix").value)||vs[0];
+  if(v)u.voice=v;
+  u.lang="fr-FR";
+  u.rate=store.get("rate",0.95);
+  u.pitch=1;
+  speechSynthesis.speak(u);
+}
+$("btn-test-voix").addEventListener("click",()=>speak("Bonjour ! Je suis ton coach HLP. On travaille quoi aujourd'hui ?"));
+
+let rec=null;
+$("mic-btn").addEventListener("click",()=>{
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!SR){alert("La reconnaissance vocale n'est pas disponible ici. Essaie Chrome sur Mac, ou écris ton message.");return;}
+  if(rec){rec.stop();return;}
+  rec=new SR();
+  rec.lang="fr-FR"; rec.interimResults=true;
+  rec.onresult=e=>{let t="";for(const r of e.results)t+=r[0].transcript;$("chat-input").value=t;};
+  rec.onend=()=>{$("mic-btn").classList.remove("rec");rec=null;};
+  rec.onerror=()=>{$("mic-btn").classList.remove("rec");rec=null;};
+  rec.start();
+  $("mic-btn").classList.add("rec");
+  $("mic-btn").textContent="Stop";
+  const old=$("mic-btn").onclick;
+  $("mic-btn").addEventListener("click",function once(){if(!rec)$("mic-btn").textContent="Parler";},{once:true});
+});
+
+function renderCarnet(){
+  const all=store.get("sessions",[]).slice().sort((a,b)=>b.date.localeCompare(a.date));
+  const tb=document.querySelector("#carnet-table tbody");
+  tb.innerHTML="";
+  all.forEach(s=>{
+    const tr=document.createElement("tr");
+    const d=new Date(s.date);
+    [d.toLocaleDateString("fr-FR")+" "+d.toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"}),
+     s.competence||"", s.objectif||"", s.note==null?"—":s.note+"/20", s.bilan||""].forEach(v=>{
+      const td=document.createElement("td"); td.textContent=v; tr.appendChild(td);
+    });
+    tb.appendChild(tr);
+  });
+  const notes=all.filter(s=>s.note!=null).map(s=>s.note);
+  $("st-nb").textContent=all.length;
+  $("st-moy").textContent=notes.length?(notes.reduce((a,b)=>a+b,0)/notes.length).toFixed(1)+"/20":"—";
+  $("st-max").textContent=notes.length?Math.max.apply(null,notes)+"/20":"—";
+  const moy=notes.length?notes.reduce((a,b)=>a+b,0)/notes.length:0;
+  $("goal-fill").style.width=(moy/20*100)+"%";
+}
+$("btn-save").addEventListener("click",()=>{
+  const note=parseFloat($("s-note").value);
+  const all=store.get("sessions",[]);
+  all.push({
+    date:new Date().toISOString(),
+    objectif:val("s-objectif"),
+    competence:val("s-competence"),
+    note:isNaN(note)?null:note,
+    bilan:val("s-bilan")
+  });
+  store.set("sessions",all);
+  $("save-msg").textContent="Session enregistrée. Bravo pour ce bloc !";
+  $("s-objectif").value=""; $("s-bilan").value=""; $("s-note").value="";
+  renderCarnet();
+});
+$("btn-export").addEventListener("click",()=>{
+  const blob=new Blob([JSON.stringify(store.get("sessions",[]),null,2)],{type:"application/json"});
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(blob);
+  a.download="carnet-coach-hlp.json";
+  a.click();
+  URL.revokeObjectURL(a.href);
+});
+$("btn-clear").addEventListener("click",()=>{
+  if(confirm("Effacer tout le carnet de bord sur cet appareil ?")){store.set("sessions",[]);renderCarnet();}
+});
+
+const chk=store.get("checklist",[]);
+document.querySelectorAll(".chk").forEach((b,i)=>{
+  b.checked=!!chk[i];
+  b.addEventListener("change",()=>{
+    store.set("checklist",Array.from(document.querySelectorAll(".chk")).map(x=>x.checked));
+  });
+});
+
+$("set-confort").checked=store.get("confort",false);
+document.body.classList.toggle("confort",$("set-confort").checked);
+$("set-confort").addEventListener("change",()=>{
+  store.set("confort",$("set-confort").checked);
+  document.body.classList.toggle("confort",$("set-confort").checked);
+});
+$("set-mode").value=store.get("mode","texte");
+$("set-mode").addEventListener("change",()=>{
+  store.set("mode",$("set-mode").value);
+  voiceMode=$("set-mode").value==="vocal";
+  document.querySelectorAll("#s-mode button").forEach(x=>x.classList.toggle("on",x.dataset.mode===$("set-mode").value));
+});
+$("set-rate").value=store.get("rate",0.95);
+$("set-model").value=store.get("model","mistral-large-latest");
+$("set-model").addEventListener("change",()=>store.set("model",$("set-model").value));
+$("set-key").value=store.get("apiKey","");
+$("btn-save-key").addEventListener("click",()=>{
+  const k=$("set-key").value.trim();
+  if(k){store.set("apiKey",k);$("key-msg").textContent="Clé enregistrée localement sur cet appareil uniquement.";}
+  else{store.del("apiKey");$("key-msg").textContent="Clé supprimée — l'app repasse en mode copier-coller vers Le Chat.";}
+});
+$("btn-wipe").addEventListener("click",()=>{
+  if(confirm("Effacer chat, carnet, clé API et réglages sur cet appareil ?")){
+    ["chat","sessions","checklist","apiKey","confort","voice","rate","mode","model"].forEach(k=>store.del(k));
+    location.reload();
+  }
+});
+</script>
+</body>
+</html>
