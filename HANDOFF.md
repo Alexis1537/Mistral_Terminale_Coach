@@ -94,8 +94,12 @@ termes dans l'interface ni dans tes messages : les réglages sont présentés co
   (forfait étudiant). **Zéro terminal pour elle** : GitHub Desktop (clone en un clic)
   ou bouton **Code → Download ZIP** sur la page GitHub du repo, puis double-clic sur
   `index.html` dans le Finder. Ne lui demande jamais d'ouvrir un terminal.
-- Pour le visuel sans ouvrir de navigateur : MCP **Playwright** (`npx @playwright/mcp@latest`)
-  dans sa session Vibe — l'agent ouvre les pages lui-même et montre les captures dans le chat.
+- Pour le visuel sans ouvrir de navigateur : MCP **Playwright** dans la session Vibe.
+  Ajout (une seule fois, par l'utilisateur dans Studio) : console.mistral.ai → Connectors →
+  Marketplace → chercher « playwright » → « Add custom MCP server » avec la commande
+  `npx @playwright/mcp@latest` (Chromium s'installe au premier lancement). Une fois le
+  connecteur actif, l'agent ouvre les pages lui-même (navigate/screenshot) et montre les
+  captures **dans le chat** — le skill `wow-design` l'utilise automatiquement.
 - Chaque modification : branche `vibe/<sujet>-47a097`, petits commits explicites en français,
   **PR en draft** vers `main`. Jamais de push direct sur `main` sans son accord.
 - Explique chaque étape en langage simple. Propose, fais valider, code, teste.
