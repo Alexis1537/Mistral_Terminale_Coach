@@ -455,7 +455,7 @@ let chat=store.get("chat",[]);
 function renderChat(){
   const box=$("chat"); box.innerHTML="";
   if(!chat.length){
-    addMsgToDom("assistant","Bonjour ! Je suis ton coach HLP, un assistant IA. Aujourd'hui, on travaille quoi en 45 minutes ?");
+    addMsgToDom("assistant","👋 Bonjour ! Je suis ton coach HLP — un assistant IA, pas un humain.\nAujourd'hui, on travaille quoi en 45 minutes ? 🎯");
     return;
   }
   chat.forEach(m=>addMsgToDom(m.role,m.text));
