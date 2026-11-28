@@ -94,12 +94,15 @@ termes dans l'interface ni dans tes messages : les réglages sont présentés co
   (forfait étudiant). **Zéro terminal pour elle** : GitHub Desktop (clone en un clic)
   ou bouton **Code → Download ZIP** sur la page GitHub du repo, puis double-clic sur
   `index.html` dans le Finder. Ne lui demande jamais d'ouvrir un terminal.
-- Pour le visuel sans ouvrir de navigateur : MCP **Playwright** dans la session Vibe.
-  Ajout (une seule fois, par l'utilisateur dans Studio) : console.mistral.ai → Connectors →
-  Marketplace → chercher « playwright » → « Add custom MCP server » avec la commande
-  `npx @playwright/mcp@latest` (Chromium s'installe au premier lancement). Une fois le
-  connecteur actif, l'agent ouvre les pages lui-même (navigate/screenshot) et montre les
-  captures **dans le chat** — le skill `wow-design` l'utilise automatiquement.
+- Pour le visuel sans ouvrir de navigateur : MCP **Playwright** en local (transport `stdio`).
+  Ajout UNE SEULE FOIS sur la machine où tourne Vibe, dans un terminal :
+  `vibe mcp add playwright --transport stdio --command npx --arg -y --arg @playwright/mcp@latest`
+  (écrit dans `config.toml` ; Chromium s'installe au premier lancement). Vérifier dans la
+  session avec `/mcp` — les outils `playwright_*` apparaissent.
+  ⚠️ Ne PAS passer par le formulaire « Custom MCP Connector » de Studio : il exige une URL
+  (serveur MCP distant) et refuse les commandes `npx` (« Invalid URL »).
+  Une fois actif, l'agent ouvre les pages lui-même et montre les captures **dans le chat** —
+  le skill `wow-design` l'utilise automatiquement.
 - Chaque modification : branche `vibe/<sujet>-47a097`, petits commits explicites en français,
   **PR en draft** vers `main`. Jamais de push direct sur `main` sans son accord.
 - Explique chaque étape en langage simple. Propose, fais valider, code, teste.
@@ -150,10 +153,11 @@ Les skills du dossier `skills/` te guident à chaque étape : `design-interview`
    **3 propositions de design** (A Doux, B Nuit, C Clair) à comparer.
 4. Dans ta session Vibe sur ce projet, dis : « lis HANDOFF.md » et
    « charge les skills du dossier `skills/` ».
-5. Pour voir les pages **sans jamais ouvrir de navigateur toi-même** : ajoute le MCP
-   **Playwright** à Vibe (`npx @playwright/mcp@latest`). L'agent ouvre alors les pages
-   lui-même, fait des captures d'écran et te les montre **dans le chat** — le skill
-   `wow-design` l'utilise automatiquement dès qu'il est disponible.
+5. Pour voir les pages **sans jamais ouvrir de navigateur toi-même** : le MCP **Playwright**
+   est configuré une fois pour toutes sur le Mac (par ton papa, commande
+   `vibe mcp add playwright --transport stdio --command npx --arg -y --arg @playwright/mcp@latest`).
+   L'agent ouvre alors les pages lui-même, fait des captures d'écran et te les montre
+   **dans le chat** — le skill `wow-design` l'utilise automatiquement dès qu'il est actif.
 
 ## Étape 2 — Choisir ton thème
 
