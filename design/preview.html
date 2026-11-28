@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Coach HLP — Propositions de design</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=OpenDyslexic:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="themes.css">
+<style>
+body{margin:0;background:#eceae4;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#222;padding:24px 16px 60px;}
+h1{font-size:1.3rem;text-align:center;margin:0 0 6px;}
+.intro{text-align:center;color:#555;font-size:.9rem;max-width:660px;margin:0 auto 30px;line-height:1.5;}
+.mock-label{max-width:720px;margin:0 auto 8px;font-weight:700;font-size:.95rem;}
+.mock{max-width:720px;margin:0 auto 36px;border-radius:18px;overflow:hidden;border:1px solid rgba(0,0,0,.14);
+  background:var(--bg);color:var(--ink);font-family:var(--font);padding-bottom:18px;box-shadow:0 4px 18px rgba(0,0,0,.08);}
+.m-head{background:var(--accent);color:var(--accent-ink);padding:12px 16px;}
+.m-head b{display:block;font-size:1rem;}
+.m-head span{font-size:.8rem;opacity:.92;}
+.m-card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:16px;margin:14px 16px 0;}
+.m-phase{text-align:center;font-weight:700;}
+.m-timer{font-size:2.6rem;font-weight:700;text-align:center;font-variant-numeric:tabular-nums;line-height:1.15;}
+.m-bar{height:10px;background:var(--line);border-radius:5px;overflow:hidden;margin:10px 0;}
+.m-bar i{display:block;height:100%;background:var(--accent);}
+.m-btns{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;}
+.m-btn{border-radius:10px;padding:10px 16px;font-size:.9rem;font-weight:600;min-height:44px;display:inline-flex;align-items:center;}
+.m-btn.primary{background:var(--accent);color:var(--accent-ink);}
+.m-btn.ghost{border:2px solid var(--accent);color:var(--accent);background:transparent;}
+.m-btn.small{min-height:0;padding:6px 10px;font-size:.78rem;margin-top:8px;}
+.m-msg{max-width:85%;padding:10px 14px;border-radius:14px;font-size:.92rem;line-height:1.5;}
+.m-msg.user{margin-left:auto;background:var(--accent);color:var(--accent-ink);border-bottom-right-radius:4px;width:fit-content;}
+.m-msg.bot{margin-right:auto;background:var(--card);border:1px solid var(--line);border-bottom-left-radius:4px;}
+</style>
+</head>
+<body>
+<h1>Coach HLP — 3 propositions de design</h1>
+<p class="intro">Compare les trois thèmes ci-dessous sur l'écran du MacBook, puis choisis ton préféré (A, B ou C). On l'appliquera ensuite à l'application principale (<code>index.html</code>). Chaque thème respecte le confort de lecture : gros boutons, contraste élevé, une seule action principale par écran, minuteur bien visible.</p>
+
+<div class="mock-label">Thème A — « Doux » : pastel chaud, indigo, police Atkinson Hyperlegible</div>
+<section class="mock theme-doux">
+  <div class="m-head"><b>Coach HLP — Terminale</b><span>Bloc en cours — Production · 12:34 restants</span></div>
+  <div class="m-card">
+    <div class="m-phase">Phase 3/5 — Production</div>
+    <div class="m-timer">12:34</div>
+    <div class="m-bar"><i style="width:58%"></i></div>
+    <div class="m-btns"><span class="m-btn primary">Pause</span><span class="m-btn ghost">Phase suivante</span><span class="m-btn ghost">Recommencer</span></div>
+  </div>
+  <div class="m-card">
+    <div class="m-msg user">Voici mon plan en deux parties…</div>
+    <div class="m-msg bot">Bonne piste ! Ta partie II répond-elle bien à la problématique ? quels exemples y mets-tu ?<br><span class="m-btn ghost small">Lire à voix haute</span></div>
+  </div>
+</section>
+
+<div class="mock-label">Thème B — « Nuit » : fond sombre, contraste élevé, moins de fatigue visuelle</div>
+<section class="mock theme-nuit">
+  <div class="m-head"><b>Coach HLP — Terminale</b><span>Bloc en cours — Production · 12:34 restants</span></div>
+  <div class="m-card">
+    <div class="m-phase">Phase 3/5 — Production</div>
+    <div class="m-timer">12:34</div>
+    <div class="m-bar"><i style="width:58%"></i></div>
+    <div class="m-btns"><span class="m-btn primary">Pause</span><span class="m-btn ghost">Phase suivante</span><span class="m-btn ghost">Recommencer</span></div>
+  </div>
+  <div class="m-card">
+    <div class="m-msg user">Voici mon plan en deux parties…</div>
+    <div class="m-msg bot">Bonne piste ! Ta partie II répond-elle bien à la problématique ? quels exemples y mets-tu ?<br><span class="m-btn ghost small">Lire à voix haute</span></div>
+  </div>
+</section>
+
+<div class="mock-label">Thème C — « Clair » : fond blanc, encre très foncée, accent bleu franc, police OpenDyslexic</div>
+<section class="mock theme-clair">
+  <div class="m-head"><b>Coach HLP — Terminale</b><span>Bloc en cours — Production · 12:34 restants</span></div>
+  <div class="m-card">
+    <div class="m-phase">Phase 3/5 — Production</div>
+    <div class="m-timer">12:34</div>
+    <div class="m-bar"><i style="width:58%"></i></div>
+    <div class="m-btns"><span class="m-btn primary">Pause</span><span class="m-btn ghost">Phase suivante</span><span class="m-btn ghost">Recommencer</span></div>
+  </div>
+  <div class="m-card">
+    <div class="m-msg user">Voici mon plan en deux parties…</div>
+    <div class="m-msg bot">Bonne piste ! Ta partie II répond-elle bien à la problématique ? quels exemples y mets-tu ?<br><span class="m-btn ghost small">Lire à voix haute</span></div>
+  </div>
+</section>
+</body>
+</html>
