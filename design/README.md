@@ -25,3 +25,10 @@ une seule action principale par écran, minuteur bien visible, pas d'animations 
 
 Claudia peut aussi modifier les valeurs directement dans `themes.css` (couleurs, rayons,
 police) et recharger `preview.html` pour voir le résultat en direct.
+
+## Captures d'écran réelles (liens GitHub permanents)
+
+Depuis une session Vibe locale (avec le MCP Playwright installé), l'agent lance :
+`bash scripts/capture-design.sh` → vraies captures desktop (1280×800) + mobile (390×844)
+déposées dans `design/shots/*.png`, à committer : elles s'affichent **inline** sur
+GitHub (PR #1 → Files changed → cliquer sur le PNG), avec des liens permanents.
