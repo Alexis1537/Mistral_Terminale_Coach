@@ -103,6 +103,10 @@ termes dans l'interface ni dans tes messages : les réglages sont présentés co
   outils `playwright_*` apparaissent.
   ⚠️ Ne PAS passer par le formulaire « Custom MCP Connector » de Studio : il exige une URL
   (serveur MCP distant) et refuse les commandes `npx` (« Invalid URL »).
+  Point clé : `playwright_browser_screenshot` renvoie l'image **en bloc image inline dans le
+  chat** (affiché directement par Vibe) et peut aussi la sauver sur disque (paramètre `path`)
+  pour la committer dans `design/shots/`. Option pour voir le navigateur : ajouter
+  `--arg=--headed` à la commande.
   Une fois actif, l'agent ouvre les pages lui-même et montre les captures **dans le chat** —
   le skill `wow-design` l'utilise automatiquement.
 - Chaque modification : branche `vibe/<sujet>-47a097`, petits commits explicites en français,
