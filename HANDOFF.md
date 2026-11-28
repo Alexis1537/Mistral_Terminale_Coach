@@ -67,6 +67,18 @@ termes dans l'interface ni dans tes messages : les réglages sont présentés co
 - Test de recette à chaque livraison : ouvrir `index.html` sur son MacBook, micro autorisé,
   dérouler un bloc de 45 min complet (texte + vocal).
 
+## Skills du repo à charger en priorité
+
+En début de chaque session, dire : « charge les skills du dossier `skills/` ».
+
+- `skills/design-interview` — pose à Claudia les questions de design une par une et
+  note ses réponses dans `design/design-brief.md`.
+- `skills/wow-design` — itère le visuel avec captures d'écran (Playwright si dispo,
+  sinon captures envoyées par Claudia), checklist façon Impeccable.
+- `skills/ui-mockup` — maquettes HTML dans `design/`, règles d'accessibilité,
+  application du thème choisi à `index.html`.
+- `skills/feature-wizard` — sa première fonctionnalité, pas à pas, avec branche et PR.
+
 ## Architecture (rappel)
 
 1. `index.html` — appli monopage autonome (minuteur 45 min, coach texte/vocal, carnet de
@@ -84,6 +96,10 @@ Bienvenue ! Ce projet a **deux objectifs** : tu vas créer une appli qui t'aide 
 tes notes en HLP (de ~10 vers 14-15/20), **et** c'est ta première expérience de codage :
 tu donnes les instructions en français, l'assistant IA écrit le code, tu testes, on corrige.
 Tu es la chef de projet. 😊
+
+Les skills du dossier `skills/` te guident à chaque étape : `design-interview`
+(les questions à te poser), `wow-design` (maquettes + captures d'écran),
+`ui-mockup` (personnalisation), `feature-wizard` (ta première fonctionnalité).
 
 ## Étape 1 — Découvrir le projet (10 min)
 
