@@ -30,6 +30,12 @@ final class AppStore {
     }
 
     init() {
+        sessions = []
+        chat = []
+        planning = [:]
+        checklist = [Bool](repeating: false, count: CHECKLIST_ITEMS.count)
+        settings = Settings()
+        extraits = []
         sessions = load("sessions", [SessionEntry].self, [])
         chat = load("chat", [ChatMessage].self, [])
         planning = load("planning", [Int: DayPlan].self, [:])

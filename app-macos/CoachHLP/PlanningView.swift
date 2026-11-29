@@ -3,7 +3,8 @@ import UserNotifications
 
 struct PlanningView: View {
     @Environment(AppStore.self) var store: AppStore
-    @State private var editDay: Int? = nil
+    private struct DaySelection: Identifiable { let id: Int }
+    @State private var editDay: DaySelection?
     @State private var notifMessage = ""
 
     var body: some View {
@@ -34,7 +35,7 @@ struct PlanningView: View {
                     ForEach(0..<7) { wd in
                         let plan = store.planning[wd]
                         Button {
-                            editDay = wd
+                            editDay = DaySelection(id: wd)
                         } label: {
                             VStack(spacing: 4) {
                                 Text(JOURS_COURTS[wd].uppercased())
@@ -96,8 +97,8 @@ struct PlanningView: View {
             }
             .card()
         }
-        .sheet(item: $editDay) { wd in
-            DayEditorView(weekday: wd)
+        .sheet(item: $editDay) { sel in
+            DayEditorView(weekday: sel.id)
                 .environment(store)
         }
     }

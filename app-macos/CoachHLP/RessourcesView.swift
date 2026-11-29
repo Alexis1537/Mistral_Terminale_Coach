@@ -138,7 +138,7 @@ struct RessourcesView: View {
                 results = found
                 loading = false
                 if found.isEmpty {
-                    message = "Aucun résultat \u2014 essaie un autre terme (auteur, \u0153uvre, notion\u2026)."
+                    message = "Aucun résultat \u{2014} essaie un autre terme (auteur, \u{0153}uvre, notion\u{2026})."
                 }
             }
         }
@@ -170,7 +170,7 @@ struct RessourcesView: View {
     func ocrPdfGallica(_ r: CorpusResult, ark: String) {
         guard !gallicaBusy else { return }
         guard let key = KeychainHelper.load(), !key.isEmpty else {
-            message = "Clé API Mistral requise pour l'OCR Mistral du PDF \u2014 renseigne-la dans Réglages (stockée dans le Keychain). Le « Texte brut Gallica » fonctionne sans clé."
+            message = "Clé API Mistral requise pour l'OCR Mistral du PDF \u{2014} renseigne-la dans Réglages (stockée dans le Keychain). Le « Texte brut Gallica » fonctionne sans clé."
             return
         }
         gallicaBusy = true

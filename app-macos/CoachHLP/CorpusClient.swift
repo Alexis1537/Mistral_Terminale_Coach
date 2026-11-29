@@ -12,11 +12,11 @@ enum CorpusClient {
     private static let userAgent = "CoachHLP/1.0 (application locale education; contact: alexisarmstrong)"
 
     static func searchAll(_ term: String) async -> [CorpusResult] {
-        async let wikidata = (try? searchWikidata(term)) ?? []
-        async let databnf = (try? searchDataBnf(term)) ?? []
-        async let gallica = (try? searchGallica(term)) ?? []
-        async let gouv = (try? searchDataGouv(term)) ?? []
-        return await wikidata + await databnf + await gallica + await gouv
+        async let wikidata = (try? await searchWikidata(term)) ?? []
+        async let databnf = (try? await searchDataBnf(term)) ?? []
+        async let gallica = (try? await searchGallica(term)) ?? []
+        async let gouv = (try? await searchDataGouv(term)) ?? []
+        return (await wikidata) + (await databnf) + (await gallica) + (await gouv)
     }
 
     private static func escaped(_ term: String) -> String {

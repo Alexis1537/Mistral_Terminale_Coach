@@ -1,16 +1,43 @@
 import Foundation
 import Observation
-import AVFoundation
+import AVFAudio
 import Speech
+#if canImport(AppKit)
+import AppKit
+#else
+import AVFoundation
+#endif
+
+struct VoiceInfo: Identifiable {
+    let id: String
+    let name: String
+    let language: String
+}
 
 @Observable
 final class SpeechService {
+    #if canImport(AppKit)
+    private let synth = NSSpeechSynthesizer()
+    #else
     private let synth = AVSpeechSynthesizer()
+    #endif
     private var player: AVAudioPlayer?
     let recognizer = SpeechRecognizerController()
 
-    func frenchVoices() -> [AVSpeechSynthesisVoice] {
-        AVSpeechSynthesisVoice.speechVoices().filter { $0.language.lowercased().hasPrefix("fr") }
+    func frenchVoices() -> [VoiceInfo] {
+        #if canImport(AppKit)
+        return NSSpeechSynthesizer.availableVoices.compactMap { identifier -> VoiceInfo? in
+            let attrs = NSSpeechSynthesizer.attributes(forVoice: identifier)
+            let locale = (attrs[.localeIdentifier] as? String ?? "")
+            guard locale.lowercased().hasPrefix("fr") else { return nil }
+            let name = (attrs[.name] as? String ?? identifier.rawValue)
+            return VoiceInfo(id: identifier.rawValue, name: name, language: locale)
+        }
+        #else
+        return AVSpeechSynthesisVoice.speechVoices()
+            .filter { $0.language.lowercased().hasPrefix("fr") }
+            .map { VoiceInfo(id: $0.identifier, name: $0.name, language: $0.language) }
+        #endif
     }
 
     func speak(_ text: String, settings: Settings, apiKey: String?) {
@@ -35,12 +62,24 @@ final class SpeechService {
     }
 
     func speakMac(_ text: String, settings: Settings) {
-        synth.stopSpeaking(at: .immediate)
-        let utterance = AVSpeechSynthesisUtterance(string: text)
+        #if canImport(AppKit)
+        synth.stopSpeaking()
         let voices = frenchVoices()
         let preferred = voices.first(where: { $0.name == settings.voiceName })
-            ?? voices.first(where: { ["amelie", "audrey", "léa", "lea"].contains { $0.name.lowercased().contains($0) } })
+            ?? voices.first(where: { v in ["amelie", "audrey", "léa", "lea"].contains { v.name.lowercased().contains($0) } })
             ?? voices.first
+        if let voice = preferred {
+            _ = synth.setVoice(NSSpeechSynthesizer.VoiceName(rawValue: voice.id))
+        }
+        synth.rate = Float(175.0 * settings.rate)
+        synth.startSpeaking(text)
+        #else
+        synth.stopSpeaking(at: .immediate)
+        let utterance = AVSpeechSynthesisUtterance(string: text)
+        let avVoices = AVSpeechSynthesisVoice.speechVoices().filter { $0.language.lowercased().hasPrefix("fr") }
+        let preferred = avVoices.first(where: { $0.name == settings.voiceName })
+            ?? avVoices.first(where: { v in ["amelie", "audrey", "léa", "lea"].contains { v.name.lowercased().contains($0) } })
+            ?? avVoices.first
         if let voice = preferred {
             utterance.voice = voice
         }
@@ -48,10 +87,15 @@ final class SpeechService {
         utterance.rate = Float(max(0.0, min(1.0, settings.rate / 2.0)))
         utterance.pitchMultiplier = 1.0
         synth.speak(utterance)
+        #endif
     }
 
     func stop() {
+        #if canImport(AppKit)
+        synth.stopSpeaking()
+        #else
         synth.stopSpeaking(at: .immediate)
+        #endif
         player?.stop()
     }
 }

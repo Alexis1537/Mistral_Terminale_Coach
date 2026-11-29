@@ -48,7 +48,7 @@ struct ReglagesView: View {
                         get: { store.settings.voiceName },
                         set: { store.settings.voiceName = $0; store.saveSettings() }
                     )) {
-                        ForEach(store.speech.frenchVoices(), id: \.identifier) { voice in
+                        ForEach(store.speech.frenchVoices(), id: \.id) { voice in
                             Text("\(voice.name) (\(voice.language))").tag(voice.name)
                         }
                     }
