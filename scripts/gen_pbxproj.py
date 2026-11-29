@@ -28,6 +28,7 @@ SOURCES = [
     "OCRService.swift",
     "Speech.swift",
     "CatMascotView.swift",
+    "RewardView.swift",
     "CorpusClient.swift",
     "RessourcesView.swift",
     "SessionView.swift",
