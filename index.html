@@ -858,10 +858,13 @@ async function speakVoxtral(text){
   const res=await fetch("https://api.mistral.ai/v1/audio/speech",{
     method:"POST",
     headers:{"Authorization":"Bearer "+key,"Content-Type":"application/json"},
-    body:JSON.stringify({model:VOXTRAL_MODEL,input:text,voice:voice,response_format:"mp3"})
+    body:JSON.stringify({model:VOXTRAL_MODEL,input:text,voice_id:voice,response_format:"mp3"})
   });
   if(!res.ok){const t=await res.text().catch(()=> "");throw new Error("Voxtral "+res.status+" "+t.slice(0,120));}
-  const blob=await res.blob();
+  // Mistral renvoie du JSON : l'audio est en base64 dans "audio_data"
+  const data=await res.json();
+  const bytes=Uint8Array.from(atob(data.audio_data),ch=>ch.charCodeAt(0));
+  const blob=new Blob([bytes],{type:"audio/mpeg"});
   const url=URL.createObjectURL(blob);
   const a=new Audio(url);
   a.onended=()=>URL.revokeObjectURL(url);
