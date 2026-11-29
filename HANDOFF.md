@@ -223,6 +223,7 @@ Ton père fusionne quand il veut. C'est comme ça qu'on travaille dans une vraie
 | `PROMPT_SYSTEME.md` | Le prompt système du coach HLP |
 | `README.md` | Guide d'utilisation général |
 | `HANDOFF.md` | Ce fichier : le mode d'emploi pour construire l'appli avec l'IA |
+| `knowledge/programme-hlp-terminale-2026-2027.md` | Programme officiel HLP 2026-2027 + épreuve bac session 2027, sourcé (BO/éduscol) — aussi embarqué comme knowledge du plugin `coach-hlp` |
 
 ## Check-list « j'ai réussi ma première session de codage »
 

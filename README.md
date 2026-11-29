@@ -12,6 +12,8 @@ Objectif : progresser d'environ 10/20 vers 14-15/20 en travaillant la méthode.
 - `PROMPT_SYSTEME.md` — le prompt système du coach (à épingler dans Le Chat, aussi utilisé par l'app)
 - `HANDOFF.md` — instructions pour accompagner l'élève dans la création de sa propre version
 - `skills/` — skills Mistral prêts à installer dans son workspace (entretien design, itération visuelle façon WOW Design, maquettes UI, assistant de première feature)
+- `.vibe/plugins/coach-hlp/` — plugin Vibe projet : les 4 skills + MCP Playwright + la connaissance du programme HLP 2026-2027, chargés automatiquement à l'ouverture du repo
+- `knowledge/programme-hlp-terminale-2026-2027.md` — programme officiel HLP terminale 2026-2027 et épreuve du bac session 2027 (sources BO/éduscol, vérifié le 28-11-2026)
 - `.gitignore` — exclusion des secrets (clés API, etc.)
 
 ## Utilisation
