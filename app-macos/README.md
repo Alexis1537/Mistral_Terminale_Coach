@@ -47,7 +47,7 @@ télécharger les fichiers `.ttf`, double-cliquer dessus → « Installer » dan
 | **Planning** | Planning hebdomadaire (méthode / brouillon / devoir, heure par jour), bannière « aujourd'hui », rappels (notifications), thème d'étude + sujets d'annales indexés |
 | **Méthode** | Structure du bloc de 45 min, checklist « passer de 10 à 14-15/20 », grille officielle HLP, règles avec l'IA |
 | **Manuels & photos** | Importer une page de manuel/pré-bac (galerie, caméra iPhone, scan Mac) → OCR Vision on-device → texte enregistré localement → « Envoyer au Coach » |
-| **Ressources** | Recherche en direct dans le corpus ouvert (Wikidata, data.bnf.fr, Gallica-BnF, data.gouv.fr — aucune clé API requise) + liens officiels BO/éduscol ; « Envoyer au Coach avec cette source » |
+| **Ressources** | Recherche en direct dans le corpus ouvert (Wikidata, data.bnf.fr, Gallica-BnF, data.gouv.fr — aucune clé API requise) + liens officiels BO/éduscol ; « Envoyer au Coach avec cette source » ; sur les résultats Gallica : « Texte brut Gallica » (`.texteBrut`, sans clé) et « OCR Mistral du PDF » (`<ARK>.pdf` envoyé en `document_url` à `mistral-ocr-latest`) — le texte est envoyé au coach avec la source citée |
 | **Réglages** | Confort de lecture, voix du coach (**Voxtral TTS 3** si clé API, sinon voix du Mac), mode « parler », **OCR Mistral cloud (mistral-ocr-latest) avec repli Vision local**, modèle **Mistral Large 4** par défaut, clé API (trousseau), effacer les données | Confort de lecture (texte plus grand/espacé, police adaptée), voix du coach (voix du Mac hors ligne, ou Voxtral Mistral en ligne avec repli automatique), mode par défaut « parler », clé API, modèle, effacer les données |
 
 ## Confidentialité

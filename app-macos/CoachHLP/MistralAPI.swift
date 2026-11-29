@@ -65,13 +65,11 @@ struct MistralClient {
         return (response as? HTTPURLResponse)?.statusCode == 200
     }
 
-    func ocrDocument(data: Data) async throws -> String {
-        let mime = OCRService.mimeTypeOf(data)
-        let b64 = data.base64EncodedString()
-        let isPdf = mime == "application/pdf"
-        let document: [String: String] = isPdf
-            ? ["type": "document_url", "document_url": "data:\(mime);base64,\(b64)"]
-            : ["type": "image_url", "image_url": "data:\(mime);base64,\(b64)"]
+    func ocrDocumentURL(_ url: String) async throws -> String {
+        try await ocr(document: ["type": "document_url", "document_url": url])
+    }
+
+    private func ocr(document: [String: String]) async throws -> String {
         struct OCRRequest: Encodable {
             let model: String
             let document: [String: String]
@@ -94,6 +92,16 @@ struct MistralClient {
         }
         let decoded = try JSONDecoder().decode(OCRResponse.self, from: data)
         return decoded.pages.map { $0.markdown }.joined(separator: "\n\n---\n\n")
+    }
+
+    func ocrDocument(data: Data) async throws -> String {
+        let mime = OCRService.mimeTypeOf(data)
+        let b64 = data.base64EncodedString()
+        let isPdf = mime == "application/pdf"
+        let document: [String: String] = isPdf
+            ? ["type": "document_url", "document_url": "data:\(mime);base64,\(b64)"]
+            : ["type": "image_url", "image_url": "data:\(mime);base64,\(b64)"]
+        return try await ocr(document: document)
     }
 
     private struct TTSRequest: Encodable {

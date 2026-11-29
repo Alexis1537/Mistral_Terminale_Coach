@@ -220,6 +220,12 @@ Une **seule base de code SwiftUI** partagée entre les deux cibles du projet Xco
 - Backlog RAG complet : `/v1/embeddings` (`mistral-embed`) pour indexer le corpus et injecter les passages cités à chaque requête.
 - Confidentialité : l'OCR cloud n'est utilisé que si l'utilisateur a enregistré sa propre clé ; le mode Vision reste disponible hors ligne.
 
+### F19 — Pont Gallica → Mistral OCR (recherche de textes philosophiques)
+- Given un résultat Gallica (source « Gallica (BnF) » avec un ARK `ark:/12148/…`), Then deux actions apparaissent sur la ligne : « **Texte brut Gallica** » et « **OCR Mistral du PDF** ».
+- Given « Texte brut Gallica », When on clique, Then le texte brut OCR de Gallica (`https://gallica.bnf.fr/<ARK>.texteBrut`, **sans clé API**) est téléchargé (extrait tronqué à ~12 000 caractères), l'onglet Coach s'ouvre et un message est envoyé au coach avec le texte + l'URL citée, en demandant une analyse HLP (problématique, plan possible, citations exploitables).
+- Given « OCR Mistral du PDF », When une clé API est présente dans le Keychain, Then l'URL du PDF Gallica (`https://gallica.bnf.fr/<ARK>.pdf`) est passée directement en `document_url` à **Mistral OCR** (`POST /v1/ocr`, `mistral-ocr-latest` — aucun téléchargement local du PDF) ; le markdown résultant (`pages[].markdown`, extrait ~12 000 caractères) est envoyé au coach avec l'URL du PDF citée. Sans clé : message invitant à la renseigner dans Réglages (le texte brut reste disponible sans clé).
+- Given les deux chemins, Then la source Gallica est toujours citée dans le prompt envoyé au coach (règle des 2 sources : recouper avec BO/éduscol quand c'est un fait de programme).
+
 ## 5. Direction technique recommandée (Apple, 2026)
 
 | Couche | Choix | Statut |
@@ -238,6 +244,7 @@ Une **seule base de code SwiftUI** partagée entre les deux cibles du projet Xco
 | OCR on-device | **Vision** (`VNRecognizeTextRequest`, fr-FR) — F14 | ✅ en place |
 | Photos/caméra | **PhotosUI** (`PhotosPicker`) + caméra iOS (`UIImagePickerController`) + `NSOpenPanel` (Mac) — F14 | ✅ en place |
 | Corpus ouvert | URLSession vers Wikidata / data.bnf.fr (SPARQL JSON) / Gallica (SRU) / data.gouv.fr — F15, sans clé | ✅ en place |
+| Pont Gallica → OCR | Texte brut `.texteBrut` (sans clé) + PDF Gallica (`<ARK>.pdf`) passé en `document_url` à Mistral OCR — F19 | ✅ en place |
 | OCR documents | **Mistral OCR** (`/v1/ocr`, `mistral-ocr-latest`) + repli **Vision** local — F18 | ✅ en place |
 | Voix | **Voxtral TTS 3** (`voxtral-mini-tts-3-0`) + voix Mac en repli — F18 | ✅ en place |
 | LLM par défaut | **Mistral Large 4** (`mistral-large-4-0`) — F18 | ✅ en place |
@@ -248,7 +255,7 @@ et `-destination 'platform=iOS Simulator,name=iPhone 15'`.
 
 ## 6. Méthode : TDD piloté par tickets
 
-Chaque fonctionnalité F1–F18 est un **ticket GitHub** (étiquettes `app-native`, `tdd`,
+Chaque fonctionnalité F1–F19 est un **ticket GitHub** (étiquettes `app-native`, `tdd`,
 `mac`/`ios`) contenant ses critères Given/When/Then. Workflow : branche courte
 `vibe/<sujet>-600e3a` → écrire les tests (rouges) → coder (verts) → PR brouillon.
 Règle d'or : **on ne touche pas à la branche de Claudia** (`vibe/hlp-coach-47a097`).

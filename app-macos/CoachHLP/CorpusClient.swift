@@ -135,6 +135,30 @@ enum CorpusClient {
         }
     }
 
+    static func arkOf(_ url: String) -> String? {
+        guard let r = url.range(of: #"ark:/12148/[A-Za-z0-9]+"#, options: .regularExpression) else { return nil }
+        return String(url[r])
+    }
+
+    static func gallicaPdfURL(ark: String) -> String {
+        "https://gallica.bnf.fr/\(ark).pdf"
+    }
+
+    static func gallicaRawTextURL(ark: String) -> String {
+        "https://gallica.bnf.fr/\(ark).texteBrut"
+    }
+
+    static func fetchRawText(ark: String) async throws -> String {
+        var req = URLRequest(url: URL(string: gallicaRawTextURL(ark: ark))!)
+        req.setValue(userAgent, forHTTPHeaderField: "User-Agent")
+        req.timeoutInterval = 30
+        let (data, response) = try await URLSession.shared.data(for: req)
+        guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
+            throw URLError(.badServerResponse)
+        }
+        return String(data: data, encoding: .utf8) ?? ""
+    }
+
     static func searchDataGouv(_ term: String) async throws -> [CorpusResult] {
         var c = URLComponents(string: "https://www.data.gouv.fr/api/1/datasets/")!
         c.queryItems = [
