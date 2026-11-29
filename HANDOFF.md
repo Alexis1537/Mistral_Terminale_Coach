@@ -95,7 +95,10 @@ termes dans l'interface ni dans tes messages : les réglages sont présentés co
   ou bouton **Code → Download ZIP** sur la page GitHub du repo, puis double-clic sur
   `index.html` dans le Finder. Ne lui demande jamais d'ouvrir un terminal.
 - Pour le visuel sans ouvrir de navigateur : MCP **Playwright** en local (transport `stdio`).
-  Ajout UNE SEULE FOIS sur la machine où tourne Vibe, dans un terminal :
+  **Méthode recommandée (zéro commande) : le plugin projet `.vibe/plugins/coach-hlp/` du repo
+  embarque déjà `mcp.json` (serveur playwright) + les 4 skills — il se charge automatiquement
+  quand le repo est ouvert dans Vibe (dossier « trusted »), visible dans `/plugins` et `/mcp`.
+  Repli manuel, UNE SEULE FOIS sur la machine où tourne Vibe, dans un terminal :
   `vibe mcp add playwright --transport stdio --command npx --arg=-y --arg=@playwright/mcp@latest`
   (forme `--arg=-y` obligatoire : avec un espace, `-y` est pris pour un flag et la commande
   échoue avec « unexpected argument '-y' »). Ça écrit le serveur dans `config.toml` ;
