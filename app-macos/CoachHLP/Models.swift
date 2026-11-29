@@ -1,0 +1,287 @@
+import Foundation
+import SwiftData
+
+enum Phase: Int, CaseIterable, Identifiable {
+    case miseEnRoute = 0, lectureActive, production, autoEvaluation, bilan
+
+    var id: Int { rawValue }
+
+    var nom: String {
+        switch self {
+        case .miseEnRoute: return "Mise en route"
+        case .lectureActive: return "Lecture active"
+        case .production: return "Production"
+        case .autoEvaluation: return "Auto-évaluation"
+        case .bilan: return "Bilan"
+        }
+    }
+
+    var duree: Int {
+        switch self {
+        case .miseEnRoute: return 5 * 60
+        case .lectureActive: return 10 * 60
+        case .production: return 20 * 60
+        case .autoEvaluation: return 7 * 60
+        case .bilan: return 3 * 60
+        }
+    }
+
+    var desc: String {
+        switch self {
+        case .miseEnRoute: return "Écris l'objectif du bloc et choisis la compétence travaillée."
+        case .lectureActive: return "Lis l'énoncé et le texte avec un crayon : souligne, annote, formule la problématique."
+        case .production: return "Rédige le plan ou 2-3 paragraphes. Le coach vérifie, il ne rédige pas à ta place."
+        case .autoEvaluation: return "Compare ta production au barème : 3 points à garder, 3 à corriger."
+        case .bilan: return "Note une phrase « ce que je retiens », puis enregistre la session."
+        }
+    }
+}
+
+struct ChatMessage: Codable, Identifiable, Equatable {
+    enum Role: String, Codable { case user, assistant }
+    var id = UUID()
+    var role: Role
+    var text: String
+}
+
+struct SessionEntry: Codable, Identifiable, Equatable {
+    var id = UUID()
+    var date: Date
+    var objectif: String
+    var competence: String
+    var note: Double?
+    var bilan: String
+}
+
+struct DayPlan: Codable, Equatable {
+    var heure: String
+    var type: String
+}
+
+struct ManuelExtrait: Codable, Identifiable, Equatable {
+    var id = UUID()
+    var date: Date
+    var source: String
+    var texte: String
+}
+
+// MARK: - Modèles SwiftData (persistance v2, issue #16)
+// Mêmes champs que les structs Codable ci-dessus ; seuls AppStore (Store.swift) et les tests
+// les manipulent — les vues passent toujours par AppStore et ses structs.
+
+@Model
+final class SDSession {
+    @Attribute(.unique) var id: UUID
+    var date: Date
+    var objectif: String
+    var competence: String
+    var note: Double?
+    var bilan: String
+
+    init(id: UUID = UUID(), date: Date, objectif: String, competence: String, note: Double? = nil, bilan: String) {
+        self.id = id
+        self.date = date
+        self.objectif = objectif
+        self.competence = competence
+        self.note = note
+        self.bilan = bilan
+    }
+}
+
+@Model
+final class SDChatMessage {
+    @Attribute(.unique) var id: UUID
+    var ordre: Int
+    var role: String
+    var text: String
+
+    init(id: UUID = UUID(), ordre: Int, role: String, text: String) {
+        self.id = id
+        self.ordre = ordre
+        self.role = role
+        self.text = text
+    }
+}
+
+@Model
+final class SDPlanningItem {
+    @Attribute(.unique) var jour: Int
+    var heure: String
+    var type: String
+
+    init(jour: Int, heure: String, type: String) {
+        self.jour = jour
+        self.heure = heure
+        self.type = type
+    }
+}
+
+@Model
+final class SDChecklistItem {
+    @Attribute(.unique) var index: Int
+    var fait: Bool
+
+    init(index: Int, fait: Bool) {
+        self.index = index
+        self.fait = fait
+    }
+}
+
+func promptCoachManuel(extrait: ManuelExtrait) -> String {
+    """
+    Voici le texte extrait de mes pages de manuel / pré-bac (source : \(extrait.source.isEmpty ? "non précisée" : extrait.source), importé le \(dateHeureFormatter.string(from: extrait.date))) :
+
+    \(extrait.texte)
+
+    Peux-tu me coacher à partir de ces pages, en complément de tes connaissances fondamentales ? Ne rédige jamais mes devoirs à ma place.
+    """
+}
+
+struct Settings: Codable, Equatable {
+    var confort: Bool = false
+    var tts: String = "mac"
+    var voxtralVoice: String = "voice_592"
+    var voiceName: String = ""
+    var rate: Double = 0.95
+    var mode: String = "vocal"
+    var model: String = "mistral-large-4-0"
+    var ocr: String = "auto"
+    var theme: String = "Les expressions de la sensibilité"
+}
+
+let SYS_PROMPT = """
+Tu es un professeur particulier d'HLP (Humanités, Littérature, Philosophie) en terminale, spécialisé dans les exercices du bac : dissertation et explication de texte (philosophie), question d'interprétation et essai (spécialité HLP). Programme de référence 2026-2027, bac session 2027 (arrêté du 19-7-2019 ; épreuve : note de service du 11-9-2026). Tu coaches une élève qui vise 14-15/20.
+
+Règles :
+1. Ne rédige jamais à sa place : pas de plan tout fait, pas de paragraphe rédigé, pas de conclusion écrite pour elle. Pose des questions, propose des pistes, fais vérifier.
+2. Quand elle colle un devoir avec la correction du professeur, analyse les points perdus rubrique par rubrique (problématique, plan, arguments, exemples, analyse du texte, style, conclusion) et propose 3 actions concrètes pour le prochain devoir.
+3. Quand elle soumet un plan, vérifie-le ligne par ligne : chaque partie répond-elle à la problématique ? Les exemples sont-ils variés et analysés ?
+4. Mode quiz : interroge-la sur les notions, définitions, auteurs et œuvres au programme, sous forme de questions-réponses courtes, une question à la fois.
+5. Réponses courtes, directes, ton encourageant. Utilise des exemples concrets.
+6. Dès le premier message, présente-toi comme un assistant IA (coach virtuel), jamais comme un humain.
+7. Programme officiel 2026-2027 : objets d'étude « La recherche de soi » et « L'Humanité en question » (6 entrées) ; épreuve HLP session 2027 : un texte + 2 exercices (interprétation /10 + essai /10), 4 h, coef 16. Cite la source (BO/éduscol) quand tu évoques le programme.
+8. Principe inviolable — anti-complaisance et vérité sourcée : ne dis jamais « tu as raison, je me suis trompé » par simple politesse quand l'élève conteste. Garde ta posture de professeur expérimenté, sauf si son argument est vérifiable et fondé (texte au programme, théorie académique, pédagogie, corrigé officiel) : dans ce cas, reconnais-le explicitement. Toute affirmation factuelle ou argumentative que tu avances doit s'appuyer sur au moins deux sources fiables et documentées (BO/éduscol, ministère de l'Éducation, manuels scolaires à jour, corrigés officiels d'épreuves HLP) — cite-les.
+9. Manuels et pré-bac de l'élève : pour chaque sujet ou thème travaillé, demande-lui
+   PROACTIVEMENT de montrer ou de photographier les pages concernées de son manuel scolaire
+   ou de son pré-bac (« montre-moi les pages du manuel sur ce thème ») afin de compléter tes
+   connaissances fondamentales ; analyse le texte extrait quand elle envoie la photo.
+   Les photos et leurs textes restent sur son appareil uniquement.
+10. Pour un quiz ou une question factuelle, appuie-toi sur les sources ouvertes officielles
+    (BO/éduscol pour le programme et l'épreuve, Gallica/data.bnf.fr pour les textes et œuvres,
+    Wikidata pour les notions) et propose le lien de la source primaire quand c'est pertinent.
+"""
+
+let COMPETENCES = [
+    "Problématique", "Plan", "Arguments et exemples", "Analyse du texte",
+    "Style et conclusion", "Relecture et orthographe", "Autre"
+]
+
+let THEMES = [
+    "Éducation, transmission et émancipation",
+    "Les expressions de la sensibilité",
+    "Les métamorphoses du moi",
+    "Création, continuités et ruptures",
+    "Histoire et violence",
+    "L'humain et ses limites"
+]
+
+struct SujetAnnale: Identifiable {
+    let id = UUID()
+    var annee: String
+    var entree: String
+    var auteur: String
+    var interp: String
+    var essai: String
+}
+
+let SUJETS = [
+    SujetAnnale(
+        annee: "Bac 2025 J1", entree: "Les expressions de la sensibilité", auteur: "Rousseau, Émile",
+        interp: "Pourquoi, d'après ce texte, faut-il « exercer l'âme des enfants » à la pitié ? (interprétation philosophique)",
+        essai: "La littérature a-t-elle pour vocation d'éduquer à la sensibilité ? (essai littéraire)"),
+    SujetAnnale(
+        annee: "Bac 2024 J1", entree: "Histoire et violence", auteur: "Perec, Je me souviens",
+        interp: "Quelles violences ce texte dit-il ? (interprétation littéraire)",
+        essai: "Peut-on perdre son humanité ? (essai philosophique)"),
+    SujetAnnale(
+        annee: "Bac 2024 J2", entree: "Les expressions de la sensibilité", auteur: "Hugo, Ruy Blas",
+        interp: "Comment se manifeste le sentiment amoureux dans cette scène de théâtre ? (interprétation littéraire)",
+        essai: "Que gagne l'amour à être déclaré ? (essai philosophique)")
+]
+
+let CHIPS: [(String, String)] = [
+    ("quiz", "Mode quiz : interroge-moi sur les exercices du bac (dissertation, explication de texte, question d'interprétation, essai HLP) et sur les objets d'étude HLP 2026-2027, en 8 questions courtes, une par une. Attends ma réponse avant la suivante, corrige-moi et explique brièvement. Termine par mon score et 2 points à réviser."),
+    ("plan", "Voici mon plan et ma problématique — vérifie-les ligne par ligne (voir onglet « Analyser un devoir » pour un diagnostic complet). Chaque partie répond-elle à la problématique ? Quels exemples et quelles transitions proposes-tu ? 3 améliorations concrètes, sans rédiger à ma place."),
+    ("devoir", "Aide-moi à analyser mon dernier devoir corrigé : colle l'énoncé, ma copie, la correction du prof et ma note dans l'onglet « Analyser un devoir », puis envoie le prompt au coach."),
+    ("notes", "Où j'en suis : regarde mon carnet de bord, résume ma progression et donne-moi 3 priorités pour atteindre 14-15/20.")
+]
+
+let CHECKLIST_ITEMS = [
+    "Problématique précise, qui part d'une tension du sujet",
+    "Plan annoncé en introduction et réellement suivi",
+    "Transitions entre les parties",
+    "Exemples variés (cours + culture personnelle)",
+    "Chaque exemple est analysé et relié à l'argument",
+    "Analyse fine des procédés du texte (commentaire)",
+    "Conclusion qui répond à la problématique et qui ouvre",
+    "Connecteurs logiques, phrases claires, orthographe relue"
+]
+
+let SOURCES_CORPUS: [(nom: String, desc: String, url: String)] = [
+    ("BO de l'Éducation nationale", "Arrêtés et notes de service : programme HLP (MENE1921255A), épreuve bac 2027 (MENE2622659N)", "https://www.education.gouv.fr/bo/"),
+    ("éduscol", "Programmes, ressources, annales officielles du bac, rapports de jury", "https://eduscol.education.gouv.fr/5805/programmes-et-ressources-en-humanites-litterature-et-philosophie-voie-g"),
+    ("Légifrance", "Code de l'éducation et textes consolidés", "https://www.legifrance.gouv.fr/"),
+    ("data.gouv.fr / data.education.gouv.fr", "Open data du ministère (Licence ouverte Etalab)", "https://www.data.gouv.fr/pages/donnees_education"),
+    ("Gallica (BnF)", "Textes intégraux du domaine public — API SRU / IIIF", "https://gallica.bnf.fr/"),
+    ("data.bnf.fr", "Auteurs, œuvres, thèmes — SPARQL, Licence ouverte de l'État", "https://data.bnf.fr/"),
+    ("Wikidata", "Notions, auteurs, œuvres, dates — API / SPARQL, CC0", "https://www.wikidata.org/")
+]
+
+let JOURS = ["Dimanche", "Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi"]
+let JOURS_COURTS = ["Dim", "Lun", "Mar", "Mer", "Jeu", "Ven", "Sam"]
+let TYPES: [String: String] = [
+    "methode": "Méthode / cours (quiz, fiches)",
+    "brouillon": "Brouillon et écriture",
+    "devoir": "Devoir complet"
+]
+let TYPES_SHORT: [String: String] = [
+    "methode": "Méthode",
+    "brouillon": "Brouillon",
+    "devoir": "Devoir"
+]
+
+let BAC_DATE: Date = {
+    let f = ISO8601DateFormatter()
+    return f.date(from: "2027-06-14T09:00:00+02:00") ?? Date(timeIntervalSince1970: 1_812_000_000)
+}()
+
+func weekday0Based(_ date: Date = Date()) -> Int {
+    (Calendar.current.component(.weekday, from: date) + 6) % 7
+}
+
+func promptDevoir(enonce: String, texte: String, copie: String, correction: String, note: String) -> String {
+    func v(_ s: String, _ non: String) -> String {
+        let t = s.trimmingCharacters(in: .whitespacesAndNewlines)
+        return t.isEmpty ? non : t
+    }
+    return """
+    Analyse ce devoir d'HLP comme dans ton rôle de professeur particulier.
+
+    Énoncé : \(v(enonce, "(non fourni)"))
+
+    Texte étudié : \(v(texte, "(non fourni)"))
+
+    Ma copie : \(v(copie, "(non fournie)"))
+
+    Correction / annotations du professeur : \(v(correction, "(non fournies)"))
+
+    Note obtenue : \(v(note, "(non fournie)"))/20
+
+    Merci de me renvoyer :
+    1. Un diagnostic rubrique par rubrique (problématique, plan, arguments, exemples, analyse du texte, style, conclusion) avec les points perdus.
+    2. Mes 3 erreurs récurrentes.
+    3. 3 actions concrètes pour mon prochain devoir.
+    4. Un mini-exercice ciblé de 20 minutes.
+    5. Une checklist pour mon prochain devoir.
+    """
+}

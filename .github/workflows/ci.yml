@@ -1,0 +1,29 @@
+name: CI — vérifications statiques
+
+on:
+  push:
+    branches: [vibe/swift-macos-app-600e3a]
+  pull_request:
+    branches: [main]
+
+jobs:
+  static-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: pbxproj à jour (regen + diff)
+        run: |
+          python3 scripts/gen_pbxproj.py
+          git diff --exit-code app-macos/CoachHLP.xcodeproj/project.pbxproj
+      - name: vérifications statiques (Swift, pbxproj, secrets)
+        run: python3 scripts/check_static.py
+      - name: JS de la web app (si présent)
+        run: |
+          if [ -f index.html ]; then
+            node -e "const fs=require('fs');const s=fs.readFileSync('index.html','utf8');const m=s.match(/<script>([\s\S]*)<\/script>/);if(!m){console.error('balise <script> manquante');process.exit(1)}new Function(m[1]);console.log('index.html: JS OK')"
+          else
+            echo "pas d'index.html sur cette branche — rien à vérifier"
+          fi

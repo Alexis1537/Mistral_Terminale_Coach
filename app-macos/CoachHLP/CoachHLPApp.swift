@@ -1,0 +1,126 @@
+import SwiftUI
+
+@main
+struct CoachHLPApp: App {
+    @State private var store = AppStore()
+
+    var body: some Scene {
+        WindowGroup {
+            ContentView()
+                .environment(store)
+                #if os(macOS)
+                .frame(minWidth: 920, minHeight: 620)
+                #endif
+        }
+    }
+}
+
+enum Onglet: String, CaseIterable, Identifiable, Hashable {
+    case session = "Session"
+    case coach = "Coach"
+    case devoir = "Analyser un devoir"
+    case carnet = "Carnet de bord"
+    case planning = "Planning"
+    case methode = "Méthode"
+    case manuels = "Manuels & photos"
+    case ressources = "Ressources"
+    case reglages = "Réglages"
+
+    var id: String { rawValue }
+
+    var icon: String {
+        switch self {
+        case .session: return "timer"
+        case .coach: return "bubble.left.and.bubble.right"
+        case .devoir: return "doc.text.magnifyingglass"
+        case .carnet: return "book.closed"
+        case .planning: return "calendar"
+        case .methode: return "list.bullet.clipboard"
+        case .manuels: return "photo.on.rectangle.angled"
+        case .ressources: return "books.vertical"
+        case .reglages: return "gearshape"
+        }
+    }
+}
+
+struct ContentView: View {
+    #if os(macOS)
+    @State private var selection: Onglet? = .session
+    #else
+    @State private var path: [Onglet] = []
+    #endif
+    @Environment(AppStore.self) var store: AppStore
+
+    var navigate: (Onglet) -> Void {
+        { onglet in
+            #if os(macOS)
+            selection = onglet
+            #else
+            path.append(onglet)
+            #endif
+        }
+    }
+
+    var body: some View {
+        #if os(macOS)
+        NavigationSplitView {
+            List(Onglet.allCases, selection: $selection) { onglet in
+                Label(onglet.rawValue, systemImage: onglet.icon).tag(onglet)
+            }
+            .listStyle(.sidebar)
+            .navigationTitle("Coach HLP — Terminale")
+        } detail: {
+            content(for: selection ?? .session)
+        }
+        #else
+        NavigationStack(path: $path) {
+            List(Onglet.allCases) { onglet in
+                NavigationLink(value: onglet) {
+                    Label(onglet.rawValue, systemImage: onglet.icon)
+                }
+            }
+            .navigationTitle("Coach HLP — Terminale")
+            .navigationDestination(for: Onglet.self) { onglet in
+                content(for: onglet)
+            }
+        }
+        #endif
+    }
+
+    private func content(for onglet: Onglet) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                destination(for: onglet)
+            }
+            .padding(20)
+            .frame(maxWidth: 780, alignment: .leading)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(
+            LinearGradient(
+                colors: [AppTheme.bgTop, AppTheme.bgMid, AppTheme.bgBottom],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+        )
+        .font(store.settings.confort ? confortFont : appBodyFont(size: 18))
+        .tracking(store.settings.confort ? 0.8 : 0.3)
+        .lineSpacing(store.settings.confort ? 10 : 7)
+        .foregroundColor(AppTheme.ink)
+    }
+
+    @ViewBuilder
+    private func destination(for onglet: Onglet) -> some View {
+        switch onglet {
+        case .session: SessionView(navigate: navigate)
+        case .coach: CoachView()
+        case .devoir: DevoirView(navigate: navigate)
+        case .carnet: CarnetView()
+        case .planning: PlanningView()
+        case .methode: MethodeView()
+        case .manuels: PhotosManuelView(navigate: navigate)
+        case .ressources: RessourcesView(navigate: navigate)
+        case .reglages: ReglagesView()
+        }
+    }
+}
