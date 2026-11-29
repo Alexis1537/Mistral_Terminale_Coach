@@ -19,3 +19,13 @@
   --font:"OpenDyslexic","Atkinson Hyperlegible",sans-serif;
   --radius:12px; --shadow:none;
 }
+/* Thème kawaii choisi par Claudia (design-brief 2026-11-29, ref Pinterest analysée) :
+   fond crème, ink noir, pastilles pastel rose/olive/bleu/lilas/jaune, boutons pilule noirs */
+.theme-kawaii{
+  --bg:#f7f1e6; --card:#fffdf8; --ink:#211d18; --muted:#7a7264;
+  --accent:#211d18; --accent-ink:#ffffff; --ok:#6b8e4e; --warn:#c2452f;
+  --rose:#f6c6d9; --olive:#ccd8a8; --bleu:#bcd9f2; --lilas:#d9ccf5; --jaune:#f5e3a8;
+  --line:#eadfce; --focus:#211d18;
+  --font:"Atkinson Hyperlegible",-apple-system,"Segoe UI",sans-serif;
+  --radius:22px; --shadow:0 6px 18px rgba(60,50,30,.08);
+}

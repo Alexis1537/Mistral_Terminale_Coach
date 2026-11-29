@@ -7,3 +7,11 @@ secrets*
 .DS_Store
 node_modules/
 dist/
+# Photos perso et inspirations : jamais commitées (repo public)
+design/shots/*.jpg
+design/shots/*.jpeg
+design/shots/*.tiff
+design/shots/*.png
+!design/shots/*.svg
+# Annales du bac : locales uniquement
+annales/

@@ -6,26 +6,33 @@
 <title>Coach HLP — Terminale</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=OpenDyslexic:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=OpenDyslexic:ital,wght@0,400;0,700;1,400&family=Fredoka:wght@500;600;700&display=swap" rel="stylesheet">
 <style>
 :root{
-  --bg:#f7f5f0; --card:#ffffff; --ink:#20242e; --muted:#5f6672;
-  --accent:#5b4bc4; --accent-ink:#ffffff; --ok:#2e7d5b; --warn:#b3402e;
-  --line:#e4e0d5; --focus:#ffb020;
+  /* Thème kawaii v3 choisi par Claudia (design/design-brief.md, 2026-11-29) */
+  --bg:#efe6fb; --card:#fffdf8; --ink:#2d2440; --muted:#7a7264;
+  --accent:#8b5cf6; --accent-2:#6d3fd4; --accent-ink:#ffffff; --ok:#6b8e4e; --warn:#c2452f;
+  --line:#e9dcf9; --focus:#8b5cf6;
+  --font-body:"Atkinson Hyperlegible",-apple-system,"Segoe UI",sans-serif;
+  --font-display:"Fredoka","Atkinson Hyperlegible",sans-serif;
 }
 *{box-sizing:border-box}
-html{font-size:17px}
+html{font-size:18px}
 body{
-  margin:0; background:var(--bg); color:var(--ink);
-  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
-  line-height:1.6; letter-spacing:.01em;
+  margin:0; color:var(--ink);
+  background:linear-gradient(160deg,#e9defc 0%,#f6d9ec 45%,#fdeede 100%);
+  background-attachment:fixed;
+  font-family:var(--font-body);
+  line-height:1.6; letter-spacing:.015em;
 }
 body.confort{
   font-family:"Atkinson Hyperlegible","OpenDyslexic",sans-serif;
   font-size:19px; line-height:1.85; letter-spacing:.045em;
 }
-header{background:var(--accent); color:#fff; padding:14px 18px;}
-header h1{margin:0; font-size:1.2rem; line-height:1.3;}
+header{background:linear-gradient(120deg,var(--accent) 0%,#f472b6 100%); color:#fff; padding:16px 18px;}
+header .brand{display:flex; align-items:center; gap:10px;}
+header .brand img{width:40px; height:40px;}
+header h1{margin:0; font-size:1.35rem; line-height:1.3; font-family:var(--font-display); font-weight:600;}
 header .sub{font-size:.85rem; opacity:.92; margin-top:2px;}
 #session-chip{
   display:none; margin-top:10px; background:rgba(255,255,255,.16);
@@ -45,7 +52,7 @@ nav button:focus-visible, button:focus-visible, input:focus-visible, select:focu
 main{max-width:780px; margin:0 auto; padding:18px 16px 70px;}
 section.tab{display:none;}
 section.tab.active{display:block;}
-.card{background:var(--card); border:1px solid var(--line); border-radius:14px; padding:18px; margin-bottom:16px;}
+.card{background:var(--card); border:1px solid var(--line); border-radius:22px; padding:18px; margin-bottom:16px; box-shadow:0 6px 16px rgba(109,63,212,.10);}
 .card h2{margin:0 0 8px; font-size:1.08rem;}
 label{display:block; font-size:.88rem; color:var(--muted); margin:12px 0 4px;}
 input[type=text],input[type=number],input[type=password],select,textarea{
@@ -55,15 +62,19 @@ input[type=text],input[type=number],input[type=password],select,textarea{
 textarea{min-height:110px; resize:vertical;}
 textarea.prompt{min-height:200px; font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size:.82rem; background:#faf9f5;}
 button.btn{
-  background:var(--accent); color:var(--accent-ink); border:0; border-radius:10px;
-  padding:12px 18px; font-size:.95rem; font-weight:600; cursor:pointer; margin-top:12px; min-height:46px;
+  background:var(--accent); color:var(--accent-ink); border:0; border-radius:999px;
+  padding:12px 22px; font-size:1rem; font-weight:600; cursor:pointer; margin-top:12px; min-height:50px;
+  font-family:var(--font-display);
+  box-shadow:0 5px 0 var(--accent-2), 0 8px 14px rgba(109,63,212,.25);
+  transition:transform .08s, box-shadow .08s;
 }
-button.btn.secondary{background:#fff; color:var(--accent); border:2px solid var(--accent);}
-button.btn.green{background:var(--ok); color:#fff;}
-button.btn.danger{background:#fff; color:var(--warn); border:2px solid var(--warn);}
+button.btn:active{transform:translateY(4px); box-shadow:0 1px 0 var(--accent-2), 0 2px 6px rgba(109,63,212,.2);}
+button.btn.secondary{background:#fff; color:var(--accent); border:2px solid var(--accent); box-shadow:none;}
+button.btn.green{background:var(--ok); color:#fff; box-shadow:0 5px 0 #4a7038;}
+button.btn.danger{background:#fff; color:var(--warn); border:2px solid var(--warn); box-shadow:none;}
 button.btn:disabled{opacity:.55; cursor:default;}
 .row{display:flex; gap:10px; flex-wrap:wrap; align-items:center;}
-.timer{font-size:3.2rem; font-weight:700; text-align:center; font-variant-numeric:tabular-nums; margin:6px 0; line-height:1.1;}
+.timer{font-size:3.4rem; font-weight:700; text-align:center; font-variant-numeric:tabular-nums; margin:6px 0; line-height:1.1; font-family:var(--font-display);}
 .phase-name{text-align:center; font-weight:700; font-size:1.05rem;}
 .phase-desc{text-align:center; color:var(--muted); font-size:.9rem; max-width:520px; margin:0 auto 8px;}
 .progress{height:10px; background:var(--line); border-radius:5px; overflow:hidden; margin:12px 0;}
@@ -115,11 +126,69 @@ th{color:var(--muted); font-weight:700;}
 .switch .track::after{content:""; position:absolute; top:4px; left:4px; width:24px; height:24px; background:#fff; border-radius:50%; transition:.2s;}
 .switch input:checked + .track{background:var(--accent);}
 .switch input:checked + .track::after{left:28px;}
+/* Accueil : mascotte chat au centre + compte à rebours bac */
+.hero-home{text-align:center; padding:24px 18px;}
+.hero-cat{width:170px; height:auto;}
+.hero-title{font-family:var(--font-display); font-size:1.6rem; margin:10px 0 4px; color:var(--ink);}
+.hero-sub{color:var(--muted); margin:0 0 12px;}
+.bac-chip{display:inline-flex; align-items:center; gap:7px; background:#efe7fd; color:var(--ink); border-radius:999px; padding:9px 18px; font-size:.95rem; font-weight:700;}
+#today-banner{color:var(--ink);}
+.sujet{border:1px solid var(--line); border-radius:16px; padding:12px 14px; margin-top:10px; background:#fff;}
+.day-row{display:flex; align-items:center; gap:10px; padding:9px 0; border-bottom:1px solid var(--line); flex-wrap:wrap;}
+.day-row:last-child{border-bottom:0;}
+.day-toggle{display:flex; align-items:center; gap:8px; min-width:120px; margin:0; font-size:1rem;}
+.day-toggle input{width:22px; height:22px;}
+.day-row input[type=time]{width:110px; margin:0;}
+.day-row select{flex:1; min-width:200px; margin:0;}
 </style>
 </head>
 <body>
 <header>
-  <h1>Coach HLP — Terminale</h1>
+  <div class="brand"><svg class="brand-cat" style="width:40px;height:40px;" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="200" height="200">
+  <!-- queue -->
+  <path d="M150 160 q34 6 30 -26" fill="none" stroke="#9aa0ab" stroke-width="12" stroke-linecap="round"/>
+  <!-- corps -->
+  <ellipse cx="100" cy="152" rx="52" ry="36" fill="#b7bbc4"/>
+  <!-- pattes avant -->
+  <ellipse cx="82" cy="176" rx="12" ry="9" fill="#a7abb5"/>
+  <ellipse cx="118" cy="176" rx="12" ry="9" fill="#a7abb5"/>
+  <!-- oreilles -->
+  <path d="M62 52 L54 18 L88 38 Z" fill="#b7bbc4"/>
+  <path d="M138 52 L146 18 L112 38 Z" fill="#b7bbc4"/>
+  <path d="M66 46 L61 26 L81 38 Z" fill="#f6b8c9"/>
+  <path d="M134 46 L139 26 L119 38 Z" fill="#f6b8c9"/>
+  <!-- tête -->
+  <circle cx="100" cy="86" r="50" fill="#c2c6ce"/>
+  <!-- rayures front -->
+  <path d="M88 44 q4 8 0 14" stroke="#9aa0ab" stroke-width="4" fill="none" stroke-linecap="round"/>
+  <path d="M100 40 q3 9 0 16" stroke="#9aa0ab" stroke-width="4" fill="none" stroke-linecap="round"/>
+  <path d="M112 44 q-4 8 0 14" stroke="#9aa0ab" stroke-width="4" fill="none" stroke-linecap="round"/>
+  <!-- yeux ambre (grands, kawaii) -->
+  <ellipse cx="81" cy="86" rx="10" ry="12" fill="#f2b134"/>
+  <ellipse cx="119" cy="86" rx="10" ry="12" fill="#f2b134"/>
+  <circle cx="81" cy="88" r="5" fill="#2e2a33"/>
+  <circle cx="119" cy="88" r="5" fill="#2e2a33"/>
+  <circle cx="79" cy="84" r="2.4" fill="#ffffff"/>
+  <circle cx="117" cy="84" r="2.4" fill="#ffffff"/>
+  <!-- joues roses -->
+  <ellipse cx="68" cy="102" rx="7" ry="4.5" fill="#f7a8c0" opacity="0.75"/>
+  <ellipse cx="132" cy="102" rx="7" ry="4.5" fill="#f7a8c0" opacity="0.75"/>
+  <!-- nez + bouche -->
+  <path d="M95 100 q5 -5 10 0 q-2 6 -5 6 q-3 0 -5 -6 Z" fill="#f28ba8"/>
+  <path d="M100 106 q-4 6 -9 2 M100 106 q4 6 9 2" stroke="#7a6f7d" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+  <!-- moustaches -->
+  <g stroke="#ffffff" stroke-width="2" stroke-linecap="round" opacity="0.9">
+    <line x1="58" y1="98" x2="36" y2="94"/>
+    <line x1="58" y1="104" x2="36" y2="106"/>
+    <line x1="142" y1="98" x2="164" y2="94"/>
+    <line x1="142" y1="104" x2="164" y2="106"/>
+  </g>
+  <!-- collier lilas + grelot -->
+  <path d="M72 128 q28 14 56 0 l-3 8 q-25 12 -50 0 Z" fill="#a78bfa"/>
+  <circle cx="100" cy="140" r="6" fill="#f5c542"/>
+  <circle cx="98.5" cy="138.5" r="1.8" fill="#fff3c4"/>
+</svg>
+<h1>Coach HLP — Terminale</h1></div>
   <div class="sub">Blocs de 45 minutes · coach IA Mistral · objectif 14-15/20</div>
   <button id="session-chip" type="button"></button>
 </header>
@@ -128,12 +197,67 @@ th{color:var(--muted); font-weight:700;}
   <button data-tab="coach" type="button">Coach</button>
   <button data-tab="devoir" type="button">Analyser un devoir</button>
   <button data-tab="carnet" type="button">Carnet de bord</button>
+  <button data-tab="planning" type="button">Planning</button>
   <button data-tab="methode" type="button">Méthode</button>
   <button data-tab="reglages" type="button">Réglages</button>
 </nav>
 <main>
 
 <section id="tab-session" class="tab active">
+  <div class="card hero-home">
+    <svg class="hero-cat" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 200" width="220" height="200">
+  <!-- livres empilés -->
+  <rect x="30" y="168" width="160" height="22" rx="8" fill="#8b5cf6"/>
+  <rect x="42" y="148" width="136" height="22" rx="8" fill="#f6c6d9"/>
+  <rect x="36" y="128" width="148" height="22" rx="8" fill="#a8d8f0"/>
+  <rect x="52" y="128" width="10" height="22" fill="#ffffff" opacity="0.55"/>
+  <rect x="60" y="148" width="10" height="22" fill="#ffffff" opacity="0.55"/>
+  <rect x="54" y="168" width="10" height="22" fill="#ffffff" opacity="0.55"/>
+  <!-- queue du chat -->
+  <path d="M158 118 q30 4 26 -24" fill="none" stroke="#9aa0ab" stroke-width="11" stroke-linecap="round"/>
+  <!-- corps du chat -->
+  <ellipse cx="110" cy="112" rx="46" ry="30" fill="#b7bbc4"/>
+  <!-- oreilles -->
+  <path d="M76 66 L70 36 L100 54 Z" fill="#b7bbc4"/>
+  <path d="M144 66 L150 36 L120 54 Z" fill="#b7bbc4"/>
+  <path d="M80 60 L76 44 L94 54 Z" fill="#f6b8c9"/>
+  <path d="M140 60 L144 44 L126 54 Z" fill="#f6b8c9"/>
+  <!-- tête -->
+  <circle cx="110" cy="76" r="42" fill="#c2c6ce"/>
+  <!-- rayures front -->
+  <path d="M100 42 q3 7 0 12" stroke="#9aa0ab" stroke-width="3.5" fill="none" stroke-linecap="round"/>
+  <path d="M110 39 q2 8 0 14" stroke="#9aa0ab" stroke-width="3.5" fill="none" stroke-linecap="round"/>
+  <path d="M120 42 q-3 7 0 12" stroke="#9aa0ab" stroke-width="3.5" fill="none" stroke-linecap="round"/>
+  <!-- yeux ambre kawaii -->
+  <ellipse cx="94" cy="76" rx="8.5" ry="10.5" fill="#f2b134"/>
+  <ellipse cx="126" cy="76" rx="8.5" ry="10.5" fill="#f2b134"/>
+  <circle cx="94" cy="78" r="4.2" fill="#2e2a33"/>
+  <circle cx="126" cy="78" r="4.2" fill="#2e2a33"/>
+  <circle cx="92.5" cy="74" r="2" fill="#ffffff"/>
+  <circle cx="124.5" cy="74" r="2" fill="#ffffff"/>
+  <!-- joues -->
+  <ellipse cx="84" cy="90" rx="6" ry="4" fill="#f7a8c0" opacity="0.75"/>
+  <ellipse cx="136" cy="90" rx="6" ry="4" fill="#f7a8c0" opacity="0.75"/>
+  <!-- nez + bouche -->
+  <path d="M106 88 q4 -4 8 0 q-1.5 5 -4 5 q-2.5 0 -4 -5 Z" fill="#f28ba8"/>
+  <path d="M110 93 q-3 5 -8 2 M110 93 q3 5 8 2" stroke="#7a6f7d" stroke-width="2.2" fill="none" stroke-linecap="round"/>
+  <!-- moustaches -->
+  <g stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" opacity="0.9">
+    <line x1="70" y1="86" x2="50" y2="82"/>
+    <line x1="70" y1="91" x2="50" y2="93"/>
+    <line x1="150" y1="86" x2="170" y2="82"/>
+    <line x1="150" y1="91" x2="170" y2="93"/>
+  </g>
+  <!-- collier lilas + grelot -->
+  <path d="M82 108 q28 12 56 0 l-3 7 q-25 11 -50 0 Z" fill="#a78bfa"/>
+  <circle cx="110" cy="119" r="5.5" fill="#f5c542"/>
+</svg>
+
+    <h2 class="hero-title">Bonjour, rêveuse !</h2>
+    <p class="hero-sub">Prête pour ton bloc de 45 min ?</p>
+    <div class="bac-chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="width:18px;height:18px;vertical-align:-3px;"><path d="M22 10L12 5 2 10l10 5 10-5z"/><path d="M6 12v5c0 1.7 2.7 3 6 3s6-1.3 6-3v-5"/></svg> <b id="bac-jours">—</b> jours avant le bac</div>
+  </div>
+  <div class="card" id="today-banner" style="display:none; background:#efe7fd; font-weight:700;"></div>
   <div class="card">
     <h2>Mise en route</h2>
     <label for="s-objectif">Objectif de ce bloc (une phrase)</label>
@@ -272,12 +396,59 @@ th{color:var(--muted); font-weight:700;}
     <label><input type="checkbox" class="chk" type="checkbox"> Connecteurs logiques, phrases claires, orthographe relue</label>
   </div>
   <div class="card">
+    <h2>Grille officielle d'évaluation HLP (méthode)</h2>
+    <p class="note">Source : <code>annales/eGRvMh-levaluation-en-HLP.pdf</code> (reste en local, jamais publié).</p>
+    <table>
+      <thead><tr><th></th><th>Interprétation (10 pts)</th><th>Essai / question de réflexion (10 pts)</th></tr></thead>
+      <tbody>
+        <tr><td><b>Attendu</b></td>
+            <td>Comprendre et élucider le sens du texte (ses éléments significatifs, pas sa totalité) ; réponse précise à la question posée, justifiée par le texte ; organisation claire : intro qui articule la question au texte, développement progressif, conclusion qui répond</td>
+            <td>Prise de position personnelle sur la question ; thèse défendue et argumentée ; appui sur le texte + illustrations (exemples littéraires/artistiques ou références philosophiques) ; organisation claire et progressive, conclusion avec réponse précise et enjeux</td></tr>
+        <tr><td><b>Valorisé</b></td>
+            <td colspan="2">Précision de la lecture et de la langue · citations pertinentes, de longueur raisonnable, bien insérées dans la copie, analysées · <b>jamais de paraphrase</b> : en littérature, identifier les procédés (figures, vocabulaire, effets de langue, connecteurs logiques, modalisation, temps) au service du sens ; en philosophie, enchaînement logique des arguments, sens des termes, analyse conceptuelle</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="card">
     <h2>Règles avec l'IA</h2>
     <ul>
       <li>Le coach est une IA : il questionne, vérifie, corrige — il ne rédige jamais à ta place.</li>
       <li>Prompt système à épingler dans Le Chat : voir <code>PROMPT_SYSTEME.md</code>.</li>
       <li>Rythme conseillé : 3 blocs de 45 min par semaine (lundi dissertation, mercredi commentaire, vendredi quiz).</li>
     </ul>
+  </div>
+</section>
+
+<section id="tab-planning" class="tab">
+  <div class="card" id="planning-view" style="display:none;">
+    <h2>Ton planning HLP</h2>
+    <p id="planning-summary" class="note"></p>
+    <p class="note">Rappel : méthode (quiz, fiches) jusqu'à janvier, entraînement ensuite, bac blanc le week-end en mai-juin.</p>
+    <div class="row">
+      <button class="btn" id="btn-edit-planning" type="button">Changer mon planning</button>
+      <button class="btn secondary" id="btn-notifs" type="button">Activer les rappels</button>
+    </div>
+    <p class="note" id="notif-msg"></p>
+  </div>
+  <div class="card" id="planning-edit">
+    <h2>Quel est ton planning ?</h2>
+    <p class="note">Coche un jour, choisis l'heure et <b>quoi y faire</b>. Les jours non cochés sont des jours off. Tu changes quand tu veux avec « Changer mon planning ».</p>
+    <div id="planning-days"></div>
+    <button class="btn" id="btn-save-planning" type="button">Enregistrer mon planning</button>
+  </div>
+  <div class="card">
+    <h2>Thème d'étude en cours</h2>
+    <label for="set-theme">Entrée du programme (changer de thème quand tu veux)</label>
+    <select id="set-theme">
+      <option value="Éducation, transmission et émancipation">S1 · Éducation, transmission et émancipation</option>
+      <option value="Les expressions de la sensibilité">S1 · Les expressions de la sensibilité</option>
+      <option value="Les métamorphoses du moi">S1 · Les métamorphoses du moi</option>
+      <option value="Création, continuités et ruptures">S2 · Création, continuités et ruptures</option>
+      <option value="Histoire et violence">S2 · Histoire et violence</option>
+      <option value="L’humain et ses limites">S2 · L’humain et ses limites</option>
+    </select>
+    <p class="note">Sujets d'entraînement du bac (fichiers dans <code>annales/</code>, jamais publiés) :</p>
+    <div id="sujets-list"></div>
   </div>
 </section>
 
@@ -288,11 +459,29 @@ th{color:var(--muted); font-weight:700;}
       <div><b>Confort de lecture</b><br><span class="note">Police adaptée, texte plus grand et plus espacé.</span></div>
       <div class="switch"><input type="checkbox" id="set-confort"><span class="track"></span></div>
     </div>
-    <label for="set-voix">Voix du coach (voix françaises du Mac)</label>
-    <select id="set-voix"></select>
-    <label for="set-rate">Vitesse de la voix</label>
-    <input type="range" id="set-rate" min="0.8" max="1.2" step="0.05" value="0.95">
+    <label for="set-tts">Moteur de voix du coach</label>
+    <select id="set-tts">
+      <option value="mac">Voix du Mac (hors ligne, gratuit)</option>
+      <option value="voxtral">Voxtral — Mistral (en ligne, voix très naturelle)</option>
+    </select>
+    <div id="voxtral-box" style="display:none;">
+      <label for="set-voxtral-voice">Voix Voxtral (français, voix de femme)</label>
+      <select id="set-voxtral-voice">
+        <option value="voice_592">Marie</option>
+        <option value="voice_3141">Camille</option>
+        <option value="voice_3137">Manon</option>
+        <option value="voice_589">Léa</option>
+      </select>
+    </div>
+    <div id="mac-box">
+      <label for="set-voix">Voix du coach (voix françaises du Mac)</label>
+      <select id="set-voix"></select>
+      <label for="set-rate">Vitesse de la voix</label>
+      <input type="range" id="set-rate" min="0.8" max="1.2" step="0.05" value="0.95">
+    </div>
     <button class="btn secondary" id="btn-test-voix" type="button">Tester la voix</button>
+    <p class="note">Si Voxtral échoue (pas de clé API dans l'onglet ci-dessous, ou hors ligne), l'app se replie automatiquement sur une voix du Mac.</p>
+    <p class="note" id="tts-msg" style="color:var(--warn);font-weight:700;"></p>
     <label for="set-mode">Mode de conversation par défaut</label>
     <select id="set-mode">
       <option value="texte">Écrire</option>
@@ -311,6 +500,7 @@ th{color:var(--muted); font-weight:700;}
       <option value="magistral-medium-latest">magistral-medium-latest (raisonnement)</option>
     </select>
     <button class="btn" id="btn-save-key" type="button">Enregistrer localement</button>
+    <button class="btn secondary" id="btn-check-key" type="button">Vérifier la clé</button>
     <p class="note" id="key-msg"></p>
   </div>
   <div class="card">
@@ -395,6 +585,125 @@ function showTab(name){
   if(name==="carnet")renderCarnet();
 }
 document.querySelectorAll("#nav button").forEach(b=>b.addEventListener("click",()=>showTab(b.dataset.tab)));
+
+/* ===== Compte à rebours bac (juin 2027) ===== */
+(function(){
+  const BAC=new Date("2027-06-14T09:00:00");
+  const j=Math.max(0,Math.ceil((BAC-Date.now())/86400000));
+  $("bac-jours").textContent=j;
+})();
+
+/* ===== Planning HLP : par jour {heure, type} + rappels ===== */
+const JOURS=["Dimanche","Lundi","Mardi","Mercredi","Jeudi","Vendredi","Samedi"];
+const JOURS_COURTS=["Dim","Lun","Mar","Mer","Jeu","Ven","Sam"];
+const TYPES={methode:"Méthode / cours (quiz, fiches)",brouillon:"Brouillon et écriture",devoir:"Devoir complet"};
+function loadPlanning(){
+  let p=store.get("planning",null);
+  /* migration ancien format {days:[...], hour} -> par jour */
+  if(p&&Array.isArray(p.days)){
+    const np={days:{}};
+    p.days.forEach(d=>np.days[d]={h:p.hour||"18:00",t:"methode"});
+    store.set("planning",np);p=np;
+  }
+  return p;
+}
+function buildPlanningEditor(){
+  const box=$("planning-days"); box.innerHTML="";
+  const p=loadPlanning();
+  for(let d=1;d<=6;d++){addDayRow(box,d,p);}
+  addDayRow(box,0,p);
+}
+function addDayRow(box,d,p){
+  const cfg=p&&p.days&&p.days[d];
+  const row=document.createElement("div");
+  row.className="day-row";
+  row.innerHTML='<label class="day-toggle"><input type="checkbox" data-day="'+d+'"'+(cfg?" checked":"")+'> <b>'+JOURS[d]+'</b></label>'+
+    '<input type="time" data-h="'+d+'" value="'+(cfg?cfg.h:"18:00")+'"'+(cfg?"":" disabled")+'>'+
+    '<select data-t="'+d+'"'+(cfg?"":" disabled")+'>'+
+    Object.keys(TYPES).map(k=>'<option value="'+k+'"'+(cfg&&cfg.t===k?" selected":"")+'>'+TYPES[k]+'</option>').join("")+'</select>';
+  box.appendChild(row);
+  const cb=row.querySelector("input[type=checkbox]");
+  cb.addEventListener("change",()=>{
+    row.querySelector("input[type=time]").disabled=!cb.checked;
+    row.querySelector("select").disabled=!cb.checked;
+  });
+}
+function renderPlanning(){
+  const p=loadPlanning();
+  buildPlanningEditor();
+  $("planning-edit").style.display=p?"none":"block";
+  $("planning-view").style.display=p?"block":"none";
+  if(p){
+    const days=Object.keys(p.days).map(Number).sort((a,b)=>((a+6)%7)-((b+6)%7));
+    $("planning-summary").innerHTML=days.length
+      ? days.map(d=>JOURS[d]+" à "+p.days[d].h+" — "+TYPES[p.days[d].t]).map(s=>"• "+s).join("<br>")
+      : "Aucun jour choisi (tout est off).";
+  }
+  const today=new Date().getDay();
+  const banner=$("today-banner");
+  if(p&&p.days[today]){
+    banner.style.display="block";
+    banner.textContent="Aujourd'hui : "+TYPES[p.days[today].t]+" à "+p.days[today].h+" — n'oublie pas !";
+  }else banner.style.display="none";
+}
+$("btn-save-planning").addEventListener("click",()=>{
+  const days={};
+  document.querySelectorAll("#planning-days input[type=checkbox]").forEach(cb=>{
+    if(cb.checked){
+      const d=+cb.dataset.day;
+      days[d]={h:document.querySelector('input[data-h="'+d+'"]').value||"18:00",
+               t:document.querySelector('select[data-t="'+d+'"]').value||"methode"};
+    }
+  });
+  if(!Object.keys(days).length){alert("Coche au moins un jour.");return;}
+  store.set("planning",{days:days});
+  renderPlanning();
+});
+$("btn-edit-planning").addEventListener("click",()=>{
+  $("planning-edit").style.display="block";$("planning-view").style.display="none";
+});
+$("btn-notifs").addEventListener("click",async()=>{
+  const m=$("notif-msg");
+  if(!("Notification" in window)){m.textContent="Les notifications ne sont pas disponibles dans ce navigateur.";return;}
+  const r=await Notification.requestPermission();
+  const p=loadPlanning();
+  if(r==="granted"){
+    m.textContent="Rappels activés.";
+    const today=p&&p.days[new Date().getDay()];
+    if(today){
+      new Notification("Coach HLP",{body:"N'oublie pas : aujourd'hui "+TYPES[today.t]+" à "+today.h+" !"});
+    }
+  }else m.textContent="Rappels refusés — on te le dira dans l'app (bannière).";
+});
+renderPlanning();
+/* Première ouverture : on propose le planning */
+if(!loadPlanning())showTab("planning");
+
+/* ===== Thème d'étude + sujets d'entraînement (annales locales) ===== */
+const SUJETS=[
+  {file:"annales/25_HLPJ1ME1.pdf", annee:"Bac 2025 J1", entree:"Les expressions de la sensibilité",
+   auteur:"Rousseau, Émile", interp:"Pourquoi, d’après ce texte, faut-il « exercer l’âme des enfants » à la pitié ? (interprétation philosophique)",
+   essai:"La littérature a-t-elle pour vocation d’éduquer à la sensibilité ? (essai littéraire)"},
+  {file:"annales/sujet HLP 2024 jour 1.pdf", annee:"Bac 2024 J1", entree:"Histoire et violence",
+   auteur:"Perec, Je me souviens", interp:"Quelles violences ce texte dit-il ? (interprétation littéraire)",
+   essai:"Peut-on perdre son humanité ? (essai philosophique)"},
+  {file:"annales/sujet HLP 2024 jour 2.pdf", annee:"Bac 2024 J2", entree:"Les expressions de la sensibilité",
+   auteur:"Hugo, Ruy Blas", interp:"Comment se manifeste le sentiment amoureux dans cette scène de théâtre ? (interprétation littéraire)",
+   essai:"Que gagne l’amour à être déclaré ? (essai philosophique)"}
+];
+function renderTheme(){
+  const t=store.get("theme","Les expressions de la sensibilité");
+  $("set-theme").value=t;
+  $("hero-sub").textContent=t?("Aujourd’hui : thème « "+t+" » — méthode (quiz, fiches)"):"Prête pour ton bloc de 45 min ?";
+  const list=$("sujets-list");
+  const items=SUJETS.filter(s=>s.entree===t);
+  list.innerHTML = items.length ? items.map(s=>
+    '<div class="sujet"><b>'+s.annee+'</b> — '+s.auteur+' <span class="note">'+s.file+'</span><br>'+
+    '<span class="note">Interprétation :</span> '+s.interp+'<br><span class="note">Essai :</span> '+s.essai+'</div>'
+  ).join("") : '<p class="note">Aucun sujet indexé pour cette entrée pour l’instant — dépose les annales dans <code>annales/</code>.</p>';
+}
+$("set-theme").addEventListener("change",()=>{store.set("theme",$("set-theme").value);renderTheme();});
+renderTheme();
 
 async function copyText(t){
   try{await navigator.clipboard.writeText(t);return true;}
@@ -541,7 +850,24 @@ function populateVoices(){
 if("speechSynthesis" in window){populateVoices();speechSynthesis.onvoiceschanged=populateVoices;}
 $("set-voix").addEventListener("change",()=>store.set("voice",$("set-voix").value));
 $("set-rate").addEventListener("change",()=>store.set("rate",parseFloat($("set-rate").value)));
-function speak(text){
+const VOXTRAL_MODEL="voxtral-mini-tts-3-0";
+async function speakVoxtral(text){
+  const key=store.get("apiKey","");
+  if(!key)throw new Error("Clé API absente : renseigne-la ci-dessous dans Réglages (elle reste sur cet appareil uniquement).");
+  const voice=store.get("voxtralVoice","voice_592");
+  const res=await fetch("https://api.mistral.ai/v1/audio/speech",{
+    method:"POST",
+    headers:{"Authorization":"Bearer "+key,"Content-Type":"application/json"},
+    body:JSON.stringify({model:VOXTRAL_MODEL,input:text,voice:voice,response_format:"mp3"})
+  });
+  if(!res.ok){const t=await res.text().catch(()=> "");throw new Error("Voxtral "+res.status+" "+t.slice(0,120));}
+  const blob=await res.blob();
+  const url=URL.createObjectURL(blob);
+  const a=new Audio(url);
+  a.onended=()=>URL.revokeObjectURL(url);
+  await a.play();
+}
+function speakMac(text){
   if(!("speechSynthesis" in window))return;
   speechSynthesis.cancel();
   const u=new SpeechSynthesisUtterance(text);
@@ -553,6 +879,31 @@ function speak(text){
   u.pitch=1;
   speechSynthesis.speak(u);
 }
+async function speak(text){
+  const msg=$("tts-msg");
+  if(store.get("tts","mac")==="voxtral"){
+    if(!store.get("apiKey","")){
+      if(msg)msg.textContent="Voxtral : aucune clé enregistrée — repli sur une voix du Mac. Va dans « Clé API Mistral » puis clique « Enregistrer localement ».";
+      speakMac(text); return;
+    }
+    try{await speakVoxtral(text); if(msg)msg.textContent=""; return;}
+    catch(e){
+      if(msg)msg.textContent="Voxtral a échoué : "+e.message+" — repli sur une voix du Mac.";
+      console.warn("Voxtral indisponible, repli sur voix du Mac :",e);
+    }
+  }
+  speakMac(text);
+}
+function refreshTtsBoxes(){
+  const mac=store.get("tts","mac")!=="voxtral";
+  $("mac-box").style.display=mac?"":"none";
+  $("voxtral-box").style.display=mac?"none":"";
+}
+$("set-tts").value=store.get("tts","mac");
+$("set-tts").addEventListener("change",()=>{store.set("tts",$("set-tts").value);refreshTtsBoxes();});
+$("set-voxtral-voice").value=store.get("voxtralVoice","voice_592");
+$("set-voxtral-voice").addEventListener("change",()=>store.set("voxtralVoice",$("set-voxtral-voice").value));
+refreshTtsBoxes();
 $("btn-test-voix").addEventListener("click",()=>speak("Bonjour ! Je suis ton coach HLP. On travaille quoi aujourd'hui ?"));
 
 let rec=null;
@@ -642,15 +993,28 @@ $("set-mode").addEventListener("change",()=>{
 $("set-rate").value=store.get("rate",0.95);
 $("set-model").value=store.get("model","mistral-large-latest");
 $("set-model").addEventListener("change",()=>store.set("model",$("set-model").value));
+function maskKey(k){return k?k.slice(0,7)+"…"+k.slice(-4):"(vide)";}
 $("set-key").value=store.get("apiKey","");
+if(store.get("apiKey",""))$("key-msg").textContent="Clé enregistrée localement : "+maskKey(store.get("apiKey",""))+" (premiers/derniers caractères seulement)";
 $("btn-save-key").addEventListener("click",()=>{
   const k=$("set-key").value.trim();
-  if(k){store.set("apiKey",k);$("key-msg").textContent="Clé enregistrée localement sur cet appareil uniquement.";}
+  if(k){store.set("apiKey",k);$("key-msg").textContent="Clé enregistrée localement sur cet appareil uniquement : "+maskKey(k);}
   else{store.del("apiKey");$("key-msg").textContent="Clé supprimée — l'app repasse en mode copier-coller vers Le Chat.";}
+});
+$("btn-check-key").addEventListener("click",async()=>{
+  const k=$("set-key").value.trim()||store.get("apiKey","");
+  const m=$("key-msg");
+  if(!k){m.textContent="Aucune clé à vérifier — colle-la d'abord.";return;}
+  m.textContent="Vérification en cours…";
+  try{
+    const res=await fetch("https://api.mistral.ai/v1/models",{headers:{"Authorization":"Bearer "+k}});
+    if(res.ok){const d=await res.json();m.textContent="Clé valide — "+((d.data||[]).length)+" modèles disponibles sur ce compte.";}
+    else{const t=await res.text();m.textContent="Refusée : "+res.status+" "+t.slice(0,110)+" — recrée la clé sur console.mistral.ai/api-keys (bouton copier ; la clé n'est affichée qu'une seule fois).";}
+  }catch(e){m.textContent="Erreur réseau : "+e.message;}
 });
 $("btn-wipe").addEventListener("click",()=>{
   if(confirm("Effacer chat, carnet, clé API et réglages sur cet appareil ?")){
-    ["chat","sessions","checklist","apiKey","confort","voice","rate","mode","model"].forEach(k=>store.del(k));
+    ["chat","sessions","checklist","apiKey","confort","voice","rate","mode","model","tts","voxtralVoice"].forEach(k=>store.del(k));
     location.reload();
   }
 });

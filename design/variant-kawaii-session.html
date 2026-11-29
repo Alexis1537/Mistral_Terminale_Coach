@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Coach HLP — Variante « Kawaii v2 » (style Pinterest)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="themes.css">
+<style>
+body{margin:0;background:#e9e4d8;font-family:-apple-system,"Segoe UI",sans-serif;color:#222;padding:24px 12px 60px;}
+h1{font-size:1.25rem;text-align:center;margin:0 0 6px;}
+.intro{text-align:center;color:#555;font-size:.9rem;max-width:640px;margin:0 auto 26px;line-height:1.5;}
+.mock-label{max-width:420px;margin:0 auto 8px;font-weight:700;font-size:.95rem;}
+.phone{max-width:420px;margin:0 auto 34px;border-radius:34px;overflow:hidden;border:1px solid rgba(0,0,0,.12);
+  background:var(--bg);color:var(--ink);font-family:var(--font);font-size:18px;line-height:1.6;text-align:left;
+  box-shadow:0 8px 26px rgba(0,0,0,.14);}
+.status{display:flex;justify-content:space-between;padding:10px 20px 4px;font-size:.8rem;font-weight:700;}
+.m-head{display:flex;justify-content:space-between;align-items:center;padding:8px 20px 12px;}
+.m-head .brand{display:flex;align-items:center;gap:8px;font-weight:700;font-size:1.05rem;}
+.m-head .brand img{width:34px;height:34px;}
+.chip{background:var(--card);border:1px solid var(--line);border-radius:999px;padding:5px 12px;font-size:.8rem;font-variant-numeric:tabular-nums;font-weight:700;}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);margin:12px 16px 0;padding:18px;}
+.hero{text-align:center;}
+.hero img{width:96px;height:96px;}
+.hero h2{margin:10px 0 6px;font-size:1.35rem;line-height:1.3;}
+.hero p{margin:0 auto 14px;color:var(--muted);font-size:.95rem;max-width:300px;}
+.pill{border:none;border-radius:999px;padding:13px 22px;font-size:1rem;font-weight:700;min-height:50px;display:inline-flex;align-items:center;gap:8px;background:var(--accent);color:var(--accent-ink);}
+.pill.soft{background:var(--rose);color:#4a2434;}
+.pill.ghost{background:transparent;border:2px solid var(--ink);color:var(--ink);}
+.pill svg,.ico-btn svg{width:20px;height:20px;}
+.timer-wrap{position:relative;width:230px;height:230px;margin:6px auto 2px;}
+.timer-wrap svg.ring{width:230px;height:230px;transform:rotate(-90deg);}
+.timer-center{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;}
+.timer-center .t{font-size:2.9rem;font-weight:700;font-variant-numeric:tabular-nums;line-height:1;letter-spacing:-1px;}
+.timer-center .p{font-size:.85rem;color:var(--muted);font-weight:700;margin-top:4px;}
+.row{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:12px;}
+.ico-btn{width:50px;height:50px;border-radius:50%;background:var(--card);border:1px solid var(--line);display:inline-flex;align-items:center;justify-content:center;color:var(--ink);}
+.msg b{font-size:1rem;}
+.msg p{margin:6px 0 0;}
+.bubble{background:#fdf3f7;border:1px solid #f3d9e4;border-radius:18px;padding:12px 14px;margin-top:8px;}
+.cards{display:flex;flex-direction:column;gap:10px;margin:12px 16px 0;}
+.fcard{display:flex;align-items:center;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:14px 16px;}
+.fcard .dot{width:42px;height:42px;border-radius:14px;display:flex;align-items:center;justify-content:center;flex:none;}
+.fcard .dot svg{width:22px;height:22px;}
+.fcard b{display:block;font-size:1rem;}
+.fcard span{font-size:.85rem;color:var(--muted);}
+.nav{margin:16px 16px 14px;background:var(--ink);border-radius:999px;padding:8px 18px;display:flex;justify-content:space-between;align-items:center;}
+.nav .ni{color:#f7f1e6;opacity:.85;display:flex;}
+.nav .ni svg{width:24px;height:24px;}
+.nav .fab{width:54px;height:54px;border-radius:50%;background:var(--rose);color:#4a2434;display:flex;align-items:center;justify-content:center;margin-top:-26px;border:4px solid var(--bg);}
+.nav .fab svg{width:24px;height:24px;}
+.reward{text-align:center;background:linear-gradient(160deg,#fdeef4,#f6efff);}
+.reward .fish{display:flex;justify-content:center;gap:6px;color:#4a2434;}
+.reward .fish svg{width:34px;height:34px;}
+.reward h2{margin:8px 0 6px;font-size:1.3rem;}
+.reward p{margin:0 auto 14px;color:var(--muted);font-size:.95rem;max-width:300px;}
+</style>
+</head>
+<body>
+<div class="mock-label" id="ecran2">Écran 2 — Session en cours (anneau des 5 phases)</div>
+<section class="phone theme-kawaii">
+  <div class="status"><span>9:41</span><span>Coach HLP</span></div>
+  <div class="m-head">
+    <span class="brand"><img src="shots/chat-mascotte.svg" alt="mascotte chat"> Coach HLP</span>
+    <span class="chip">Phase 3/5</span>
+  </div>
+  <div class="card" style="text-align:center;">
+    <div class="timer-wrap">
+      <svg class="ring" viewBox="0 0 200 200">
+        <circle cx="100" cy="100" r="80" fill="none" stroke="#eadfce" stroke-width="16"/>
+        <!-- 5 phases proportionnelles (pathLength=100), écarts 1.5 -->
+        <circle cx="100" cy="100" r="80" pathLength="100" fill="none" stroke="#d9ccf5" stroke-width="16" stroke-linecap="round" stroke-dasharray="9.61 90.39" stroke-dashoffset="0"/>
+        <circle cx="100" cy="100" r="80" pathLength="100" fill="none" stroke="#f6c6d9" stroke-width="16" stroke-linecap="round" stroke-dasharray="20.72 79.28" stroke-dashoffset="-11.11"/>
+        <circle cx="100" cy="100" r="80" pathLength="100" fill="none" stroke="#f5e3a8" stroke-width="16" stroke-linecap="round" stroke-dasharray="42.94 57.06" stroke-dashoffset="-33.33"/>
+        <circle cx="100" cy="100" r="80" pathLength="100" fill="none" stroke="#ccd8a8" stroke-width="16" stroke-linecap="round" stroke-dasharray="14.06 85.94" stroke-dashoffset="-77.78"/>
+        <circle cx="100" cy="100" r="80" pathLength="100" fill="none" stroke="#bcd9f2" stroke-width="16" stroke-linecap="round" stroke-dasharray="5.17 94.83" stroke-dashoffset="-93.33"/>
+      </svg>
+      <div class="timer-center"><span class="t">12:34</span><span class="p">Production · 20 min</span></div>
+    </div>
+    <div class="row">
+      <span class="pill"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg> Pause</span>
+      <span class="pill ghost">Phase suivante</span>
+    </div>
+  </div>
+  <div class="card msg">
+    <b>Le coach te parle</b>
+    <div class="bubble"><p>« Bonne piste ! Ta partie II répond-elle bien à la problématique ? Quels exemples y mets-tu ? »</p></div>
+    <div class="row" style="justify-content:flex-start;">
+      <span class="ico-btn" title="Lire à voix haute"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg></span>
+      <span class="ico-btn" title="Parler"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><path d="M12 17v4"/></svg></span>
+    </div>
+  </div>
+  <div class="nav">
+    <span class="ni"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.8 8.6a5.5 5.5 0 0 0-9.8-3.4L12 6.2l1-1a5.5 5.5 0 0 0-9.8 3.4c0 5 9.2 10.4 9.2 10.4s9.2-5.4 9.2-10.4z"/></svg></span>
+    <span class="ni"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="4" width="18" height="18" rx="3"/><path d="M16 2v4M8 2v4M3 10h18"/></svg></span>
+    <span class="fab"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg></span>
+    <span class="ni"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4H6.5A2.5 2.5 0 0 0 4 6.5v13z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/></svg></span>
+    <span class="ni"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6 8-6s8 2 8 6"/></svg></span>
+  </div>
+</section>
+
+<!-- ============ ÉCRAN 3 : RÉCOMPENSE ============ -->
+
+</body>
+</html>

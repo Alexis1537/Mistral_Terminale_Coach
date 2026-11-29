@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 200" width="220" height="200">
+  <!-- livres empilés -->
+  <rect x="30" y="168" width="160" height="22" rx="8" fill="#8b5cf6"/>
+  <rect x="42" y="148" width="136" height="22" rx="8" fill="#f6c6d9"/>
+  <rect x="36" y="128" width="148" height="22" rx="8" fill="#a8d8f0"/>
+  <rect x="52" y="128" width="10" height="22" fill="#ffffff" opacity="0.55"/>
+  <rect x="60" y="148" width="10" height="22" fill="#ffffff" opacity="0.55"/>
+  <rect x="54" y="168" width="10" height="22" fill="#ffffff" opacity="0.55"/>
+  <!-- queue du chat -->
+  <path d="M158 118 q30 4 26 -24" fill="none" stroke="#9aa0ab" stroke-width="11" stroke-linecap="round"/>
+  <!-- corps du chat -->
+  <ellipse cx="110" cy="112" rx="46" ry="30" fill="#b7bbc4"/>
+  <!-- oreilles -->
+  <path d="M76 66 L70 36 L100 54 Z" fill="#b7bbc4"/>
+  <path d="M144 66 L150 36 L120 54 Z" fill="#b7bbc4"/>
+  <path d="M80 60 L76 44 L94 54 Z" fill="#f6b8c9"/>
+  <path d="M140 60 L144 44 L126 54 Z" fill="#f6b8c9"/>
+  <!-- tête -->
+  <circle cx="110" cy="76" r="42" fill="#c2c6ce"/>
+  <!-- rayures front -->
+  <path d="M100 42 q3 7 0 12" stroke="#9aa0ab" stroke-width="3.5" fill="none" stroke-linecap="round"/>
+  <path d="M110 39 q2 8 0 14" stroke="#9aa0ab" stroke-width="3.5" fill="none" stroke-linecap="round"/>
+  <path d="M120 42 q-3 7 0 12" stroke="#9aa0ab" stroke-width="3.5" fill="none" stroke-linecap="round"/>
+  <!-- yeux ambre kawaii -->
+  <ellipse cx="94" cy="76" rx="8.5" ry="10.5" fill="#f2b134"/>
+  <ellipse cx="126" cy="76" rx="8.5" ry="10.5" fill="#f2b134"/>
+  <circle cx="94" cy="78" r="4.2" fill="#2e2a33"/>
+  <circle cx="126" cy="78" r="4.2" fill="#2e2a33"/>
+  <circle cx="92.5" cy="74" r="2" fill="#ffffff"/>
+  <circle cx="124.5" cy="74" r="2" fill="#ffffff"/>
+  <!-- joues -->
+  <ellipse cx="84" cy="90" rx="6" ry="4" fill="#f7a8c0" opacity="0.75"/>
+  <ellipse cx="136" cy="90" rx="6" ry="4" fill="#f7a8c0" opacity="0.75"/>
+  <!-- nez + bouche -->
+  <path d="M106 88 q4 -4 8 0 q-1.5 5 -4 5 q-2.5 0 -4 -5 Z" fill="#f28ba8"/>
+  <path d="M110 93 q-3 5 -8 2 M110 93 q3 5 8 2" stroke="#7a6f7d" stroke-width="2.2" fill="none" stroke-linecap="round"/>
+  <!-- moustaches -->
+  <g stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" opacity="0.9">
+    <line x1="70" y1="86" x2="50" y2="82"/>
+    <line x1="70" y1="91" x2="50" y2="93"/>
+    <line x1="150" y1="86" x2="170" y2="82"/>
+    <line x1="150" y1="91" x2="170" y2="93"/>
+  </g>
+  <!-- collier lilas + grelot -->
+  <path d="M82 108 q28 12 56 0 l-3 7 q-25 11 -50 0 Z" fill="#a78bfa"/>
+  <circle cx="110" cy="119" r="5.5" fill="#f5c542"/>
+</svg>

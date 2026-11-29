@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Coach HLP — Variante « Kawaii v3 » (StudyBloom + chat, très coloré)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Atkinson+Hyperlegible:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --lilas:#8b5cf6; --lilas-fonce:#6d3fd4; --rose:#f472b6; --rose-fonce:#db2777;
+  --creme:#fffdf8; --ink:#2d2440; --muted:#7a7264;
+  --card1:#f3edff; --card2:#fdeef4; --card3:#edf6fc; --card4:#f2f7e6;
+  --jaune:#fbbf24; --olive:#a3b18a; --bleu:#7cc3f0;
+}
+*{box-sizing:border-box;}
+body{margin:0;min-height:100vh;padding:28px 14px 60px;color:var(--ink);
+  font-family:"Atkinson Hyperlegible",-apple-system,"Segoe UI",sans-serif;font-size:18px;line-height:1.6;text-align:left;
+  background:linear-gradient(160deg,#e9defc 0%,#f6d9ec 45%,#fdeede 100%);}
+.deco{position:fixed;pointer-events:none;opacity:.8;animation:floaty 5s ease-in-out infinite alternate;}
+@keyframes floaty{from{transform:translateY(0) rotate(-4deg);}to{transform:translateY(-14px) rotate(5deg);}}
+h1{font-family:"Fredoka",sans-serif;text-align:center;font-size:1.5rem;margin:0 0 4px;color:var(--lilas-fonce);}
+.intro{text-align:center;color:#6b5b8f;font-size:.9rem;max-width:640px;margin:0 auto 24px;}
+.mock-label{max-width:420px;margin:0 auto 10px;font-family:"Fredoka",sans-serif;font-weight:600;font-size:1.05rem;color:var(--lilas-fonce);}
+.phone{max-width:420px;margin:0 auto 36px;border-radius:36px;overflow:hidden;position:relative;
+  background:linear-gradient(170deg,#f3ebff 0%,#ffe9f3 60%,#fff4e3 100%);
+  border:1px solid rgba(139,92,246,.25);box-shadow:0 14px 34px rgba(109,63,212,.22);}
+.status{display:flex;justify-content:space-between;padding:12px 22px 2px;font-size:.8rem;font-weight:700;color:var(--ink);}
+.m-head{display:flex;justify-content:space-between;align-items:center;padding:8px 20px 10px;}
+.m-head .brand{display:flex;align-items:center;gap:8px;font-family:"Fredoka",sans-serif;font-weight:700;font-size:1.15rem;color:var(--lilas-fonce);}
+.m-head .brand img{width:36px;height:36px;animation:bob 3s ease-in-out infinite alternate;}
+@keyframes bob{from{transform:translateY(0);}to{transform:translateY(-4px);}}
+.chip{background:#fff;border-radius:999px;padding:6px 14px;font-size:.82rem;font-weight:700;box-shadow:0 2px 8px rgba(109,63,212,.15);}
+.card{background:var(--creme);border-radius:26px;margin:12px 16px 0;padding:20px;box-shadow:0 6px 16px rgba(109,63,212,.12);}
+.hero{text-align:center;}
+.hero img{width:150px;height:auto;animation:bob 3.4s ease-in-out infinite alternate;}
+.hero h2{font-family:"Fredoka",sans-serif;margin:8px 0 4px;font-size:1.5rem;line-height:1.25;color:var(--ink);}
+.hero p{margin:0 auto 16px;color:var(--muted);font-size:.95rem;max-width:300px;}
+/* Bouton 3D façon Minecraft : ombre dure en dessous, s'enfonce à l'appui */
+.btn3d{display:inline-flex;align-items:center;gap:9px;border:none;cursor:pointer;
+  border-radius:999px;padding:14px 26px;font-family:"Fredoka",sans-serif;font-weight:600;font-size:1.05rem;
+  color:#fff;background:var(--lilas);box-shadow:0 6px 0 var(--lilas-fonce),0 10px 18px rgba(109,63,212,.3);
+  transition:transform .08s,box-shadow .08s;min-height:54px;}
+.btn3d:active{transform:translateY(5px);box-shadow:0 1px 0 var(--lilas-fonce),0 3px 8px rgba(109,63,212,.25);}
+.btn3d.rose{background:var(--rose);box-shadow:0 6px 0 var(--rose-fonce),0 10px 18px rgba(219,39,119,.3);}
+.btn3d.rose:active{box-shadow:0 1px 0 var(--rose-fonce),0 3px 8px rgba(219,39,119,.25);}
+.btn3d svg{width:20px;height:20px;}
+.countdown{display:flex;align-items:center;gap:12px;background:var(--card1);border-radius:20px;padding:14px 16px;margin:12px 16px 0;box-shadow:0 4px 12px rgba(109,63,212,.10);}
+.countdown .ico{width:44px;height:44px;border-radius:14px;background:var(--lilas);color:#fff;display:flex;align-items:center;justify-content:center;flex:none;}
+.countdown .ico svg{width:24px;height:24px;}
+.countdown b{font-family:"Fredoka",sans-serif;font-size:1.4rem;display:block;line-height:1.1;}
+.countdown span{font-size:.85rem;color:var(--muted);}
+.cards{display:flex;flex-direction:column;gap:10px;margin:12px 16px 0;}
+.fcard{display:flex;align-items:center;gap:12px;border-radius:20px;padding:14px 16px;box-shadow:0 4px 12px rgba(109,63,212,.10);}
+.fcard .dot{width:42px;height:42px;border-radius:14px;display:flex;align-items:center;justify-content:center;flex:none;color:#fff;}
+.fcard .dot svg{width:22px;height:22px;}
+.fcard b{font-family:"Fredoka",sans-serif;display:block;font-size:1rem;}
+.fcard span{font-size:.85rem;color:#5c5470;}
+.nav{margin:18px 16px 16px;background:var(--ink);border-radius:999px;padding:9px 20px;display:flex;justify-content:space-between;align-items:center;box-shadow:0 8px 18px rgba(45,36,64,.35);}
+.nav .ni{color:#efe6fb;opacity:.9;display:flex;}
+.nav .ni svg{width:24px;height:24px;}
+.nav .fab{width:56px;height:56px;border-radius:50%;background:var(--rose);color:#fff;display:flex;align-items:center;justify-content:center;margin-top:-28px;border:4px solid #f6e7fb;box-shadow:0 6px 0 var(--rose-fonce);transition:transform .08s,box-shadow .08s;}
+.nav .fab:active{transform:translateY(5px);box-shadow:0 1px 0 var(--rose-fonce);}
+.nav .fab svg{width:24px;height:24px;}
+/* Session */
+.timer-wrap{position:relative;width:230px;height:230px;margin:4px auto 2px;}
+.timer-wrap svg.ring{width:230px;height:230px;transform:rotate(-90deg);}
+.timer-center{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;}
+.timer-center .t{font-family:"Fredoka",sans-serif;font-size:2.8rem;font-weight:700;font-variant-numeric:tabular-nums;line-height:1;color:var(--ink);}
+.timer-center .p{font-size:.85rem;color:var(--muted);font-weight:700;margin-top:4px;}
+.row{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:14px;}
+.msg b{font-family:"Fredoka",sans-serif;}
+.bubble{background:#fff;border:2px solid #f3d9f0;border-radius:18px;padding:12px 14px;margin-top:8px;}
+.ico-btn{width:52px;height:52px;border-radius:50%;background:#fff;border:none;display:inline-flex;align-items:center;justify-content:center;color:var(--lilas-fonce);box-shadow:0 4px 0 #e3d8fb,0 6px 12px rgba(109,63,212,.15);transition:transform .08s,box-shadow .08s;}
+.ico-btn:active{transform:translateY(4px);box-shadow:0 0 0 #e3d8fb;}
+.ico-btn svg{width:22px;height:22px;}
+/* Modale rappel de pause */
+.overlay{position:absolute;inset:0;background:rgba(45,36,64,.45);display:flex;align-items:center;justify-content:center;padding:20px;z-index:5;}
+.modal{background:var(--creme);border-radius:28px;padding:24px 22px;text-align:center;width:100%;max-width:320px;box-shadow:0 18px 40px rgba(45,36,64,.4);animation:pop .25s ease-out;}
+@keyframes pop{from{transform:scale(.85);opacity:0;}to{transform:scale(1);opacity:1;}}
+.modal img{width:90px;height:auto;animation:bob 2.6s ease-in-out infinite alternate;}
+.modal h3{font-family:"Fredoka",sans-serif;margin:8px 0 4px;font-size:1.3rem;}
+.modal p{margin:0 0 14px;color:var(--muted);font-size:.92rem;}
+.modal .btn3d{width:100%;justify-content:center;margin-top:8px;}
+/* Récompense */
+.reward{text-align:center;position:relative;overflow:hidden;}
+.reward .fish{display:flex;justify-content:center;gap:8px;color:var(--rose-fonce);}
+.reward .fish svg{width:36px;height:36px;animation:bob 2s ease-in-out infinite alternate;}
+.reward .fish svg:nth-child(2){animation-delay:.3s;}
+.reward .fish svg:nth-child(3){animation-delay:.6s;}
+.reward h2{font-family:"Fredoka",sans-serif;margin:10px 0 4px;font-size:1.45rem;}
+.streak{display:inline-flex;align-items:center;gap:8px;background:#fff4e0;border-radius:999px;padding:8px 16px;font-family:"Fredoka",sans-serif;font-weight:600;color:#b45309;margin-bottom:10px;}
+.streak svg{width:20px;height:20px;color:#f59e0b;}
+.spark{position:absolute;color:var(--jaune);animation:floaty 4s ease-in-out infinite alternate;}
+</style>
+</head>
+<body>
+
+<!-- déco flottante douce -->
+<svg class="deco" style="top:6%;left:6%;width:34px;" viewBox="0 0 24 24" fill="#f472b6"><path d="M12 2l2.4 7.6L22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4z"/></svg>
+<svg class="deco" style="top:14%;right:8%;width:26px;animation-delay:.8s;" viewBox="0 0 24 24" fill="#8b5cf6"><path d="M12 2l2.4 7.6L22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4z"/></svg>
+<svg class="deco" style="bottom:10%;left:10%;width:30px;animation-delay:1.4s;" viewBox="0 0 24 24" fill="none" stroke="#fbbf24" stroke-width="2"><circle cx="12" cy="12" r="9"/></svg>
+<svg class="deco" style="bottom:18%;right:6%;width:36px;animation-delay:.4s;" viewBox="0 0 24 24" fill="#a3b18a"><path d="M12 21C7 17 3 13.5 3 9.5 3 7 5 5 7.5 5c1.7 0 3.3.9 4.5 2.6C13.2 5.9 14.8 5 16.5 5 19 5 21 7 21 9.5c0 4-4 7.5-9 11.5z"/></svg>
+
+<h1>Coach HLP — variante « Kawaii v3 »</h1>
+<p class="intro">Style StudyBloom validé : dégradé lilas→rose animé, déco flottante, gros boutons 3D qui s'enfoncent (façon Minecraft), chat sur des livres, rappels de pause interactifs, récompense avec streak.</p>
+
+<!-- ============ ÉCRAN 1 : ACCUEIL ============ -->
+<div class="mock-label">Écran 1 — Accueil</div>
+<section class="phone">
+  <div class="status"><span>9:41</span><span>Coach HLP</span></div>
+  <div class="m-head">
+    <span class="brand"><img src="shots/chat-mascotte.svg" alt=""> Coach HLP</span>
+    <span class="chip">Bac J-198</span>
+  </div>
+  <div class="card hero">
+    <img src="shots/chat-livres.svg" alt="ton chat sur des livres">
+    <h2>Bonjour, rêveuse !</h2>
+    <p>Tu vas y arriver. Aujourd'hui : une problématique en 10 min, méthode d'abord.</p>
+    <button class="btn3d"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg> Démarrer le bloc</button>
+  </div>
+  <div class="countdown">
+    <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M22 10L12 5 2 10l10 5 10-5z"/><path d="M6 12v5c0 1.7 2.7 3 6 3s6-1.3 6-3v-5"/></svg></span>
+    <div><b>198 jours</b><span>avant le bac — JEE mai 2027</span></div>
+  </div>
+  <div class="cards">
+    <div class="fcard" style="background:var(--card1);"><span class="dot" style="background:var(--lilas);"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-8.5 8.5 8.5 8.5 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 8.5-8.5 8.38 8.38 0 0 1 8.5 8.5z"/></svg></span><div><b>Coach</b><span>Chat texte ou vocal, voix de femme.</span></div></div>
+    <div class="fcard" style="background:var(--card2);"><span class="dot" style="background:var(--rose);"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="4" width="18" height="18" rx="3"/><path d="M16 2v4M8 2v4M3 10h18"/></svg></span><div><b>Planning</b><span>Méthode, entraînement, bac blanc.</span></div></div>
+    <div class="fcard" style="background:var(--card3);"><span class="dot" style="background:var(--bleu);"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 17l6-6 4 4 8-8"/><path d="M14 7h7v7"/></svg></span><div><b>Carnet</b><span>Notes, streak et progression vers 14-15.</span></div></div>
+  </div>
+  <div class="nav">
+    <span class="ni"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/></svg></span>
+    <span class="ni"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="4" width="18" height="18" rx="3"/><path d="M16 2v4M8 2v4M3 10h18"/></svg></span>
+    <span class="fab"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></span>
+    <span class="ni"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4H6.5A2.5 2.5 0 0 0 4 6.5v13z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/></svg></span>
+    <span class="ni"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6 8-6s8 2 8 6"/></svg></span>
+  </div>
+</section>
+
+<!-- ============ ÉCRAN 2 : SESSION + RAPPEL PAUSE ============ -->
+<div class="mock-label">Écran 2 — Session (anneau 5 phases) + rappel de pause interactif</div>
+<section class="phone">
+  <div class="status"><span>9:41</span><span>Coach HLP</span></div>
+  <div class="m-head">
+    <span class="brand"><img src="shots/chat-mascotte.svg" alt=""> Coach HLP</span>
+    <span class="chip">Phase 3/5</span>
+  </div>
+  <div class="card" style="text-align:center;">
+    <div class="timer-wrap">
+      <svg class="ring" viewBox="0 0 200 200">
+        <circle cx="100" cy="100" r="80" fill="none" stroke="#e9dcf9" stroke-width="16"/>
+        <circle cx="100" cy="100" r="80" pathLength="100" fill="none" stroke="#d9ccf5" stroke-width="16" stroke-linecap="round" stroke-dasharray="9.61 90.39" stroke-dashoffset="0"/>
+        <circle cx="100" cy="100" r="80" pathLength="100" fill="none" stroke="#f6c6d9" stroke-width="16" stroke-linecap="round" stroke-dasharray="20.72 79.28" stroke-dashoffset="-11.11"/>
+        <circle cx="100" cy="100" r="80" pathLength="100" fill="none" stroke="#f5e3a8" stroke-width="16" stroke-linecap="round" stroke-dasharray="42.94 57.06" stroke-dashoffset="-33.33"/>
+        <circle cx="100" cy="100" r="80" pathLength="100" fill="none" stroke="#ccd8a8" stroke-width="16" stroke-linecap="round" stroke-dasharray="14.06 85.94" stroke-dashoffset="-77.78"/>
+        <circle cx="100" cy="100" r="80" pathLength="100" fill="none" stroke="#bcd9f2" stroke-width="16" stroke-linecap="round" stroke-dasharray="5.17 94.83" stroke-dashoffset="-93.33"/>
+      </svg>
+      <div class="timer-center"><span class="t">12:34</span><span class="p">Production · 20 min</span></div>
+    </div>
+    <div class="row">
+      <button class="btn3d"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg> Pause</button>
+    </div>
+  </div>
+  <div class="card msg">
+    <b>Le coach te parle</b>
+    <div class="bubble"><p>« Bonne piste ! Ta partie II répond-elle bien à la problématique ? Quels exemples y mets-tu ? »</p></div>
+    <div class="row" style="justify-content:flex-start;">
+      <button class="ico-btn" title="Lire à voix haute"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg></button>
+      <button class="ico-btn" title="Parler"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><path d="M12 17v4"/></svg></button>
+    </div>
+  </div>
+  <!-- modale rappel de pause -->
+  <div class="overlay">
+    <div class="modal">
+      <img src="shots/chat-livres.svg" alt="ton chatHydraté">
+      <h3>45 min écoulées !</h3>
+      <p>Petite pause de 5 min. Tu choisis :</p>
+      <button class="btn3d" style="background:var(--bleu);box-shadow:0 6px 0 #4a90c2,0 10px 18px rgba(74,144,194,.3);">Verre d'eau</button>
+      <button class="btn3d rose">Un goûter</button>
+      <button class="btn3d" style="background:var(--olive);box-shadow:0 6px 0 #6b8e4e,0 10px 18px rgba(107,142,78,.3);">On reprend !</button>
+    </div>
+  </div>
+</section>
+
+<!-- ============ ÉCRAN 3 : RÉCOMPENSE ============ -->
+<div class="mock-label">Écran 3 — Fin de session (récompense + streak)</div>
+<section class="phone">
+  <div class="status"><span>9:41</span><span>Coach HLP</span></div>
+  <div class="m-head">
+    <span class="brand"><img src="shots/chat-mascotte.svg" alt=""> Coach HLP</span>
+    <span class="chip">Terminé</span>
+  </div>
+  <div class="card reward">
+    <svg class="spark" style="top:10px;left:14px;width:20px;" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.4 7.6L22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4z"/></svg>
+    <svg class="spark" style="top:26px;right:18px;width:16px;animation-delay:.7s;" viewBox="0 0 24 24" fill="#f472b6"><path d="M12 2l2.4 7.6L22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4z"/></svg>
+    <svg class="spark" style="bottom:70px;left:20px;width:14px;animation-delay:1.1s;" viewBox="0 0 24 24" fill="#8b5cf6"><path d="M12 2l2.4 7.6L22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4z"/></svg>
+    <img src="shots/chat-livres.svg" alt="ton chat" style="width:120px;height:auto;animation:bob 3s ease-in-out infinite alternate;">
+    <h2>Bravo, bloc terminé !</h2>
+    <div class="streak"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M13.5 0.7s.8 2.8.8 5c0 2.1-1.4 3.9-3.5 3.9-2 0-3.6-1.7-3.6-3.9l.1-.6C5.2 8.6 4 11.5 4 14.5 4 19 7.6 22.5 12 22.5s8-3.5 8-8c0-5.4-3.5-10.4-6.5-13.8z"/></svg> Streak : 7 jours</div>
+    <div class="fish">
+      <svg viewBox="0 0 24 24" fill="currentColor"><path d="M2 12s4-6 10-6c4 0 7 3 10 6-3 3-6 6-10 6C6 18 2 12 2 12zm10-2.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z"/></svg>
+      <svg viewBox="0 0 24 24" fill="currentColor"><path d="M2 12s4-6 10-6c4 0 7 3 10 6-3 3-6 6-10 6C6 18 2 12 2 12zm10-2.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z"/></svg>
+      <svg viewBox="0 0 24 24" fill="currentColor"><path d="M2 12s4-6 10-6c4 0 7 3 10 6-3 3-6 6-10 6C6 18 2 12 2 12zm10-2.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z"/></svg>
+    </div>
+    <p style="margin:10px auto 16px;color:var(--muted);font-size:.95rem;max-width:300px;">Ton chat réclame ses croquettes… et 5 min de câlins. Tu en es capable !</p>
+    <button class="btn3d">Voir mon carnet de bord</button>
+  </div>
+  <div class="nav">
+    <span class="ni"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/></svg></span>
+    <span class="ni"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="4" width="18" height="18" rx="3"/><path d="M16 2v4M8 2v4M3 10h18"/></svg></span>
+    <span class="fab"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></span>
+    <span class="ni"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4H6.5A2.5 2.5 0 0 0 4 6.5v13z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/></svg></span>
+    <span class="ni"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6 8-6s8 2 8 6"/></svg></span>
+  </div>
+</section>
+</body>
+</html>
