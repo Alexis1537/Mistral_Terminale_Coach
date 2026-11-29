@@ -3,6 +3,9 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
 <title>Coach HLP — Terminale</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -31,7 +34,7 @@ body.confort{
 }
 header{background:linear-gradient(120deg,#c9b3f7 0%,#f9c0d8 100%); color:#fff; padding:16px 18px;}
 header .brand{display:flex; align-items:center; gap:10px;}
-header .brand img{width:40px; height:40px;}
+header .brand img, header .brand svg.brand-cat{width:52px; height:52px;}
 header h1{margin:0; font-size:1.35rem; line-height:1.3; font-family:var(--font-display); font-weight:600;}
 header .sub{font-size:.85rem; opacity:.92; margin-top:2px;}
 #session-chip{
@@ -128,7 +131,7 @@ th{color:var(--muted); font-weight:700;}
 .switch input:checked + .track::after{left:28px;}
 /* Accueil : mascotte chat au centre + compte à rebours bac */
 .hero-home{text-align:center; padding:24px 18px;}
-.hero-cat{width:170px; height:auto;}
+.hero-cat{width:200px; height:auto;}
 .hero-title{font-family:var(--font-display); font-size:1.6rem; margin:10px 0 4px; color:var(--ink);}
 .hero-sub{color:var(--muted); margin:0 0 12px;}
 .bac-chip{display:inline-flex; align-items:center; gap:7px; background:#efe7fd; color:var(--ink); border-radius:999px; padding:9px 18px; font-size:.95rem; font-weight:700;}
@@ -157,7 +160,7 @@ main, header, nav{position:relative; z-index:1;}
   <svg style="bottom:8%;right:8%;width:30px;color:#a3b18a;animation-delay:1.2s;" viewBox="0 0 24 24" fill="currentColor"><path d="M12 21C7 17 3 13.5 3 9.5 3 7 5 5 7.5 5c1.7 0 3.3.9 4.5 2.6C13.2 5.9 14.8 5 16.5 5 19 5 21 7 21 9.5c0 4-4 7.5-9 11.5z"/></svg>
 </div>
 <header>
-  <div class="brand"><svg class="brand-cat" style="width:40px;height:40px;" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="200" height="200">
+  <div class="brand"><svg class="brand-cat" style="width:52px;height:52px;" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="200" height="200">
   <!-- queue -->
   <path d="M150 160 q34 6 30 -26" fill="none" stroke="#9aa0ab" stroke-width="12" stroke-linecap="round"/>
   <!-- corps -->
@@ -632,15 +635,14 @@ function addDayRow(box,d,p){
   const cfg=p&&p.days&&p.days[d];
   const row=document.createElement("div");
   row.className="day-row";
-  row.innerHTML='<label class="day-toggle"><input type="checkbox" data-day="'+d+'"'+(cfg?" checked":"")+'> <b>'+JOURS[d]+'</b></label>'+
-    '<input type="time" data-h="'+d+'" value="'+(cfg?cfg.h:"18:00")+'"'+(cfg?"":" disabled")+'>'+
-    '<select data-t="'+d+'"'+(cfg?"":" disabled")+'>'+
+  row.innerHTML='<label class="day-toggle"><input type="checkbox" id="pc-'+d+'"'+(cfg?" checked":"")+'> <b>'+JOURS[d]+'</b></label>'+
+    '<input type="time" id="ph-'+d+'" value="'+(cfg?cfg.h:"18:00")+'"'+(cfg?"":" disabled")+'>'+
+    '<select id="pt-'+d+'"'+(cfg?"":" disabled")+'>'+
     Object.keys(TYPES).map(k=>'<option value="'+k+'"'+(cfg&&cfg.t===k?" selected":"")+'>'+TYPES[k]+'</option>').join("")+'</select>';
   box.appendChild(row);
-  const cb=row.querySelector("input[type=checkbox]");
-  cb.addEventListener("change",()=>{
-    row.querySelector("input[type=time]").disabled=!cb.checked;
-    row.querySelector("select").disabled=!cb.checked;
+  $("pc-"+d).addEventListener("change",()=>{
+    $("ph-"+d).disabled=!$("pc-"+d).checked;
+    $("pt-"+d).disabled=!$("pc-"+d).checked;
   });
 }
 function renderPlanning(){
@@ -663,13 +665,11 @@ function renderPlanning(){
 }
 $("btn-save-planning").addEventListener("click",()=>{
   const days={};
-  document.querySelectorAll("#planning-days input[type=checkbox]").forEach(cb=>{
-    if(cb.checked){
-      const d=+cb.dataset.day;
-      days[d]={h:document.querySelector('input[data-h="'+d+'"]').value||"18:00",
-               t:document.querySelector('select[data-t="'+d+'"]').value||"methode"};
+  for(let d=0;d<7;d++){
+    if($("pc-"+d).checked){
+      days[d]={h:$("ph-"+d).value||"18:00", t:$("pt-"+d).value||"methode"};
     }
-  });
+  }
   if(!Object.keys(days).length){alert("Coche au moins un jour.");return;}
   store.set("planning",{days:days});
   renderPlanning();
