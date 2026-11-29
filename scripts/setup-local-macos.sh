@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Session locale de Mistral Terminal Coach sur le Mac.
-# Usage (dans le Terminal du Mac) :
+# Amorçage (dossier vide, script pas encore présent) :
+#   cd ~/Developer && git clone --branch vibe/swift-macos-app-600e3a https://github.com/Alexis1537/Mistral_Terminale_Coach.git "Mistral HLP Coach"
+# Puis, dans ce dossier :
 #   bash scripts/setup-local-macos.sh
 #   bash scripts/setup-local-macos.sh "/Users/alexisarmstrong/Developer/Mistral HLP Coach" vibe/swift-macos-app-600e3a
 set -euo pipefail

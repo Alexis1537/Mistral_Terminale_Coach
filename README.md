@@ -40,10 +40,17 @@ Lancement : ouvrir `app-macos/CoachHLP.xcodeproj` dans Xcode, bouton ▶. Voir
 
 ## Session locale sur Mac
 
+**Premier lancement** (le dossier `~/Developer/Mistral HLP Coach` est vide, le script n'y est pas encore) :
+
 ```bash
-bash scripts/setup-local-macos.sh   # clone/met à jour ~/Developer/Mistral HLP Coach
-cd "$HOME/Developer/Mistral HLP Coach" && vibe   # session Vibe locale dans ce dossier
+cd ~/Developer
+git clone --branch vibe/swift-macos-app-600e3a https://github.com/Alexis1537/Mistral_Terminale_Coach.git "Mistral HLP Coach"
+cd "Mistral HLP Coach" && vibe   # session Vibe locale, déjà sur la bonne branche
 ```
+
+**Mises à jour ultérieures** : `bash scripts/setup-local-macos.sh` (depuis le dossier, ou avec le chemin en argument).
+
+Astuce : `vibe` ne prend **pas** de branche en argument (`vibe vibe/...` provoque une erreur) — on choisit la branche avec `git checkout vibe/swift-macos-app-600e3a` avant de lancer `vibe` ; un texte après `vibe` est le prompt initial (ex. `vibe "résume la spec"`).
 
 ## Confidentialité
 
