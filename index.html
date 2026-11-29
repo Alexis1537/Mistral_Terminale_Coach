@@ -137,12 +137,23 @@ th{color:var(--muted); font-weight:700;}
 .bac-chip{display:inline-flex; align-items:center; gap:7px; background:#efe7fd; color:var(--ink); border-radius:999px; padding:9px 18px; font-size:.95rem; font-weight:700;}
 #today-banner{color:var(--ink);}
 .sujet{border:1px solid var(--line); border-radius:16px; padding:12px 14px; margin-top:10px; background:#fff;}
-.day-row{display:flex; align-items:center; gap:10px; padding:9px 0; border-bottom:1px solid var(--line); flex-wrap:wrap;}
-.day-row:last-child{border-bottom:0;}
 .day-toggle{display:flex; align-items:center; gap:8px; min-width:120px; margin:0; font-size:1rem;}
 .day-toggle input{width:22px; height:22px;}
-.day-row input[type=time]{width:110px; margin:0;}
-.day-row select{flex:1; min-width:200px; margin:0;}
+.seg-type button{font-size:.85rem; padding:9px 10px; min-height:44px;}
+.seg-type button:disabled{opacity:.4;}
+/* frise de jours en ovales (scroll horizontal) */
+.day-strip{display:flex; gap:10px; overflow-x:auto; padding:10px 2px 14px;}
+.day-oval{flex:0 0 auto; width:64px; height:92px; border-radius:999px; border:2px solid var(--line); background:#fff; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; font-family:var(--font-display); color:var(--muted); cursor:pointer;}
+.day-oval span{font-size:.75rem; text-transform:uppercase; letter-spacing:.05em;}
+.day-oval b{font-size:1.35rem; color:var(--ink);}
+.day-oval.on{background:var(--accent); border-color:var(--accent); color:#fff; box-shadow:0 5px 0 var(--accent-2);}
+.day-oval.on b{color:#fff;}
+.day-editor{margin-top:12px; border:1px solid var(--line); border-radius:22px; padding:16px; background:#fff; box-shadow:var(--shadow);}
+.seg-type{flex-wrap:wrap;}
+.seg-type button{font-size:.9rem; min-height:44px;}
+/* chat présent en haut de chaque onglet */
+.tab-cat{text-align:center; margin:6px 0 2px;}
+.tab-cat svg{width:72px; height:72px;}
 /* petits doodles flottants par-ci par-là */
 .doodles{position:fixed; inset:0; pointer-events:none; z-index:0; overflow:hidden;}
 .doodles svg{position:absolute; opacity:.55; animation:floaty 6s ease-in-out infinite alternate;}
@@ -151,17 +162,7 @@ main, header, nav{position:relative; z-index:1;}
 </style>
 </head>
 <body>
-<div class="doodles" aria-hidden="true">
-  <svg style="top:12%;left:4%;width:30px;color:#f472b6;" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.4 7.6L22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4z"/></svg>
-  <svg style="top:8%;right:7%;width:24px;color:#a78bfa;animation-delay:.9s;" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.4 7.6L22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4z"/></svg>
-  <svg style="top:38%;left:2%;width:34px;color:#f9a8d4;animation-delay:1.6s;" viewBox="0 0 24 24" fill="currentColor"><path d="M12 21C7 17 3 13.5 3 9.5 3 7 5 5 7.5 5c1.7 0 3.3.9 4.5 2.6C13.2 5.9 14.8 5 16.5 5 19 5 21 7 21 9.5c0 4-4 7.5-9 11.5z"/></svg>
-  <svg style="top:30%;right:3%;width:30px;color:#93c5fd;animation-delay:.4s;" viewBox="0 0 24 24" fill="currentColor"><ellipse cx="7" cy="9" rx="2.4" ry="3"/><ellipse cx="12" cy="7" rx="2.4" ry="3"/><ellipse cx="17" cy="9" rx="2.4" ry="3"/><path d="M12 12c3.5 0 6 2.6 6 5.2 0 1.8-1.4 3-3.2 3-1.1 0-1.9-.5-2.8-.5s-1.7.5-2.8.5C7.4 20.2 6 18.9 6 17.2 6 14.6 8.5 12 12 12z"/></svg>
-  <svg style="bottom:14%;left:6%;width:22px;color:#fbbf24;animation-delay:2s;" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.4 7.6L22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4z"/></svg>
-  <svg style="bottom:8%;right:8%;width:30px;color:#a3b18a;animation-delay:1.2s;" viewBox="0 0 24 24" fill="currentColor"><path d="M12 21C7 17 3 13.5 3 9.5 3 7 5 5 7.5 5c1.7 0 3.3.9 4.5 2.6C13.2 5.9 14.8 5 16.5 5 19 5 21 7 21 9.5c0 4-4 7.5-9 11.5z"/></svg>
-</div>
-<header>
-  <div class="brand"><svg class="brand-cat" style="width:52px;height:52px;" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="200" height="200">
-  <!-- queue -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="cat-mascotte" viewBox="0 0 200 200"><!-- queue -->
   <path d="M150 160 q34 6 30 -26" fill="none" stroke="#9aa0ab" stroke-width="12" stroke-linecap="round"/>
   <!-- corps -->
   <ellipse cx="100" cy="152" rx="52" ry="36" fill="#b7bbc4"/>
@@ -169,7 +170,6 @@ main, header, nav{position:relative; z-index:1;}
   <ellipse cx="82" cy="176" rx="12" ry="9" fill="#a7abb5"/>
   <ellipse cx="118" cy="176" rx="12" ry="9" fill="#a7abb5"/>
   <path d="M100 40 C100 32 100 28 100 23" stroke="#7ca65a" stroke-width="3.5" fill="none" stroke-linecap="round"/><ellipse cx="92" cy="21" rx="7" ry="4" fill="#8fbf6a" transform="rotate(-25 92 21)"/><ellipse cx="108" cy="19" rx="7" ry="4" fill="#a3d17a" transform="rotate(20 108 19)"/>
-  <path d="M110 38 C110 30 110 26 110 21" stroke="#7ca65a" stroke-width="3.5" fill="none" stroke-linecap="round"/><ellipse cx="102" cy="19" rx="7" ry="4" fill="#8fbf6a" transform="rotate(-25 102 19)"/><ellipse cx="118" cy="17" rx="7" ry="4" fill="#a3d17a" transform="rotate(20 118 17)"/>
   <!-- oreilles -->
   <path d="M62 52 L54 18 L88 38 Z" fill="#b7bbc4"/>
   <path d="M138 52 L146 18 L112 38 Z" fill="#b7bbc4"/>
@@ -204,27 +204,7 @@ main, header, nav{position:relative; z-index:1;}
   <!-- collier lilas + grelot -->
   <path d="M72 128 q28 14 56 0 l-3 8 q-25 12 -50 0 Z" fill="#a78bfa"/>
   <circle cx="100" cy="140" r="6" fill="#f5c542"/>
-  <circle cx="98.5" cy="138.5" r="1.8" fill="#fff3c4"/>
-</svg>
-<h1>Coach HLP — Terminale</h1></div>
-  <div class="sub">Blocs de 45 minutes · coach IA Mistral · objectif 14-15/20</div>
-  <button id="session-chip" type="button"></button>
-</header>
-<nav id="nav">
-  <button data-tab="session" class="active" type="button">Session</button>
-  <button data-tab="coach" type="button">Coach</button>
-  <button data-tab="devoir" type="button">Analyser un devoir</button>
-  <button data-tab="carnet" type="button">Carnet de bord</button>
-  <button data-tab="planning" type="button">Planning</button>
-  <button data-tab="methode" type="button">Méthode</button>
-  <button data-tab="reglages" type="button">Réglages</button>
-</nav>
-<main>
-
-<section id="tab-session" class="tab active">
-  <div class="card hero-home">
-    <svg class="hero-cat" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 200" width="220" height="200">
-  <!-- livres empilés -->
+  <circle cx="98.5" cy="138.5" r="1.8" fill="#fff3c4"/></symbol><symbol id="cat-livres" viewBox="0 0 220 200"><!-- livres empilés -->
   <rect x="30" y="168" width="160" height="22" rx="8" fill="#8b5cf6"/>
   <rect x="42" y="148" width="136" height="22" rx="8" fill="#f6c6d9"/>
   <rect x="36" y="128" width="148" height="22" rx="8" fill="#a8d8f0"/>
@@ -235,6 +215,7 @@ main, header, nav{position:relative; z-index:1;}
   <path d="M158 118 q30 4 26 -24" fill="none" stroke="#9aa0ab" stroke-width="11" stroke-linecap="round"/>
   <!-- corps du chat -->
   <ellipse cx="110" cy="112" rx="46" ry="30" fill="#b7bbc4"/>
+  <path d="M110 38 C110 30 110 26 110 21" stroke="#7ca65a" stroke-width="3.5" fill="none" stroke-linecap="round"/><ellipse cx="102" cy="19" rx="7" ry="4" fill="#8fbf6a" transform="rotate(-25 102 19)"/><ellipse cx="118" cy="17" rx="7" ry="4" fill="#a3d17a" transform="rotate(20 118 17)"/>
   <!-- oreilles -->
   <path d="M76 66 L70 36 L100 54 Z" fill="#b7bbc4"/>
   <path d="M144 66 L150 36 L120 54 Z" fill="#b7bbc4"/>
@@ -268,8 +249,35 @@ main, header, nav{position:relative; z-index:1;}
   </g>
   <!-- collier lilas + grelot -->
   <path d="M82 108 q28 12 56 0 l-3 7 q-25 11 -50 0 Z" fill="#a78bfa"/>
-  <circle cx="110" cy="119" r="5.5" fill="#f5c542"/>
-</svg>
+  <circle cx="110" cy="119" r="5.5" fill="#f5c542"/></symbol></svg>
+<div class="doodles" aria-hidden="true">
+  <svg style="top:12%;left:4%;width:30px;color:#f472b6;" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.4 7.6L22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4z"/></svg>
+  <svg style="top:8%;right:7%;width:24px;color:#a78bfa;animation-delay:.9s;" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.4 7.6L22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4z"/></svg>
+  <svg style="top:38%;left:2%;width:34px;color:#f9a8d4;animation-delay:1.6s;" viewBox="0 0 24 24" fill="currentColor"><path d="M12 21C7 17 3 13.5 3 9.5 3 7 5 5 7.5 5c1.7 0 3.3.9 4.5 2.6C13.2 5.9 14.8 5 16.5 5 19 5 21 7 21 9.5c0 4-4 7.5-9 11.5z"/></svg>
+  <svg style="top:30%;right:3%;width:30px;color:#93c5fd;animation-delay:.4s;" viewBox="0 0 24 24" fill="currentColor"><ellipse cx="7" cy="9" rx="2.4" ry="3"/><ellipse cx="12" cy="7" rx="2.4" ry="3"/><ellipse cx="17" cy="9" rx="2.4" ry="3"/><path d="M12 12c3.5 0 6 2.6 6 5.2 0 1.8-1.4 3-3.2 3-1.1 0-1.9-.5-2.8-.5s-1.7.5-2.8.5C7.4 20.2 6 18.9 6 17.2 6 14.6 8.5 12 12 12z"/></svg>
+  <svg style="bottom:14%;left:6%;width:22px;color:#fbbf24;animation-delay:2s;" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.4 7.6L22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4z"/></svg>
+  <svg style="bottom:8%;right:8%;width:30px;color:#a3b18a;animation-delay:1.2s;" viewBox="0 0 24 24" fill="currentColor"><path d="M12 21C7 17 3 13.5 3 9.5 3 7 5 5 7.5 5c1.7 0 3.3.9 4.5 2.6C13.2 5.9 14.8 5 16.5 5 19 5 21 7 21 9.5c0 4-4 7.5-9 11.5z"/></svg>
+</div>
+<header>
+  <div class="brand"><svg class="brand-cat" viewBox="0 0 200 200" style="width:52px;height:52px"><use href="#cat-mascotte"/></svg>
+<h1>Coach HLP — Terminale</h1></div>
+  <div class="sub">Blocs de 45 minutes · coach IA Mistral · objectif 14-15/20</div>
+  <button id="session-chip" type="button"></button>
+</header>
+<nav id="nav">
+  <button data-tab="session" class="active" type="button">Session</button>
+  <button data-tab="coach" type="button">Coach</button>
+  <button data-tab="devoir" type="button">Analyser un devoir</button>
+  <button data-tab="carnet" type="button">Carnet de bord</button>
+  <button data-tab="planning" type="button">Planning</button>
+  <button data-tab="methode" type="button">Méthode</button>
+  <button data-tab="reglages" type="button">Réglages</button>
+</nav>
+<main>
+
+<section id="tab-session" class="tab active">
+  <div class="card hero-home">
+    <svg class="hero-cat" viewBox="0 0 220 200"><use href="#cat-livres"/></svg>
 
     <h2 class="hero-title">Bonjour, rêveuse !</h2>
     <p class="hero-sub" id="hero-sub">Prête pour ton bloc de 45 min ?</p>
@@ -320,6 +328,7 @@ main, header, nav{position:relative; z-index:1;}
 </section>
 
 <section id="tab-coach" class="tab">
+  <div class="tab-cat"><svg viewBox="0 0 200 200" aria-hidden="true"><use href="#cat-mascotte"/></svg></div>
   <div class="card">
     <h2>Coach HLP</h2>
     <p class="note">Un assistant IA qui te questionne et te corrige — il ne fait jamais le devoir à ta place.</p>
@@ -345,6 +354,7 @@ main, header, nav{position:relative; z-index:1;}
 </section>
 
 <section id="tab-devoir" class="tab">
+  <div class="tab-cat"><svg viewBox="0 0 200 200" aria-hidden="true"><use href="#cat-mascotte"/></svg></div>
   <div class="card">
     <h2>Analyser un devoir corrigé</h2>
     <label for="a-enonce">Énoncé du devoir</label>
@@ -368,6 +378,7 @@ main, header, nav{position:relative; z-index:1;}
 </section>
 
 <section id="tab-carnet" class="tab">
+  <div class="tab-cat"><svg viewBox="0 0 200 200" aria-hidden="true"><use href="#cat-mascotte"/></svg></div>
   <div class="card">
     <h2>Carnet de bord</h2>
     <div class="stats">
@@ -389,6 +400,7 @@ main, header, nav{position:relative; z-index:1;}
 </section>
 
 <section id="tab-methode" class="tab">
+  <div class="tab-cat"><svg viewBox="0 0 200 200" aria-hidden="true"><use href="#cat-mascotte"/></svg></div>
   <div class="card">
     <h2>Le bloc de 45 minutes</h2>
     <table>
@@ -438,6 +450,7 @@ main, header, nav{position:relative; z-index:1;}
 </section>
 
 <section id="tab-planning" class="tab">
+  <div class="tab-cat"><svg viewBox="0 0 200 200" aria-hidden="true"><use href="#cat-mascotte"/></svg></div>
   <div class="card" id="planning-view" style="display:none;">
     <h2>Ton planning HLP</h2>
     <p id="planning-summary" class="note"></p>
@@ -450,9 +463,23 @@ main, header, nav{position:relative; z-index:1;}
   </div>
   <div class="card" id="planning-edit">
     <h2>Quel est ton planning ?</h2>
-    <p class="note">Coche un jour, choisis l'heure et <b>quoi y faire</b>. Les jours non cochés sont des jours off. Tu changes quand tu veux avec « Changer mon planning ».</p>
-    <div id="planning-days"></div>
-    <button class="btn" id="btn-save-planning" type="button">Enregistrer mon planning</button>
+    <p class="note">Touche un jour dans la frise (elle défile), puis choisis quoi y faire : ça s'applique <b>chaque semaine</b>, les prochaines semaines aussi. « Changer mon planning » pour modifier, un jour non choisi = jour off.</p>
+    <div class="day-strip" id="day-strip"></div>
+    <div class="day-editor" id="day-editor" style="display:none;">
+      <h3 id="de-title">Jour</h3>
+      <label for="de-hour">Heure du bloc</label>
+      <input type="time" id="de-hour" value="18:00">
+      <label>Quoi faire ce jour-là ?</label>
+      <div class="seg seg-type" id="de-type">
+        <button type="button" data-v="methode">Méthode</button>
+        <button type="button" data-v="brouillon">Brouillon</button>
+        <button type="button" data-v="devoir">Devoir</button>
+      </div>
+      <div class="row">
+        <button class="btn" id="de-save" type="button">Enregistrer</button>
+        <button class="btn secondary" id="de-off" type="button">Jour off</button>
+      </div>
+    </div>
   </div>
   <div class="card">
     <h2>Thème d'étude en cours</h2>
@@ -471,6 +498,7 @@ main, header, nav{position:relative; z-index:1;}
 </section>
 
 <section id="tab-reglages" class="tab">
+  <div class="tab-cat"><svg viewBox="0 0 200 200" aria-hidden="true"><use href="#cat-mascotte"/></svg></div>
   <div class="card">
     <h2>Confort et voix</h2>
     <div class="setting-row">
@@ -615,6 +643,7 @@ document.querySelectorAll("#nav button").forEach(b=>b.addEventListener("click",(
 const JOURS=["Dimanche","Lundi","Mardi","Mercredi","Jeudi","Vendredi","Samedi"];
 const JOURS_COURTS=["Dim","Lun","Mar","Mer","Jeu","Ven","Sam"];
 const TYPES={methode:"Méthode / cours (quiz, fiches)",brouillon:"Brouillon et écriture",devoir:"Devoir complet"};
+const TYPES_SHORT={methode:"Méthode",brouillon:"Brouillon",devoir:"Devoir"};
 function loadPlanning(){
   let p=store.get("planning",null);
   /* migration ancien format {days:[...], hour} -> par jour */
@@ -625,29 +654,55 @@ function loadPlanning(){
   }
   return p;
 }
-function buildPlanningEditor(){
-  const box=$("planning-days"); box.innerHTML="";
+let editDay=null;
+function buildDayStrip(){
+  const strip=$("day-strip"); strip.innerHTML="";
   const p=loadPlanning();
-  for(let d=1;d<=6;d++){addDayRow(box,d,p);}
-  addDayRow(box,0,p);
+  const today=new Date();
+  for(let i=0;i<21;i++){
+    const dt=new Date(today); dt.setDate(today.getDate()+i);
+    const wd=dt.getDay();
+    const b=document.createElement("button");
+    b.type="button"; b.className="day-oval"+((p&&p.days&&p.days[wd])?" on":"");
+    b.innerHTML="<span>"+JOURS_COURTS[wd]+"</span><b>"+dt.getDate()+"</b>";
+    b.title=JOURS[wd]+" "+dt.toLocaleDateString("fr-FR");
+    b.addEventListener("click",()=>openDayEditor(wd));
+    strip.appendChild(b);
+  }
 }
-function addDayRow(box,d,p){
-  const cfg=p&&p.days&&p.days[d];
-  const row=document.createElement("div");
-  row.className="day-row";
-  row.innerHTML='<label class="day-toggle"><input type="checkbox" id="pc-'+d+'"'+(cfg?" checked":"")+'> <b>'+JOURS[d]+'</b></label>'+
-    '<input type="time" id="ph-'+d+'" value="'+(cfg?cfg.h:"18:00")+'"'+(cfg?"":" disabled")+'>'+
-    '<select id="pt-'+d+'"'+(cfg?"":" disabled")+'>'+
-    Object.keys(TYPES).map(k=>'<option value="'+k+'"'+(cfg&&cfg.t===k?" selected":"")+'>'+TYPES[k]+'</option>').join("")+'</select>';
-  box.appendChild(row);
-  $("pc-"+d).addEventListener("change",()=>{
-    $("ph-"+d).disabled=!$("pc-"+d).checked;
-    $("pt-"+d).disabled=!$("pc-"+d).checked;
-  });
+function openDayEditor(wd){
+  editDay=wd;
+  const p=loadPlanning();
+  const cfg=p&&p.days&&p.days[wd];
+  $("de-title").textContent=JOURS[wd]+"s";
+  $("de-hour").value=cfg?cfg.h:"18:00";
+  $("de-type").querySelectorAll("button").forEach(b=>b.classList.toggle("on",cfg?cfg.t===b.dataset.v:b.dataset.v==="methode"));
+  $("day-editor").style.display="block";
 }
+$("de-type").querySelectorAll("button").forEach(b=>b.addEventListener("click",()=>{
+  $("de-type").querySelectorAll("button").forEach(x=>x.classList.toggle("on",x===b));
+}));
+$("de-save").addEventListener("click",()=>{
+  if(editDay===null)return;
+  const p=loadPlanning()||{days:{}};
+  if(!p.days)p.days={};
+  const onBtn=$("de-type").querySelector("button.on");
+  p.days[editDay]={h:$("de-hour").value||"18:00", t:onBtn?onBtn.dataset.v:"methode"};
+  store.set("planning",p);
+  $("day-editor").style.display="none";
+  renderPlanning();
+});
+$("de-off").addEventListener("click",()=>{
+  if(editDay===null)return;
+  const p=loadPlanning()||{days:{}};
+  if(p.days)delete p.days[editDay];
+  store.set("planning",p);
+  $("day-editor").style.display="none";
+  renderPlanning();
+});
 function renderPlanning(){
   const p=loadPlanning();
-  buildPlanningEditor();
+  buildDayStrip();
   $("planning-edit").style.display=p?"none":"block";
   $("planning-view").style.display=p?"block":"none";
   if(p){
@@ -663,20 +718,6 @@ function renderPlanning(){
     banner.textContent="Aujourd'hui : "+TYPES[p.days[today].t]+" à "+p.days[today].h+" — n'oublie pas !";
   }else banner.style.display="none";
 }
-$("btn-save-planning").addEventListener("click",()=>{
-  const days={};
-  for(let d=0;d<7;d++){
-    if($("pc-"+d).checked){
-      days[d]={h:$("ph-"+d).value||"18:00", t:$("pt-"+d).value||"methode"};
-    }
-  }
-  if(!Object.keys(days).length){alert("Coche au moins un jour.");return;}
-  store.set("planning",{days:days});
-  renderPlanning();
-});
-$("btn-edit-planning").addEventListener("click",()=>{
-  $("planning-edit").style.display="block";$("planning-view").style.display="none";
-});
 $("btn-notifs").addEventListener("click",async()=>{
   const m=$("notif-msg");
   if(!("Notification" in window)){m.textContent="Les notifications ne sont pas disponibles dans ce navigateur.";return;}
@@ -1027,16 +1068,3 @@ $("btn-check-key").addEventListener("click",async()=>{
   m.textContent="Vérification en cours…";
   try{
     const res=await fetch("https://api.mistral.ai/v1/models",{headers:{"Authorization":"Bearer "+k}});
-    if(res.ok){const d=await res.json();m.textContent="Clé valide — "+((d.data||[]).length)+" modèles disponibles sur ce compte.";}
-    else{const t=await res.text();m.textContent="Refusée : "+res.status+" "+t.slice(0,110)+" — recrée la clé sur console.mistral.ai/api-keys (bouton copier ; la clé n'est affichée qu'une seule fois).";}
-  }catch(e){m.textContent="Erreur réseau : "+e.message;}
-});
-$("btn-wipe").addEventListener("click",()=>{
-  if(confirm("Effacer chat, carnet, clé API et réglages sur cet appareil ?")){
-    ["chat","sessions","checklist","apiKey","confort","voice","rate","mode","model","tts","voxtralVoice"].forEach(k=>store.del(k));
-    location.reload();
-  }
-});
-</script>
-</body>
-</html>
