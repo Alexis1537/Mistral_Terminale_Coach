@@ -84,6 +84,10 @@ Les vues sont écrites en SwiftUI pur, réutilisable tel quel côté iPhone/iPad
 **cible iOS** dans le même projet Xcode (File → New → Target → App), partager le
 dossier `CoachHLP/`, et ajuster `NavigationSplitView` en `NavigationStack`.
 
+## Parité avec la version web de Claudia (branche PR #1)
+
+Voir `PARITE-WEB-NATIF.md` (méthode de suivi de sa branche + tableau web ↔ natif + journal).
+
 ## Régénérer le projet Xcode (si besoin)
 
 ```bash
