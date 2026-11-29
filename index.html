@@ -1,0 +1,740 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Coach HLP — Terminale</title>
+<style>
+  :root {
+    --fond: #f6f5f1;
+    --carte: #ffffff;
+    --texte: #23211c;
+    --doux: #6b675e;
+    --accent: #4f46e5;
+    --accent-fond: #eceafe;
+    --vert: #15803d;
+    --vert-fond: #e7f6ec;
+    --bord: #e4e1d8;
+    --rayon: 14px;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    background: var(--fond);
+    color: var(--texte);
+    line-height: 1.5;
+  }
+  header {
+    background: var(--carte);
+    border-bottom: 1px solid var(--bord);
+    padding: 14px 18px;
+    position: sticky;
+    top: 0;
+    z-index: 10;
+  }
+  header h1 { margin: 0; font-size: 1.25rem; }
+  header p { margin: 2px 0 0; color: var(--doux); font-size: 0.85rem; }
+  nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 10px 18px 0;
+    background: var(--carte);
+    border-bottom: 1px solid var(--bord);
+    position: sticky;
+    top: 62px;
+    z-index: 10;
+  }
+  nav button {
+    border: 1px solid var(--bord);
+    background: var(--fond);
+    color: var(--doux);
+    padding: 8px 14px;
+    border-radius: 999px;
+    font-size: 0.9rem;
+    cursor: pointer;
+  }
+  nav button.active {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+    font-weight: 600;
+  }
+  main { max-width: 760px; margin: 0 auto; padding: 18px; }
+  section.onglet { display: none; }
+  section.onglet.active { display: block; }
+  .carte {
+    background: var(--carte);
+    border: 1px solid var(--bord);
+    border-radius: var(--rayon);
+    padding: 18px;
+    margin-bottom: 16px;
+  }
+  .carte h2 { margin-top: 0; font-size: 1.1rem; }
+  label { display: block; font-size: 0.85rem; font-weight: 600; margin: 12px 0 4px; }
+  input[type="text"], input[type="number"], input[type="date"], select, textarea {
+    width: 100%;
+    padding: 10px 12px;
+    border: 1px solid var(--bord);
+    border-radius: 10px;
+    font-size: 1rem;
+    font-family: inherit;
+    background: #fff;
+    color: var(--texte);
+  }
+  textarea { min-height: 110px; resize: vertical; }
+  .bouton {
+    display: inline-block;
+    border: none;
+    background: var(--accent);
+    color: #fff;
+    padding: 11px 20px;
+    border-radius: 10px;
+    font-size: 1rem;
+    font-weight: 600;
+    cursor: pointer;
+    margin-top: 14px;
+  }
+  .bouton.secondaire {
+    background: var(--accent-fond);
+    color: var(--accent);
+  }
+  .bouton.petit { padding: 6px 12px; font-size: 0.85rem; margin-top: 0; }
+  .bouton:disabled { opacity: 0.5; cursor: default; }
+  .msg { font-size: 0.85rem; margin-top: 8px; min-height: 1.2em; }
+  .msg.ok { color: var(--vert); }
+  .msg.erreur { color: #b91c1c; }
+  .rangee { display: flex; gap: 10px; flex-wrap: wrap; }
+  .rangee > div { flex: 1; min-width: 200px; }
+
+  /* --- Session 45 min --- */
+  .chrono {
+    text-align: center;
+    font-size: 3.2rem;
+    font-variant-numeric: tabular-nums;
+    font-weight: 700;
+    margin: 6px 0 2px;
+  }
+  .phase-actuelle { text-align: center; font-size: 1.1rem; font-weight: 600; color: var(--accent); }
+  .consigne-phase { text-align: center; color: var(--doux); font-size: 0.9rem; min-height: 1.4em; }
+  .barre { background: #eee; border-radius: 999px; height: 12px; overflow: hidden; margin: 14px 0; }
+  .barre > div { background: var(--accent); height: 100%; width: 0%; transition: width 0.3s linear; }
+  .barre.globale > div { background: var(--vert); }
+  ol.phases { list-style: none; padding: 0; margin: 14px 0 0; }
+  ol.phases li {
+    display: flex;
+    justify-content: space-between;
+    padding: 8px 12px;
+    border-radius: 8px;
+    font-size: 0.92rem;
+    color: var(--doux);
+  }
+  ol.phases li.actuelle { background: var(--accent-fond); color: var(--accent); font-weight: 600; }
+  ol.phases li.terminee { color: var(--vert); text-decoration: line-through; }
+  .controles { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+
+  /* --- Carnet de bord --- */
+  .stats { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+  .stat {
+    flex: 1; min-width: 120px;
+    background: var(--fond);
+    border-radius: 10px;
+    padding: 10px 14px;
+    text-align: center;
+  }
+  .stat .valeur { font-size: 1.4rem; font-weight: 700; }
+  .stat .legende { font-size: 0.78rem; color: var(--doux); }
+  .barre-objectif { position: relative; height: 16px; background: #eee; border-radius: 999px; margin: 18px 0 6px; }
+  .barre-objectif .zone { position: absolute; top: 0; bottom: 0; background: var(--vert-fond); border-radius: 999px; }
+  .barre-objectif .curseur {
+    position: absolute; top: -4px; width: 4px; height: 24px;
+    background: var(--accent); border-radius: 2px;
+  }
+  .echelle { display: flex; justify-content: space-between; font-size: 0.72rem; color: var(--doux); }
+  table.journal { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+  table.journal th, table.journal td {
+    text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--bord);
+    vertical-align: top;
+  }
+  table.journal th { color: var(--doux); font-weight: 600; font-size: 0.78rem; text-transform: uppercase; }
+  .note-chip {
+    display: inline-block; background: var(--accent-fond); color: var(--accent);
+    border-radius: 999px; padding: 2px 10px; font-weight: 700; font-size: 0.85rem;
+  }
+  .graphique { display: flex; align-items: flex-end; gap: 6px; height: 90px; margin-top: 10px; }
+  .graphique .colonne {
+    flex: 1; background: var(--accent); border-radius: 4px 4px 0 0; min-height: 4px;
+    position: relative;
+  }
+  .graphique .colonne span {
+    position: absolute; top: -18px; left: 50%; transform: translateX(-50%);
+    font-size: 0.7rem; color: var(--doux); white-space: nowrap;
+  }
+  .vide { color: var(--doux); font-style: italic; }
+  footer {
+    text-align: center; color: var(--doux); font-size: 0.78rem;
+    padding: 18px; max-width: 760px; margin: 0 auto;
+  }
+  @media (max-width: 520px) {
+    .chrono { font-size: 2.4rem; }
+    nav { top: 78px; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Coach HLP — Terminale</h1>
+  <p>Blocs de 45 min avec Le Chat comme coach — jamais comme rédacteur. Données stockées uniquement dans ce navigateur.</p>
+</header>
+
+<nav id="nav">
+  <button data-onglet="session" class="active">Session 45 min</button>
+  <button data-onglet="devoir">Analyser un devoir</button>
+  <button data-onglet="plan">Vérifier mon plan</button>
+  <button data-onglet="quiz">Quiz</button>
+  <button data-onglet="carnet">Carnet de bord</button>
+</nav>
+
+<main>
+
+  <!-- ================= SESSION 45 MIN ================= -->
+  <section class="onglet active" id="onglet-session">
+    <div class="carte">
+      <h2>Bloc de 45 minutes</h2>
+      <div class="rangee">
+        <div>
+          <label for="objectif">Objectif du bloc (une phrase)</label>
+          <input type="text" id="objectif" placeholder="ex. : réussir ma problématique sur le sujet X">
+        </div>
+        <div>
+          <label for="competence">Compétence travaillée</label>
+          <select id="competence">
+            <option value="Problématique">Problématique</option>
+            <option value="Plan">Plan</option>
+            <option value="Arguments">Arguments</option>
+            <option value="Exemples">Exemples</option>
+            <option value="Analyse du texte">Analyse du texte</option>
+            <option value="Style">Style / expression</option>
+            <option value="Conclusion">Conclusion</option>
+            <option value="Notions & œuvres">Notions & œuvres (quiz)</option>
+            <option value="Autre">Autre</option>
+          </select>
+        </div>
+      </div>
+    </div>
+
+    <div class="carte">
+      <div class="chrono" id="chrono">45:00</div>
+      <div class="phase-actuelle" id="phase-actuelle">Prêt à démarrer</div>
+      <div class="consigne-phase" id="consigne-phase"></div>
+      <div class="barre"><div id="barre-phase"></div></div>
+      <div class="barre globale"><div id="barre-globale"></div></div>
+      <ol class="phases" id="liste-phases"></ol>
+      <div class="controles">
+        <button class="bouton" id="btn-demarrer">Démarrer</button>
+        <button class="bouton secondaire" id="btn-pause" disabled>Pause</button>
+        <button class="bouton secondaire" id="btn-reset">Réinitialiser</button>
+      </div>
+      <label style="margin-top:16px;"><input type="checkbox" id="son" checked> Bip sonore à chaque changement de phase</label>
+    </div>
+
+    <div class="carte" id="carte-bilan" style="display:none;">
+      <h2>Bilan — « ce que je retiens »</h2>
+      <label for="bilan">Une phrase de bilan</label>
+      <textarea id="bilan" placeholder="ex. : ma problématique doit contenir une tension, pas seulement reprendre le sujet"></textarea>
+      <button class="bouton" id="btn-sauver-bilan">Enregistrer dans le carnet de bord</button>
+      <div class="msg" id="msg-bilan"></div>
+    </div>
+  </section>
+
+  <!-- ================= ANALYSER UN DEVOIR ================= -->
+  <section class="onglet" id="onglet-devoir">
+    <div class="carte">
+      <h2>Analyser un devoir corrigé</h2>
+      <p style="color:var(--doux);font-size:0.9rem;">Remplis les champs, clique sur « Copier le prompt », puis colle-le dans ton projet Le Chat « Coach HLP ».</p>
+      <label for="d-sujet">Sujet / énoncé du devoir</label>
+      <input type="text" id="d-sujet" placeholder="ex. : dissertation « Faut-il craindre le progrès ? »">
+      <div class="rangee">
+        <div>
+          <label for="d-note">Note obtenue (/20)</label>
+          <input type="number" id="d-note" min="0" max="20" step="0.5" placeholder="ex. : 10.5">
+        </div>
+        <div>
+          <label for="d-type">Type de devoir</label>
+          <select id="d-type">
+            <option>Dissertation</option>
+            <option>Commentaire composé</option>
+            <option>Oral / khôlle</option>
+            <option>Autre</option>
+          </select>
+        </div>
+      </div>
+      <label for="d-correction">Correction et remarques du professeur</label>
+      <textarea id="d-correction" placeholder="Colle ici la correction, les annotations ou les points perdus indiqués par le professeur"></textarea>
+      <button class="bouton" id="btn-copier-devoir">Copier le prompt</button>
+      <div class="msg" id="msg-devoir"></div>
+    </div>
+  </section>
+
+  <!-- ================= VÉRIFIER MON PLAN ================= -->
+  <section class="onglet" id="onglet-plan">
+    <div class="carte">
+      <h2>Vérifier mon plan</h2>
+      <p style="color:var(--doux);font-size:0.9rem;">Le coach vérifie ton plan ligne par ligne — il ne le rédige pas à ta place.</p>
+      <label for="p-pb">Problématique</label>
+      <input type="text" id="p-pb" placeholder="ta question centrale, en une phrase">
+      <label for="p-plan">Ton plan</label>
+      <textarea id="p-plan" placeholder="I. … / II. … / III. … avec les arguments et exemples de chaque partie"></textarea>
+      <button class="bouton" id="btn-copier-plan">Copier le prompt</button>
+      <div class="msg" id="msg-plan"></div>
+    </div>
+  </section>
+
+  <!-- ================= QUIZ ================= -->
+  <section class="onglet" id="onglet-quiz">
+    <div class="carte">
+      <h2>Quiz</h2>
+      <p style="color:var(--doux);font-size:0.9rem;">Génère un prompt de quiz à coller dans ton projet Le Chat « Coach HLP ».</p>
+      <label for="q-theme">Thème / chapitre</label>
+      <input type="text" id="q-theme" placeholder="ex. : La littérature et le débat d'idées, XIXe siècle">
+      <div class="rangee">
+        <div>
+          <label for="q-nb">Nombre de questions</label>
+          <input type="number" id="q-nb" min="1" max="20" value="5">
+        </div>
+        <div>
+          <label for="q-type-q">Type de quiz</label>
+          <select id="q-type-q">
+            <option>Notions & définitions</option>
+            <option>Auteurs & œuvres au programme</option>
+            <option>Analyse de citations</option>
+            <option>Mix</option>
+          </select>
+        </div>
+      </div>
+      <button class="bouton" id="btn-copier-quiz">Copier le prompt</button>
+      <div class="msg" id="msg-quiz"></div>
+    </div>
+  </section>
+
+  <!-- ================= CARNET DE BORD ================= -->
+  <section class="onglet" id="onglet-carnet">
+    <div class="carte">
+      <h2>Progression vers 14-15/20</h2>
+      <div class="stats">
+        <div class="stat"><div class="valeur" id="s-sessions">0</div><div class="legende">sessions</div></div>
+        <div class="stat"><div class="valeur" id="s-moyenne">—</div><div class="legende">moyenne des notes</div></div>
+        <div class="stat"><div class="valeur" id="s-derniere">—</div><div class="legende">dernière note</div></div>
+      </div>
+      <div class="barre-objectif" id="barre-note">
+        <div class="zone" id="zone-objectif"></div>
+        <div class="curseur" id="curseur-note" style="display:none;"></div>
+      </div>
+      <div class="echelle"><span>0</span><span>objectif : 14-15</span><span>20</span></div>
+      <div class="graphique" id="graphique-notes"></div>
+    </div>
+
+    <div class="carte">
+      <h2>Enregistrer une session</h2>
+      <div class="rangee">
+        <div>
+          <label for="c-date">Date</label>
+          <input type="date" id="c-date">
+        </div>
+        <div>
+          <label for="c-note">Note estimée ou obtenue (/20, facultatif)</label>
+          <input type="number" id="c-note" min="0" max="20" step="0.5" placeholder="ex. : 12">
+        </div>
+      </div>
+      <label for="c-objectif">Objectif du bloc</label>
+      <input type="text" id="c-objectif" placeholder="ex. : travailler ma problématique">
+      <label for="c-competence">Compétence travaillée</label>
+      <select id="c-competence">
+        <option value="Problématique">Problématique</option>
+        <option value="Plan">Plan</option>
+        <option value="Arguments">Arguments</option>
+        <option value="Exemples">Exemples</option>
+        <option value="Analyse du texte">Analyse du texte</option>
+        <option value="Style">Style / expression</option>
+        <option value="Conclusion">Conclusion</option>
+        <option value="Notions & œuvres">Notions & œuvres (quiz)</option>
+        <option value="Autre">Autre</option>
+      </select>
+      <label for="c-bilan">Bilan — ce que je retiens</label>
+      <textarea id="c-bilan" placeholder="une phrase de bilan"></textarea>
+      <button class="bouton" id="btn-ajouter">Ajouter au carnet</button>
+      <div class="msg" id="msg-carnet"></div>
+    </div>
+
+    <div class="carte">
+      <h2>Journal des sessions</h2>
+      <div id="journal"></div>
+    </div>
+  </section>
+
+</main>
+
+<footer>
+  Rien n'est envoyé sur Internet : les prompts sont copiés manuellement vers Le Chat,
+  et le carnet de bord reste dans le localStorage de ce navigateur.
+</footer>
+
+<script>
+"use strict";
+
+/* ================= NAVIGATION ================= */
+const boutonsNav = document.querySelectorAll("#nav button");
+boutonsNav.forEach(b => b.addEventListener("click", () => {
+  boutonsNav.forEach(x => x.classList.toggle("active", x === b));
+  document.querySelectorAll("section.onglet").forEach(s =>
+    s.classList.toggle("active", s.id === "onglet-" + b.dataset.onglet));
+}));
+
+/* ================= OUTILS ================= */
+function copierPressePapiers(texte) {
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    return navigator.clipboard.writeText(texte);
+  }
+  return new Promise((resolve, reject) => {
+    const ta = document.createElement("textarea");
+    ta.value = texte;
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand("copy") ? resolve() : reject(new Error("copy failed")); }
+    catch (e) { reject(e); }
+    finally { document.body.removeChild(ta); }
+  });
+}
+
+function afficherMsg(id, texte, ok) {
+  const el = document.getElementById(id);
+  el.textContent = texte;
+  el.className = "msg " + (ok ? "ok" : "erreur");
+  clearTimeout(el._t);
+  el._t = setTimeout(() => { el.textContent = ""; }, 3000);
+}
+
+function fmtDate(iso) {
+  const d = new Date(iso + "T00:00:00");
+  return d.toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" });
+}
+
+/* ================= SESSION 45 MIN ================= */
+const PHASES = [
+  { nom: "Mise en route",    duree: 5,  consigne: "Objectif du bloc en une phrase + compétence choisie." },
+  { nom: "Lecture active",   duree: 10, consigne: "Lire l'énoncé/le texte avec un crayon, souligner, formuler la problématique." },
+  { nom: "Production",       duree: 20, consigne: "Rédiger le plan ou 2-3 paragraphes ; le coach vérifie sans rédiger." },
+  { nom: "Auto-évaluation",  duree: 7,  consigne: "Comparer au barème : 3 points à garder, 3 à corriger." },
+  { nom: "Bilan",            duree: 3,  consigne: "Une phrase « ce que je retiens », à enregistrer dans le carnet de bord." }
+];
+const DUREE_TOTALE = PHASES.reduce((s, p) => s + p.duree, 0) * 60 * 1000;
+
+const chronoEl = document.getElementById("chrono");
+const phaseEl = document.getElementById("phase-actuelle");
+const consigneEl = document.getElementById("consigne-phase");
+const barrePhase = document.getElementById("barre-phase");
+const barreGlobale = document.getElementById("barre-globale");
+const listePhases = document.getElementById("liste-phases");
+const btnDemarrer = document.getElementById("btn-demarrer");
+const btnPause = document.getElementById("btn-pause");
+const btnReset = document.getElementById("btn-reset");
+const carteBilan = document.getElementById("carte-bilan");
+
+let phaseIndex = 0;
+let enCours = false;
+let finPhase = 0;      // timestamp de fin de la phase courante
+let resteEnPause = DUREE_TOTALE; // temps total restant quand on met en pause
+let timerId = null;
+
+function construireListePhases() {
+  listePhases.innerHTML = "";
+  PHASES.forEach((p, i) => {
+    const li = document.createElement("li");
+    li.innerHTML = "<span>" + p.nom + "</span><span>" + p.duree + " min</span>";
+    li.id = "phase-" + i;
+    listePhases.appendChild(li);
+  });
+}
+
+function bip() {
+  if (!document.getElementById("son").checked) return;
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.connect(gain); gain.connect(ctx.destination);
+    osc.frequency.value = 880;
+    gain.gain.setValueAtTime(0.15, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.4);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.4);
+  } catch (e) { /* audio indisponible : on ignore */ }
+}
+
+function msRestants() {
+  return enCours ? Math.max(0, finPhase - Date.now()) : resteEnPause;
+}
+
+function afficher() {
+  const reste = msRestants();
+  const totalPhase = PHASES[phaseIndex].duree * 60 * 1000;
+  const m = Math.floor(reste / 60000);
+  const s = Math.floor((reste % 60000) / 1000);
+  chronoEl.textContent = String(m).padStart(2, "0") + ":" + String(s).padStart(2, "0");
+  phaseEl.textContent = enCours || reste < DUREE_TOTALE ? PHASES[phaseIndex].nom : "Prêt à démarrer";
+  consigneEl.textContent = (enCours || reste < DUREE_TOTALE) ? PHASES[phaseIndex].consigne : "";
+  barrePhase.style.width = (enCours || reste < DUREE_TOTALE)
+    ? (100 * (1 - reste / totalPhase)) + "%" : "0%";
+  barreGlobale.style.width = (100 * (1 - reste / DUREE_TOTALE)) + "%";
+  PHASES.forEach((p, i) => {
+    const li = document.getElementById("phase-" + i);
+    if (!li) return;
+    li.classList.toggle("active", i === phaseIndex && (enCours || reste < DUREE_TOTALE));
+    li.classList.toggle("terminee", i < phaseIndex || reste === 0);
+  });
+}
+
+function demarrer() {
+  if (enCours) return;
+  enCours = true;
+  finPhase = Date.now() + msRestants();
+  btnDemarrer.disabled = true;
+  btnPause.disabled = false;
+  btnPause.textContent = "Pause";
+  timerId = setInterval(tick, 250);
+  afficher();
+}
+
+function pause() {
+  if (!enCours) return;
+  resteEnPause = msRestants();
+  enCours = false;
+  clearInterval(timerId);
+  btnDemarrer.disabled = false;
+  btnPause.disabled = true;
+  btnPause.textContent = "Pause";
+  afficher();
+}
+
+function reset() {
+  enCours = false;
+  clearInterval(timerId);
+  phaseIndex = 0;
+  resteEnPause = DUREE_TOTALE;
+  carteBilan.style.display = "none";
+  btnDemarrer.disabled = false;
+  btnPause.disabled = true;
+  btnPause.textContent = "Pause";
+  afficher();
+}
+
+function phaseSuivante() {
+  bip();
+  if (phaseIndex < PHASES.length - 1) {
+    phaseIndex++;
+    finPhase = Date.now() + PHASES[phaseIndex].duree * 60 * 1000;
+  } else {
+    // Session terminée
+    enCours = false;
+    clearInterval(timerId);
+    resteEnPause = 0;
+    phaseEl.textContent = "Session terminée 🎉";
+    consigneEl.textContent = "Enregistre ton bilan dans le carnet de bord.";
+    btnDemarrer.disabled = false;
+    btnPause.disabled = true;
+    carteBilan.style.display = "block";
+  }
+  afficher();
+}
+
+function tick() {
+  if (!enCours) return;
+  if (Date.now() >= finPhase) { phaseSuivante(); return; }
+  afficher();
+}
+
+btnDemarrer.addEventListener("click", demarrer);
+btnPause.addEventListener("click", pause);
+btnReset.addEventListener("click", reset);
+construireListePhases();
+afficher();
+
+document.getElementById("btn-sauver-bilan").addEventListener("click", () => {
+  const bilan = document.getElementById("bilan").value.trim();
+  if (!bilan) { afficherMsg("msg-bilan", "Écris d'abord une phrase de bilan.", false); return; }
+  ajouterEntree({
+    date: new Date().toISOString().slice(0, 10),
+    objectif: document.getElementById("objectif").value.trim(),
+    competence: document.getElementById("competence").value,
+    note: null,
+    bilan: bilan
+  });
+  afficherMsg("msg-bilan", "Bilan enregistré dans le carnet de bord ✓", true);
+  document.getElementById("bilan").value = "";
+  reset();
+});
+
+/* ================= PROMPTS ================= */
+function promptDevoir() {
+  const sujet = document.getElementById("d-sujet").value.trim();
+  const note = document.getElementById("d-note").value.trim();
+  const type = document.getElementById("d-type").value;
+  const correction = document.getElementById("d-correction").value.trim();
+  if (!sujet || !correction) return null;
+  return [
+    "Analyse de mon devoir d'HLP (" + type + ").",
+    "Sujet : " + sujet,
+    (note ? "Note obtenue : " + note + "/20." : "Pas encore de note."),
+    "",
+    "Correction et remarques du professeur :",
+    correction,
+    "",
+    "Analyse les points perdus rubrique par rubrique (problématique, plan, arguments, exemples, analyse du texte, style, conclusion) et propose-moi 3 actions concrètes pour mon prochain devoir. Ne rédige rien à ma place."
+  ].join("\n");
+}
+
+function promptPlan() {
+  const pb = document.getElementById("p-pb").value.trim();
+  const plan = document.getElementById("p-plan").value.trim();
+  if (!pb || !plan) return null;
+  return [
+    "Vérification de mon plan de devoir d'HLP. Ne rédige rien à ma place.",
+    "Problématique : " + pb,
+    "",
+    "Mon plan :",
+    plan,
+    "",
+    "Vérifie mon plan ligne par ligne : chaque partie répond-elle à la problématique ? Les exemples sont-ils variés et analysés ? Pose-moi des questions et propose des pistes d'amélioration."
+  ].join("\n");
+}
+
+function promptQuiz() {
+  const theme = document.getElementById("q-theme").value.trim();
+  if (!theme) return null;
+  const nb = Math.min(20, Math.max(1, parseInt(document.getElementById("q-nb").value, 10) || 5));
+  const type = document.getElementById("q-type-q").value;
+  return [
+    "Mode quiz (" + type + ", " + nb + " questions) : interroge-moi sur « " + theme + " », au programme de terminale HLP.",
+    "Une question à la fois, sous forme de question-réponse courte. Après ma réponse, dis-moi si c'est juste et donne un court commentaire, puis passe à la question suivante."
+  ].join("\n");
+}
+
+function brancherCopie(idBouton, idMsg, generer) {
+  document.getElementById(idBouton).addEventListener("click", () => {
+    const texte = generer();
+    if (!texte) { afficherMsg(idMsg, "Remplis d'abord tous les champs nécessaires.", false); return; }
+    copierPressePapiers(texte)
+      .then(() => afficherMsg(idMsg, "Prompt copié ✓ Colle-le dans ton projet Le Chat « Coach HLP ».", true))
+      .catch(() => afficherMsg(idMsg, "Copie impossible : sélectionne le texte et copie manuellement.", false));
+  });
+}
+brancherCopie("btn-copier-devoir", "msg-devoir", promptDevoir);
+brancherCopie("btn-copier-plan", "msg-plan", promptPlan);
+brancherCopie("btn-copier-quiz", "msg-quiz", promptQuiz);
+
+/* ================= CARNET DE BORD ================= */
+const CLE = "coachHLP_carnet_v1";
+
+function lireCarnet() {
+  try { return JSON.parse(localStorage.getItem(CLE)) || []; }
+  catch (e) { return []; }
+}
+function ecrireCarnet(entrees) {
+  localStorage.setItem(CLE, JSON.stringify(entrees));
+}
+function ajouterEntree(e) {
+  const entrees = lireCarnet();
+  entrees.push(Object.assign({ id: Date.now() + "-" + Math.random().toString(36).slice(2, 7) }, e));
+  ecrireCarnet(entrees);
+  rafraichirCarnet();
+}
+function supprimerEntree(id) {
+  ecrireCarnet(lireCarnet().filter(e => e.id !== id));
+  rafraichirCarnet();
+}
+
+function rafraichirCarnet() {
+  const entrees = lireCarnet().slice().sort((a, b) => (a.date < b.date ? 1 : -1));
+  const notes = entrees.filter(e => e.note !== null && e.note !== "").map(e => parseFloat(e.note));
+
+  document.getElementById("s-sessions").textContent = entrees.length;
+  const moyenne = notes.length ? (notes.reduce((a, b) => a + b, 0) / notes.length) : null;
+  document.getElementById("s-moyenne").textContent = moyenne === null ? "—" : moyenne.toFixed(1) + "/20";
+  document.getElementById("s-derniere").textContent = notes.length ? parseFloat(notes[0]).toFixed(1).replace(".", ",") + "/20" : "—";
+
+  // Barre 0-20 avec zone objectif 14-15 et curseur sur la moyenne
+  const zone = document.getElementById("zone-objectif");
+  zone.style.left = (14 / 20 * 100) + "%";
+  zone.style.width = (1 / 20 * 100) + "%";
+  const curseur = document.getElementById("curseur-note");
+  if (moyenne !== null) {
+    curseur.style.display = "block";
+    curseur.style.left = "calc(" + (moyenne / 20 * 100) + "% - 2px)";
+  } else {
+    curseur.style.display = "none";
+  }
+
+  // Mini-graphique des notes (chronologique)
+  const graph = document.getElementById("graphique-notes");
+  graph.innerHTML = "";
+  const avecNotes = entrees.filter(e => e.note !== null && e.note !== "").slice().sort((a, b) => a.date.localeCompare(b.date));
+  if (!avecNotes.length) {
+    graph.innerHTML = "<span class='vide'>Ajoute des notes à tes sessions pour voir ta courbe de progression.</span>";
+  } else {
+    avecNotes.forEach(e => {
+      const col = document.createElement("div");
+      col.className = "colonne";
+      col.style.height = (parseFloat(e.note) / 20 * 100) + "%";
+      col.title = fmtDate(e.date) + " — " + e.note + "/20";
+      col.innerHTML = "<span>" + parseFloat(e.note).toFixed(0) + "</span>";
+      graph.appendChild(col);
+    });
+  }
+
+  // Tableau du journal
+  const journal = document.getElementById("journal");
+  if (!entrees.length) {
+    journal.innerHTML = "<p class='vide'>Aucune session enregistrée pour le moment.</p>";
+    return;
+  }
+  let html = "<table class='journal'><tr><th>Date</th><th>Objectif</th><th>Compétence</th><th>Note</th><th>Bilan</th><th></th></tr>";
+  entrees.forEach(e => {
+    html += "<tr>" +
+      "<td>" + fmtDate(e.date) + "</td>" +
+      "<td>" + (e.objectif || "—") + "</td>" +
+      "<td>" + (e.competence || "—") + "</td>" +
+      "<td>" + (e.note !== null && e.note !== "" ? "<span class='note-chip'>" + parseFloat(e.note).toFixed(1).replace(".", ",") + "/20</span>" : "—") + "</td>" +
+      "<td>" + (e.bilan || "—") + "</td>" +
+      "<td><button class='bouton secondaire petit' data-suppr='" + e.id + "'>✕</button></td>" +
+      "</tr>";
+  });
+  html += "</table>";
+  journal.innerHTML = html;
+  journal.querySelectorAll("[data-suppr]").forEach(b =>
+    b.addEventListener("click", () => supprimerEntree(b.dataset.suppr)));
+}
+
+document.getElementById("btn-ajouter").addEventListener("click", () => {
+  const date = document.getElementById("c-date").value || new Date().toISOString().slice(0, 10);
+  const noteBrute = document.getElementById("c-note").value.trim();
+  const note = noteBrute === "" ? null : Math.min(20, Math.max(0, parseFloat(noteBrute)));
+  ajouterEntree({
+    date: date,
+    objectif: document.getElementById("c-objectif").value.trim(),
+    competence: document.getElementById("c-competence").value,
+    note: note,
+    bilan: document.getElementById("c-bilan").value.trim()
+  });
+  ["c-objectif", "c-bilan", "c-note"].forEach(id => document.getElementById(id).value = "");
+  afficherMsg("msg-carnet", "Session ajoutée ✓", true);
+});
+
+document.getElementById("c-date").value = new Date().toISOString().slice(0, 10);
+rafraichirCarnet();
+</script>
+</body>
+</html>
