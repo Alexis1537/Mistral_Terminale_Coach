@@ -1,0 +1,208 @@
+# Spécification — Coach HLP natif (Mac + iPhone)
+
+Document de spécification de l'application native de Claudia, calqué sur la **direction
+produit qu'elle a décidée** (design-brief du 2026-11-29, branche `vibe/hlp-coach-47a097`,
+PR #1) et sur les fonctionnalités de la version web (`index.html`).
+
+Ce travail est **en parallèle** de sa propre session Vibe sur sa branche : rien ici ne
+modifie `vibe/hlp-coach-47a097` ni `main` (tout passe par des PR brouillon séparées).
+
+- Branche de ce travail : `vibe/swift-macos-app-600e3a`
+- Code : `app-macos/` (projet Xcode + sources SwiftUI)
+- Tickets TDD : issues GitHub étiquetées `app-native` + `tdd` (voir §6)
+
+---
+
+## 1. Vision et décisions produit (source : design-brief de Claudia, 2026-11-29)
+
+- **Direction esthétique retenue : kawaii v3 (StudyBloom)** — fond dégradé lilac→rose→crème,
+  grosses cartes blanches très arrondies, **boutons pilule violets avec effet 3D à l'appui**,
+  **mascotte chat gris aux yeux ambre bien visible au centre**, pas d'émojis dans l'UI
+  (icônes au trait uniquement), animations douces, « beaucoup de couleur, d'images et de
+  mouvement ».
+- **Polices** : Atkinson Hyperlegible (corps) + Fredoka (titres, minuteur, boutons) ;
+  repli automatique sur la police système si non installée.
+- **Texte grand** : 18 px de base, interligne ≥ 1,6, boutons ≥ 44 px, une action principale
+  par écran, contraste élevé.
+- **Voix** : Voxtral (Mistral, voix de femme : Marie / Camille / Manon / Léa) en ligne,
+  **repli automatique sur une voix française du système** hors ligne. **Mode par défaut :
+  « parler »** (elle préfère parler).
+- **Coach** : ton sérieux mais gentil, réponses courtes (3-4 lignes), plus longues avec un
+  exemple concret quand elle a compris. **L'IA se présente comme une IA.**
+- **Planning arrêté avec les parents** : nov→janv = méthode (quiz, fiches, podcasts) ;
+  fév→mai = entraînement (brouillons, paragraphes) ; mai→bac = un bac long le week-end
+  (2 h philo OU 2 h HLP, jamais les deux le même jour).
+- **Objectif** : 14-15/20 au bac (bac session 2027 : 14 juin 2027, compte à rebours affiché).
+  DS dans 2 semaines : philo ≥ 10-11, HLP/littérature ≥ 11-12.
+- **Données** : uniquement sur l'appareil pour l'instant (Mac d'abord) ; annales dans
+  `annales/` **jamais publiées** ; synchro iPhone↔Mac plus tard.
+- **Backlog prioritaire demandé par Claudia** : accueil avec mascotte au centre + jours avant
+  le bac + gros bouton play ; onboarding 1ʳᵉ ouverture (« Quel est ton planning ? » + rappels) ;
+  thème d'étude + sujets d'annales indexés ; **récompense de fin de session** (animation
+  « croquettes » du chat) ; streak façon Duolingo (bonus) ; mode bac blanc chronométré (envisagé).
+
+## 2. Plateformes cibles
+
+| Cible | Version min | Appareil |
+|---|---|---|
+| macOS | 14 (Sonoma) | MacBook de Claudia |
+| iOS | 17 | **iPhone 15** (393×852 pt, Dynamic Island) |
+
+Une **seule base de code SwiftUI** partagée entre les deux cibles du projet Xcode :
+`NavigationSplitView` (Mac/iPad) / `NavigationStack` (iPhone) via `#if os(...)`,
+`UTType`/presse-papiers/pickickers adaptés par plateforme.
+
+## 3. Principes non négociables
+
+1. **Le coach ne rédige jamais à sa place** (pas de plan, paragraphe ou conclusion écrits
+   pour elle) — règle 1 du prompt système (`PROMPT_SYSTEME.md`).
+2. L'assistant se présente **comme une IA**, jamais comme un humain.
+3. **Confidentialité** : clé API Mistral dans le **trousseau** (Keychain) uniquement ;
+   chat/carnet/planning en **local uniquement** ; aucun secret commité (`.gitignore`) ;
+   micro utilisé uniquement sur appui explicite sur « Parler ».
+4. **Accessibilité** : texte ≥ 18 px, boutons ≥ 44 px, contraste élevé, « confort de
+   lecture » disponible pour tout le monde (jamais de libellé lié à un handicap), VoiceOver.
+5. **Anti-complaisance du coach (principe inviolable exigé par le père)** : le coach ne dit
+   jamais « tu as raison, je me suis trompé » par simple politesse quand l'élève conteste.
+   Il garde sa posture de professeur d'HLP expérimenté (plus d'expérience, plus affûté, plus
+   de connaissances), **sauf** si l'argument de l'élève est vérifiable et fondé (textes,
+   théorie académique, pédagogie, corrigé officiel) — il le reconnaît alors explicitement.
+   Toute affirmation factuelle ou argumentative du coach doit s'appuyer sur **au moins deux
+   sources fiables et documentées** (BO/éduscol, ministère de l'Éducation, manuels scolaires
+   à jour, corrigés officiels d'épreuves HLP) et les citer. Voir ticket F13.
+
+## 4. Fonctionnalités (exigences testables — style TDD Given/When/Then)
+
+### F1 — Session 45 min (minuteur en 5 phases)
+- Given un bloc lancé, When le minuteur tourne, Then les 5 phases s'enchaînent
+  (5/10/20/7/3 min) avec barre de progression et affichage mm:ss.
+- Given une phase en cours, When on appuie sur Pause, Then le compte à rebours s'arrête et
+  reprend sur « Reprendre » ; « Phase suivante » saute ; « Recommencer » repart à la phase 1.
+- Given la dernière phase terminée, Then le minuteur s'arrête à 00:00.
+
+### F2 — Mise en route + bilan de session
+- Given l'onglet Session, When on remplit objectif + compétence + mode (écrire/parler),
+  Then ces choix sont mémorisés (mode par défaut « parler » selon le brief).
+- Given un bilan + une note saisis, When on enregistre, Then la session est ajoutée au
+  carnet local et les champs sont vidés avec un message de bravo.
+
+### F3 — Carnet de bord
+- Given des sessions enregistrées, When on ouvre le carnet, Then on voit la liste
+  (date, compétence, objectif, note, bilan), le nombre de sessions, la moyenne et la
+  meilleure note, et une barre de progression vers la marque 14/20.
+- Given le carnet, When on exporte, Then un fichier JSON est produit (Mac : panneau
+  Enregistrer ; iPhone : dossier Documents).
+- Given le carnet, When on efface, Then une confirmation est demandée avant toute
+  suppression.
+
+### F4 — Coach (chat)
+- Given aucune clé API, When on envoie un message, Then le prompt est affiché dans une
+  zone « à copier dans Le Chat » avec boutons Copier + Ouvrir Le Chat, et le message est
+  ajouté à l'historique local.
+- Given une clé API valide (trousseau), When on envoie un message, Then l'app appelle
+  l'API Mistral (prompt système épinglé, modèle réglable) et affiche la réponse.
+- Given une erreur API, When la réponse échoue, Then un message d'erreur clair est affiché
+  avec la piste « Réglages / copier-coller dans Le Chat ».
+- Given les puces (quiz, plan, devoir, notes), When on touche une puce, Then le prompt
+  correspondant est envoyé au coach.
+
+### F5 — Voix et dictée
+- Given les réglages voix, When on teste la voix, Then une phrase est prononcée (voix FR
+  du système, ou Voxtral si sélectionné + clé valide, avec **repli automatique** sur la
+  voix du système en cas d'échec).
+- Given un appui sur « Lire à voix haute » d'une réponse, Then cette réponse est lue.
+- Given un appui sur « Parler », When la dictée fr-FR fonctionne, Then le texte dicté
+  remplit le champ de saisie (iPhone 15 : autorisation micro + reconnaissance vocale).
+
+### F6 — Analyser un devoir
+- Given énoncé + copie + correction + note remplis, When on génère le prompt, Then le
+  texte de diagnostic (rubriques, 3 erreurs, 3 actions, mini-exercice 20 min, checklist)
+  est exactement celui attendu (test unitaire sur la chaîne).
+- When on copie ou on envoie au Coach, Then le prompt est au presse-papiers / part dans
+  l'onglet Coach.
+
+### F7 — Planning + rappels
+- Given le planning vide, When on choisit des jours (méthode/brouillon/devoir + heure),
+  Then le planning est mémorisé et la bannière « Aujourd'hui : … » s'affiche le bon jour.
+- Given un jour non choisi, Then c'est un jour off.
+- Given « Activer les rappels », When l'autorisation est accordée, Then une notification
+  hebdomadaire récurrente est programmée par jour choisi.
+
+### F8 — Méthode
+- Given l'onglet Méthode, When on coche/décoche la checklist, Then l'état est mémorisé
+  entre les lancements. Le bloc de 45 min, la grille officielle HLP et les règles IA
+  sont affichés.
+
+### F9 — Réglages
+- Given les réglages, When on active « confort de lecture », Then toute l'app passe en
+  texte plus grand/espacé (police adaptée si installée).
+- Given une clé API collée, When on l'enregistre, Then elle est stockée dans le trousseau
+  (jamais affichée en clair, masquée sk-…), et « Vérifier la clé » appelle l'API.
+- Given « Tout effacer », When on confirme, Then chat, carnet, planning, checklist,
+  réglages et clé sont supprimés de l'appareil.
+
+### F10 — Design kawaii v3 + navigation adaptative
+- Given l'app sur Mac, Then sidebar + contenu, thème kawaii v3 (couleurs/polices/mascotte/
+  boutons 3D) conforme au design-brief.
+- Given l'app sur iPhone 15, Then navigation en pile (NavigationStack), contenu lisible en
+  393 pt, safe areas respectées (Dynamic Island), mêmes onglets.
+
+### F11 — Onboarding première ouverture
+- Given aucun planning enregistré au premier lancement, When l'app démarre, Then
+  l'onglet Planning s'ouvre pour choisir jours/heures + rappels.
+
+### F12 — Récompense de fin de session (backlog Claudia)
+- Given la phase Bilan terminée et la session enregistrée, When le bloc se termine, Then
+  une petite animation « croquettes » de la mascotte s'affiche avec une phrase
+  encourageante.
+
+### F13 — Principe inviolable : coach anti-complaisant, vérité sourcée
+- Given l'élève écrit « je ne suis pas d'accord, je pense que… », When le coach répond, Then
+  il ne cède pas par complaisance : il demande la source de l'argument ou maintient sa
+  position en l'expliquant.
+- Given l'élève apporte un argument vérifiable (citation exacte d'un texte au programme,
+  corrigé officiel, BO), When le coach répond, Then il reconnaît explicitement le bien-fondé
+  de l'argument.
+- Given le coach affirme un fait (programme, date d'épreuve, notion), When il répond, Then il
+  cite **au moins deux sources fiables documentées** (ex. arrêté/BO éduscol + manuel à jour
+  ou corrigé officiel HLP).
+- Given le prompt système embarqué (`SYS_PROMPT`), When on l'inspecte, Then il contient cette
+  règle (test unitaire) et il est envoyé en premier message de chaque appel API.
+
+## 5. Direction technique recommandée (Apple, 2026)
+
+| Couche | Choix | Statut |
+|---|---|---|
+| UI | SwiftUI multiplateforme (macOS 14+ / iOS 17+) | ✅ en place |
+| État | Framework **Observation** (`@Observable`) | ✅ en place |
+| Concurrence | Swift Concurrency (async/await, @MainActor) | ✅ en place |
+| Réseau | URLSession async vers `api.mistral.ai` (chat, `/v1/models`, TTS `voxtral-mini-tts-3-0`) | ✅ en place |
+| Persistance v1 | UserDefaults (Codable) — migration **SwiftData** prévue par ticket | ✅ v1 / 🔜 ticket |
+| Secrets | **Keychain** (jamais en clair, jamais commité) | ✅ en place |
+| Voix | AVSpeechSynthesis (voix FR) + AVAudioPlayer (Voxtral) + repli | ✅ en place |
+| Dictée | Speech framework (fr-FR) | ✅ en place |
+| Notifications | UserNotifications (`UNCalendarNotificationTrigger`, récurrent) | ✅ en place |
+| Siri / raccourcis | **App Intents** (« Démarre mon bloc de 45 min ») | 🔜 backlog |
+| Widget | **WidgetKit** (streak + progression vers 14/20) | 🔜 backlog |
+| Tests | **Swift Testing / XCTest**, TDD (Given/When/Then dans chaque ticket) | 🔜 tickets |
+
+Lancement des tests : `xcodebuild test -scheme CoachHLP -destination 'platform=macOS'`
+et `-destination 'platform=iOS Simulator,name=iPhone 15'`.
+
+## 6. Méthode : TDD piloté par tickets
+
+Chaque fonctionnalité F1–F13 est un **ticket GitHub** (étiquettes `app-native`, `tdd`,
+`mac`/`ios`) contenant ses critères Given/When/Then. Workflow : branche courte
+`vibe/<sujet>-600e3a` → écrire les tests (rouges) → coder (verts) → PR brouillon.
+Règle d'or : **on ne touche pas à la branche de Claudia** (`vibe/hlp-coach-47a097`).
+
+## 7. Hors périmètre v1
+
+Synchro iCloud Mac↔iPhone, comptes/cloud, publication des annales, hébergement web.
+
+## 8. Références
+
+- `design/design-brief.md` (branche `vibe/hlp-coach-47a097`, PR #1) — décisions de Claudia
+- `PROMPT_SYSTEME.md` — règles du coach
+- `index.html` (PR #1) — comportement de référence de la version web
+- `app-macos/README.md` — guide de lancement

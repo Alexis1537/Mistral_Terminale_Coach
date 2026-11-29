@@ -1,0 +1,24 @@
+.env
+.env.*
+*.key
+*.pem
+*.token
+secrets*
+.DS_Store
+node_modules/
+dist/
+
+# Données Xcode locales (jamais commitées)
+app-macos/**/xcuserdata/
+app-macos/**/*.xcuserstate
+app-macos/**/xcshareddata/
+
+# Photos perso et inspirations : jamais commitées
+design/shots/*.jpg
+design/shots/*.jpeg
+design/shots/*.tiff
+design/shots/*.png
+!design/shots/*.svg
+
+# Annales du bac : locales uniquement
+annales/

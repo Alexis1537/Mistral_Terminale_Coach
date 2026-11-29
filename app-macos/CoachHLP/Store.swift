@@ -1,0 +1,116 @@
+import Foundation
+import Observation
+
+@Observable
+final class AppStore {
+    var sessions: [SessionEntry]
+    var chat: [ChatMessage]
+    var planning: [Int: DayPlan]
+    var checklist: [Bool]
+    var settings: Settings
+    var chatSending = false
+    var chatError = ""
+    var lastPromptForCopy = ""
+
+    let speech = SpeechService()
+
+    private let defaults = UserDefaults.standard
+
+    private var encoder: JSONEncoder {
+        let e = JSONEncoder()
+        e.dateEncodingStrategy = .iso8601
+        return e
+    }
+
+    private var decoder: JSONDecoder {
+        let d = JSONDecoder()
+        d.dateDecodingStrategy = .iso8601
+        return d
+    }
+
+    init() {
+        sessions = load("sessions", [SessionEntry].self, [])
+        chat = load("chat", [ChatMessage].self, [])
+        planning = load("planning", [Int: DayPlan].self, [:])
+        checklist = load("checklist", [Bool].self, [Bool](repeating: false, count: CHECKLIST_ITEMS.count))
+        settings = load("settings", Settings.self, Settings())
+    }
+
+    private func load<T: Decodable>(_ key: String, _ type: T.Type, _ defaultValue: T) -> T {
+        guard let data = defaults.data(forKey: "coachHLP." + key) else { return defaultValue }
+        return (try? decoder.decode(type, from: data)) ?? defaultValue
+    }
+
+    private func save<T: Encodable>(_ key: String, _ value: T) {
+        if let data = try? encoder.encode(value) {
+            defaults.set(data, forKey: "coachHLP." + key)
+        }
+    }
+
+    func saveSessions() { save("sessions", sessions) }
+    func saveChat() { save("chat", chat) }
+    func savePlanning() { save("planning", planning) }
+    func saveChecklist() { save("checklist", checklist) }
+    func saveSettings() { save("settings", settings) }
+
+    func addSession(objectif: String, competence: String, note: Double?, bilan: String) {
+        sessions.append(SessionEntry(date: Date(), objectif: objectif, competence: competence, note: note, bilan: bilan))
+        saveSessions()
+    }
+
+    func exportCarnetJSON() -> Data {
+        (try? encoder.encode(sessions)) ?? Data("[]".utf8)
+    }
+
+    func clearSessions() {
+        sessions = []
+        saveSessions()
+    }
+
+    func wipeAll() {
+        sessions = []
+        chat = []
+        planning = [:]
+        checklist = [Bool](repeating: false, count: CHECKLIST_ITEMS.count)
+        settings = Settings()
+        ["sessions", "chat", "planning", "checklist", "settings"].forEach {
+            defaults.removeObject(forKey: "coachHLP." + $0)
+        }
+        KeychainHelper.delete()
+        lastPromptForCopy = ""
+        chatError = ""
+    }
+
+    func sendChat(_ text: String) {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        chat.append(ChatMessage(role: .user, text: trimmed))
+        saveChat()
+        chatError = ""
+        lastPromptForCopy = ""
+        guard let key = KeychainHelper.load(), !key.isEmpty else {
+            lastPromptForCopy = trimmed
+            return
+        }
+        chatSending = true
+        Task {
+            do {
+                let client = MistralClient(apiKey: key, model: settings.model)
+                let reply = try await client.chat(messages: chat)
+                await MainActor.run {
+                    chat.append(ChatMessage(role: .assistant, text: reply))
+                    saveChat()
+                    chatSending = false
+                    if settings.mode == "vocal" {
+                        speech.speak(reply, settings: settings, apiKey: key)
+                    }
+                }
+            } catch {
+                await MainActor.run {
+                    chatSending = false
+                    chatError = "Erreur : \(error.localizedDescription) — vérifie ta clé API dans Réglages, ou copie-colle dans Le Chat."
+                }
+            }
+        }
+    }
+}
