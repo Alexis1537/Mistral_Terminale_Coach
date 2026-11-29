@@ -1,0 +1,16 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "coach-hlp",
+  "version": "1.0.0",
+  "description": "Coach HLP pour Claudia : 4 skills (design-interview, wow-design, ui-mockup, feature-wizard) + serveur MCP Playwright pour les captures d'écran inline dans Vibe.",
+  "author": { "name": "Alexis1537" },
+  "license": "MIT",
+  "keywords": ["hlp", "coach", "education", "design", "playwright"],
+  "extensions": {
+    "ai.mistral.vibe": {
+      "schemaVersion": 1,
+      "displayName": "Coach HLP",
+      "toolNamespace": "coach_hlp"
+    }
+  }
+}
