@@ -93,11 +93,23 @@ struct ReglagesView: View {
                     get: { store.settings.model },
                     set: { store.settings.model = $0; store.saveSettings() }
                 )) {
-                    Text("mistral-large-latest (recommandé)").tag("mistral-large-latest")
+                    Text("mistral-large-4-0 — Large 4 (recommandé)").tag("mistral-large-4-0")
+                    Text("mistral-large-latest").tag("mistral-large-latest")
                     Text("mistral-medium-latest").tag("mistral-medium-latest")
                     Text("magistral-medium-latest (raisonnement)").tag("magistral-medium-latest")
                 }
                 .pickerStyle(.menu)
+                Text("OCR des documents (photos, scans, PDF de corrigés)").foregroundColor(AppTheme.muted).font(.subheadline)
+                Picker("OCR", selection: Binding(
+                    get: { store.settings.ocr },
+                    set: { store.settings.ocr = $0; store.saveSettings() }
+                )) {
+                    Text("Auto : Mistral OCR si clé API, sinon Vision local").tag("auto")
+                    Text("Mistral OCR (cloud, mistral-ocr-latest — showcase)").tag("mistral")
+                    Text("Vision (100 % on-device, hors ligne)").tag("vision")
+                }
+                .pickerStyle(.menu)
+                Text("Mistral OCR extrait le markdown des pages (corrigés, manuels, PDF) ; en cas d'échec ou hors ligne, repli automatique sur Vision.").font(.footnote).foregroundColor(AppTheme.muted)
                 HStack(spacing: 10) {
                     Button("Enregistrer localement") {
                         let key = apiKeyInput.trimmingCharacters(in: .whitespacesAndNewlines)

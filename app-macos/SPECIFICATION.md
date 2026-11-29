@@ -213,6 +213,13 @@ Une **seule base de code SwiftUI** partagée entre les deux cibles du projet Xco
 - Given la barre, Then l'UI reste fidèle au design kawaii v3 de Claudia (pilules violettes, grosses cibles tactiles).
 - Backlog RAG complet : indexer le corpus (programme BO/éduscol + extraits de manuels) via l'API **embeddings** de Mistral et injecter les meilleurs passages avec citations à chaque requête (vrai RAG), en plus du grounding par pièces jointes.
 
+### F18 — Showcase Mistral : OCR cloud (mistral-ocr-latest) + Voxtral TTS 3 + Large 4 par défaut
+- Given un document (photo, scan, PDF de corrigé/manuel), When l'OCR tourne, Then **Mistral OCR** (`POST /v1/ocr`, modèle `mistral-ocr-latest`, réponse `pages[].markdown`) est utilisé si une clé API est présente (mode « auto » ou « mistral »), avec **repli automatique sur Vision on-device** en cas d'échec/hors ligne ; mode « vision » = 100 % local. Réglage dans l'onglet Réglages.
+- Given le bouton micro / « Lire à voix haute », Then la voix est **Voxtral TTS 3** (`voxtral-mini-tts-3-0`, `/v1/audio/speech`, `voice_id` Marie/Camille/Manon/Léa) quand une clé est présente, sinon voix du Mac.
+- Given le chat, Then le modèle par défaut est **Mistral Large 4** (`mistral-large-4-0`).
+- Backlog RAG complet : `/v1/embeddings` (`mistral-embed`) pour indexer le corpus et injecter les passages cités à chaque requête.
+- Confidentialité : l'OCR cloud n'est utilisé que si l'utilisateur a enregistré sa propre clé ; le mode Vision reste disponible hors ligne.
+
 ## 5. Direction technique recommandée (Apple, 2026)
 
 | Couche | Choix | Statut |
@@ -231,6 +238,9 @@ Une **seule base de code SwiftUI** partagée entre les deux cibles du projet Xco
 | OCR on-device | **Vision** (`VNRecognizeTextRequest`, fr-FR) — F14 | ✅ en place |
 | Photos/caméra | **PhotosUI** (`PhotosPicker`) + caméra iOS (`UIImagePickerController`) + `NSOpenPanel` (Mac) — F14 | ✅ en place |
 | Corpus ouvert | URLSession vers Wikidata / data.bnf.fr (SPARQL JSON) / Gallica (SRU) / data.gouv.fr — F15, sans clé | ✅ en place |
+| OCR documents | **Mistral OCR** (`/v1/ocr`, `mistral-ocr-latest`) + repli **Vision** local — F18 | ✅ en place |
+| Voix | **Voxtral TTS 3** (`voxtral-mini-tts-3-0`) + voix Mac en repli — F18 | ✅ en place |
+| LLM par défaut | **Mistral Large 4** (`mistral-large-4-0`) — F18 | ✅ en place |
 | Tests | **Swift Testing / XCTest**, TDD (Given/When/Then dans chaque ticket) | 🔜 tickets |
 
 Lancement des tests : `xcodebuild test -scheme CoachHLP -destination 'platform=macOS'`
@@ -238,7 +248,7 @@ et `-destination 'platform=iOS Simulator,name=iPhone 15'`.
 
 ## 6. Méthode : TDD piloté par tickets
 
-Chaque fonctionnalité F1–F17 est un **ticket GitHub** (étiquettes `app-native`, `tdd`,
+Chaque fonctionnalité F1–F18 est un **ticket GitHub** (étiquettes `app-native`, `tdd`,
 `mac`/`ios`) contenant ses critères Given/When/Then. Workflow : branche courte
 `vibe/<sujet>-600e3a` → écrire les tests (rouges) → coder (verts) → PR brouillon.
 Règle d'or : **on ne touche pas à la branche de Claudia** (`vibe/hlp-coach-47a097`).

@@ -65,6 +65,37 @@ struct MistralClient {
         return (response as? HTTPURLResponse)?.statusCode == 200
     }
 
+    func ocrDocument(data: Data) async throws -> String {
+        let mime = OCRService.mimeTypeOf(data)
+        let b64 = data.base64EncodedString()
+        let isPdf = mime == "application/pdf"
+        let document: [String: String] = isPdf
+            ? ["type": "document_url", "document_url": "data:\(mime);base64,\(b64)"]
+            : ["type": "image_url", "image_url": "data:\(mime);base64,\(b64)"]
+        struct OCRRequest: Encodable {
+            let model: String
+            let document: [String: String]
+            let include_image_base64: Bool = false
+        }
+        struct OCRResponse: Decodable {
+            struct Page: Decodable { let markdown: String }
+            let pages: [Page]
+        }
+        var request = URLRequest(url: URL(string: "https://api.mistral.ai/v1/ocr")!)
+        request.httpMethod = "POST"
+        request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONEncoder().encode(OCRRequest(model: MISTRAL_OCR_MODEL, document: document))
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
+            let code = (response as? HTTPURLResponse)?.statusCode ?? -1
+            let text = String(data: data, encoding: .utf8) ?? ""
+            throw MistralError.http(code, String(text.prefix(120)))
+        }
+        let decoded = try JSONDecoder().decode(OCRResponse.self, from: data)
+        return decoded.pages.map { $0.markdown }.joined(separator: "\n\n---\n\n")
+    }
+
     private struct TTSRequest: Encodable {
         let model: String
         let input: String
@@ -78,7 +109,7 @@ struct MistralClient {
 
     func voxtralSpeech(text: String, voiceId: String) async throws -> Data {
         let body = TTSRequest(
-            model: "voxtral-mini-tts-3-0",
+            model: VOXTRAL_TTS_MODEL,
             input: text,
             voice_id: voiceId,
             response_format: "mp3"

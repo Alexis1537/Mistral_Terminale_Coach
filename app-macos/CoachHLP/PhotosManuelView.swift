@@ -1,6 +1,5 @@
 import SwiftUI
 import PhotosUI
-import Vision
 #if os(macOS)
 import AppKit
 #elseif os(iOS)
@@ -136,16 +135,21 @@ struct PhotosManuelView: View {
 
     func traiter() {
         guard let data = imageData else { return }
-        let texte = ocrImage(data)
-        if texte.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            status = "Erreur : aucun texte reconnu sur cette image."
-            return
+        status = "OCR en cours…"
+        Task {
+            let texte = await OCRService.extract(data: data, mode: store.settings.ocr, apiKey: KeychainHelper.load())
+            await MainActor.run {
+                if texte.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    status = "Erreur : aucun texte reconnu sur cette image."
+                } else {
+                    store.addExtrait(source: sourceName, texte: texte)
+                    status = "Texte extrait (\(texte.count) caractères) et enregistré localement."
+                    sourceName = ""
+                    imageData = nil
+                    pickerItem = nil
+                }
+            }
         }
-        store.addExtrait(source: sourceName, texte: texte)
-        status = "Texte extrait (\(texte.count) caractères) et enregistré localement."
-        sourceName = ""
-        imageData = nil
-        pickerItem = nil
     }
 
     #if os(macOS)
@@ -160,23 +164,6 @@ struct PhotosManuelView: View {
         }
     }
     #endif
-}
-
-func ocrImage(_ data: Data) -> String {
-    guard let source = CGImageSourceCreateWithData(data as CFData, nil),
-          let cgImage = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
-        return ""
-    }
-    var texte = ""
-    let request = VNRecognizeTextRequest { req, _ in
-        let observations = req.results as? [VNRecognizedTextObservation] ?? []
-        texte = observations.compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n")
-    }
-    request.recognitionLevel = .accurate
-    request.recognitionLanguages = ["fr-FR", "en-US"]
-    request.usesLanguageCorrection = true
-    try? VNImageRequestHandler(cgImage: cgImage).perform([request])
-    return texte
 }
 
 #if os(iOS)

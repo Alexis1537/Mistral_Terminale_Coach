@@ -12,6 +12,7 @@ SOURCES = [
     "Store.swift",
     "KeychainHelper.swift",
     "MistralAPI.swift",
+    "OCRService.swift",
     "Speech.swift",
     "CatMascotView.swift",
     "CorpusClient.swift",

@@ -207,14 +207,15 @@ struct CoachView: View {
         .onChange(of: pickerItem) { _, newItem in
             Task {
                 guard let data = try? await newItem?.loadTransferable(type: Data.self) else { return }
-                let texte = ocrImage(data)
+                ocrStatus = "OCR en cours…"
+                let texte = await OCRService.extract(data: data, mode: store.settings.ocr, apiKey: KeychainHelper.load())
                 await MainActor.run {
                     if texte.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                         ocrStatus = "Aucun texte reconnu sur cette image."
                     } else {
                         pieceJointeTexte = texte
                         pieceJointeNom = "photo du \(dateHeureFormatter.string(from: Date()))"
-                        ocrStatus = "OCR local OK : \(texte.count) caractères."
+                        ocrStatus = "OCR OK : \(texte.count) caractères."
                     }
                 }
             }
@@ -223,13 +224,18 @@ struct CoachView: View {
         .sheet(isPresented: $showCamera) {
             CameraPicker { data in
                 showCamera = false
-                let texte = ocrImage(data)
-                if texte.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    ocrStatus = "Aucun texte reconnu sur cette photo."
-                } else {
-                    pieceJointeTexte = texte
-                    pieceJointeNom = "photo du \(dateHeureFormatter.string(from: Date()))"
-                    ocrStatus = "OCR local OK : \(texte.count) caractères."
+                ocrStatus = "OCR en cours…"
+                Task {
+                    let texte = await OCRService.extract(data: data, mode: store.settings.ocr, apiKey: KeychainHelper.load())
+                    await MainActor.run {
+                        if texte.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                            ocrStatus = "Aucun texte reconnu sur cette photo."
+                        } else {
+                            pieceJointeTexte = texte
+                            pieceJointeNom = "photo du \(dateHeureFormatter.string(from: Date()))"
+                            ocrStatus = "OCR OK : \(texte.count) caractères."
+                        }
+                    }
                 }
             }
         }
@@ -243,13 +249,18 @@ struct CoachView: View {
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
         if panel.runModal() == .OK, let url = panel.url, let data = try? Data(contentsOf: url) {
-            let texte = ocrImage(data)
-            if texte.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                ocrStatus = "Aucun texte reconnu sur ce scan."
-            } else {
-                pieceJointeTexte = texte
-                pieceJointeNom = url.lastPathComponent
-                ocrStatus = "OCR local OK : \(texte.count) caractères."
+            ocrStatus = "OCR en cours…"
+            Task {
+                let texte = await OCRService.extract(data: data, mode: store.settings.ocr, apiKey: KeychainHelper.load())
+                await MainActor.run {
+                    if texte.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        ocrStatus = "Aucun texte reconnu sur ce scan."
+                    } else {
+                        pieceJointeTexte = texte
+                        pieceJointeNom = url.lastPathComponent
+                        ocrStatus = "OCR OK : \(texte.count) caractères."
+                    }
+                }
             }
         }
     }

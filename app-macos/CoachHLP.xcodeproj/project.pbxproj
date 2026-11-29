@@ -16,6 +16,7 @@
 		A4A55154B52159C9FCF82AA1 /* Store.swift in Sources */ = {isa = PBXBuildFile; fileRef = B43C6AEFD0FF1E4809AEA98A /* Store.swift */; };
 		5DD6FE62FFB0B070FFA5FF7B /* KeychainHelper.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3FCDEE457E73977E3BE9477F /* KeychainHelper.swift */; };
 		151D18B92AEC539C9474E621 /* MistralAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC8FE0C213230177D213F510 /* MistralAPI.swift */; };
+		25A8F0F4463A12E1D305547A /* OCRService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 562939E9211131A2748BFB37 /* OCRService.swift */; };
 		0A6314D72DF82A4349628CC1 /* Speech.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8047F58BFE0B80B67FF347E5 /* Speech.swift */; };
 		D74D1EE3527DCEAA850A3191 /* CatMascotView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6726E26B57A66B4BA11DA4A8 /* CatMascotView.swift */; };
 		5C92414C3FF3D2A4ADECF069 /* CorpusClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9A5734EBF29D27AA5105B81 /* CorpusClient.swift */; };
@@ -38,6 +39,7 @@
 		B43C6AEFD0FF1E4809AEA98A /* Store.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = Store.swift; sourceTree = "<group>"; };
 		3FCDEE457E73977E3BE9477F /* KeychainHelper.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = KeychainHelper.swift; sourceTree = "<group>"; };
 		DC8FE0C213230177D213F510 /* MistralAPI.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = MistralAPI.swift; sourceTree = "<group>"; };
+		562939E9211131A2748BFB37 /* OCRService.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = OCRService.swift; sourceTree = "<group>"; };
 		8047F58BFE0B80B67FF347E5 /* Speech.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = Speech.swift; sourceTree = "<group>"; };
 		6726E26B57A66B4BA11DA4A8 /* CatMascotView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = CatMascotView.swift; sourceTree = "<group>"; };
 		B9A5734EBF29D27AA5105B81 /* CorpusClient.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = CorpusClient.swift; sourceTree = "<group>"; };
@@ -90,6 +92,7 @@
 				B43C6AEFD0FF1E4809AEA98A /* Store.swift */,
 				3FCDEE457E73977E3BE9477F /* KeychainHelper.swift */,
 				DC8FE0C213230177D213F510 /* MistralAPI.swift */,
+				562939E9211131A2748BFB37 /* OCRService.swift */,
 				8047F58BFE0B80B67FF347E5 /* Speech.swift */,
 				6726E26B57A66B4BA11DA4A8 /* CatMascotView.swift */,
 				B9A5734EBF29D27AA5105B81 /* CorpusClient.swift */,
@@ -177,6 +180,7 @@
 				A4A55154B52159C9FCF82AA1 /* Store.swift in Sources */,
 				5DD6FE62FFB0B070FFA5FF7B /* KeychainHelper.swift in Sources */,
 				151D18B92AEC539C9474E621 /* MistralAPI.swift in Sources */,
+				25A8F0F4463A12E1D305547A /* OCRService.swift in Sources */,
 				0A6314D72DF82A4349628CC1 /* Speech.swift in Sources */,
 				D74D1EE3527DCEAA850A3191 /* CatMascotView.swift in Sources */,
 				5C92414C3FF3D2A4ADECF069 /* CorpusClient.swift in Sources */,

@@ -81,7 +81,8 @@ struct Settings: Codable, Equatable {
     var voiceName: String = ""
     var rate: Double = 0.95
     var mode: String = "vocal"
-    var model: String = "mistral-large-latest"
+    var model: String = "mistral-large-4-0"
+    var ocr: String = "auto"
     var theme: String = "Les expressions de la sensibilité"
 }
 
