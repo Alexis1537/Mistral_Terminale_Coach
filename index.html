@@ -159,6 +159,13 @@ th{color:var(--muted); font-weight:700;}
 .doodles svg{position:absolute; opacity:.55; animation:floaty 6s ease-in-out infinite alternate;}
 @keyframes floaty{from{transform:translateY(0) rotate(-5deg);}to{transform:translateY(-12px) rotate(6deg);}}
 main, header, nav{position:relative; z-index:1;}
+.btn-discuter{position:fixed; right:18px; bottom:18px; z-index:60; display:inline-flex; align-items:center; gap:10px;
+  background:linear-gradient(120deg,var(--accent),var(--accent-2)); color:#fff; border:0; border-radius:999px;
+  padding:16px 26px; font-size:1.05rem; font-weight:700; font-family:var(--font-display); min-height:60px;
+  box-shadow:0 6px 0 var(--accent-2), 0 10px 18px rgba(109,63,212,.35); cursor:pointer;}
+.btn-discuter:active{transform:translateY(4px); box-shadow:0 2px 0 var(--accent-2), 0 3px 6px rgba(109,63,212,.25);}
+.btn-discuter svg{width:24px; height:24px; flex:none;}
+#btn-discuter-hero{margin-top:14px; font-size:1.05rem; min-height:56px;}
 </style>
 </head>
 <body>
@@ -282,6 +289,7 @@ main, header, nav{position:relative; z-index:1;}
     <h2 class="hero-title">Bonjour, rêveuse !</h2>
     <p class="hero-sub" id="hero-sub">Prête pour ton bloc de 45 min ?</p>
     <div class="bac-chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="width:18px;height:18px;vertical-align:-3px;"><path d="M22 10L12 5 2 10l10 5 10-5z"/><path d="M6 12v5c0 1.7 2.7 3 6 3s6-1.3 6-3v-5"/></svg> <b id="bac-jours">—</b> jours avant le bac</div>
+    <button class="btn btn-discuter-hero" id="btn-discuter-hero" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v1a7 7 0 0 1-14 0v-1"/><line x1="12" y1="18" x2="12" y2="22"/></svg> Discuter avec mon coach</button>
   </div>
   <div class="card" id="today-banner" style="display:none; background:#efe7fd; font-weight:700;"></div>
   <div class="card">
@@ -557,6 +565,7 @@ main, header, nav{position:relative; z-index:1;}
 </section>
 
 </main>
+<button class="btn-discuter" id="btn-discuter" type="button" aria-label="Discuter avec mon coach"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v1a7 7 0 0 1-14 0v-1"/><line x1="12" y1="18" x2="12" y2="22"/></svg> Discuter avec mon coach</button>
 <script>
 "use strict";
 const $=id=>document.getElementById(id);
@@ -966,6 +975,12 @@ $("set-voxtral-voice").addEventListener("change",()=>store.set("voxtralVoice",$(
 refreshTtsBoxes();
 $("btn-test-voix").addEventListener("click",()=>speak("Bonjour ! Je suis ton coach HLP. On travaille quoi aujourd'hui ?"));
 
+document.querySelectorAll(".btn-discuter, #btn-discuter-hero").forEach(b=>b.addEventListener("click",()=>{
+  showTab("coach");
+  setTimeout(()=>{const i=$("chat-input"); if(i)i.focus();},250);
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(SR){ setTimeout(()=>{const m=$("mic-btn"); if(m&&!rec)m.click();},400); }
+}));
 let rec=null;
 $("mic-btn").addEventListener("click",()=>{
   const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
@@ -1068,3 +1083,15 @@ $("btn-check-key").addEventListener("click",async()=>{
   m.textContent="Vérification en cours…";
   try{
     const res=await fetch("https://api.mistral.ai/v1/models",{headers:{"Authorization":"Bearer "+k}});
+    if(res.ok){m.textContent="Clé valide (API Mistral atteinte).";}else{m.textContent="Clé refusée par l'API ("+res.status+").";}
+  }catch(e){m.textContent="Vérification impossible : "+e.message;}
+});
+$("btn-wipe").addEventListener("click",()=>{
+  if(confirm("Tout effacer sur cet appareil ? (chat, carnet, réglages, clé)")){
+    Object.keys(localStorage).filter(k=>k.startsWith("coachHLP.")).forEach(k=>localStorage.removeItem(k));
+    location.reload();
+  }
+});
+</script>
+</body>
+</html>
