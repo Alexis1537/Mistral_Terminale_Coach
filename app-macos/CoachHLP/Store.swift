@@ -12,10 +12,12 @@ final class AppStore {
     var chatSending = false
     var chatError = ""
     var lastPromptForCopy = ""
+    var hasCompletedOnboarding: Bool
 
     let speech = SpeechService()
 
-    private let defaults = UserDefaults.standard
+    static let cleOnboarding = "coachHLP.hasCompletedOnboarding"
+    private let defaults: UserDefaults
 
     private var encoder: JSONEncoder {
         let e = JSONEncoder()
@@ -29,7 +31,10 @@ final class AppStore {
         return d
     }
 
-    init() {
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        hasCompletedOnboarding = defaults.bool(forKey: Self.cleOnboarding)
+            || ProcessInfo.processInfo.arguments.contains("-uitest-onboarding-done")
         sessions = []
         chat = []
         planning = [:]
@@ -42,6 +47,19 @@ final class AppStore {
         checklist = load("checklist", [Bool].self, [Bool](repeating: false, count: CHECKLIST_ITEMS.count))
         settings = load("settings", Settings.self, Settings())
         extraits = load("extraits", [ManuelExtrait].self, [])
+    }
+
+    /// Vrai tant que l'élève n'a pas encore défini son planning et que
+    /// l'onboarding n'a pas déjà été complété.
+    var needsOnboarding: Bool {
+        planning.isEmpty && !hasCompletedOnboarding
+    }
+
+    /// À appeler quand l'élève enregistre son planning pendant l'onboarding :
+    /// pose le flag persisté pour ne plus re-proposer l'onboarding.
+    func completeOnboarding() {
+        hasCompletedOnboarding = true
+        defaults.set(true, forKey: Self.cleOnboarding)
     }
 
     private func load<T: Decodable>(_ key: String, _ type: T.Type, _ defaultValue: T) -> T {
@@ -88,7 +106,8 @@ final class AppStore {
         checklist = [Bool](repeating: false, count: CHECKLIST_ITEMS.count)
         settings = Settings()
         extraits = []
-        ["sessions", "chat", "planning", "checklist", "settings", "extraits"].forEach {
+        hasCompletedOnboarding = false
+        ["sessions", "chat", "planning", "checklist", "settings", "extraits", "hasCompletedOnboarding"].forEach {
             defaults.removeObject(forKey: "coachHLP." + $0)
         }
         KeychainHelper.delete()

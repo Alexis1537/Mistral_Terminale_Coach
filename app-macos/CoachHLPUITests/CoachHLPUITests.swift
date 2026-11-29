@@ -14,6 +14,7 @@ final class CoachHLPUITests: XCTestCase {
     func testLaListeRacineAfficheTousLesOnglets() throws {
         let app = XCUIApplication()
         app.launch()
+        ramenerListeRacine(app)
         XCTAssertTrue(app.navigationBars["Coach HLP — Terminale"].waitForExistence(timeout: 10))
         for titre in onglets {
             XCTAssertTrue(
@@ -23,9 +24,19 @@ final class CoachHLPUITests: XCTestCase {
         }
     }
 
+    // F11 : au premier lancement sans planning enregistré, l'app ouvre le Planning
+    // automatiquement. Ce petit utilitaire ramène la vue à la liste racine quoi qu'il arrive.
+    private func ramenerListeRacine(_ app: XCUIApplication) {
+        let boutonRetour = app.navigationBars.buttons.firstMatch
+        if boutonRetour.waitForExistence(timeout: 5) {
+            boutonRetour.tap()
+        }
+    }
+
     func testNavigationAllerRetourEnPile() throws {
         let app = XCUIApplication()
         app.launch()
+        ramenerListeRacine(app)
         XCTAssertTrue(app.staticTexts["Coach"].firstMatch.waitForExistence(timeout: 10))
 
         app.staticTexts["Coach"].firstMatch.tap()

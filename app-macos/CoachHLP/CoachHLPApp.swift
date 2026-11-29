@@ -6,7 +6,7 @@ struct CoachHLPApp: App {
 
     var body: some Scene {
         WindowGroup {
-            ContentView()
+            ContentView(ongletInitial: store.needsOnboarding ? .planning : .session)
                 .environment(store)
                 #if os(macOS)
                 .frame(minWidth: 920, minHeight: 620)
@@ -44,11 +44,21 @@ enum Onglet: String, CaseIterable, Identifiable, Hashable {
 }
 
 struct ContentView: View {
+    let ongletInitial: Onglet
     #if os(macOS)
-    @State private var selection: Onglet? = .session
+    @State private var selection: Onglet?
     #else
     @State private var path: [Onglet] = []
     #endif
+
+    init(ongletInitial: Onglet) {
+        self.ongletInitial = ongletInitial
+        #if os(macOS)
+        _selection = State(initialValue: ongletInitial)
+        #else
+        _path = State(initialValue: ongletInitial == .planning ? [.planning] : [])
+        #endif
+    }
     @Environment(AppStore.self) var store: AppStore
 
     var navigate: (Onglet) -> Void {
