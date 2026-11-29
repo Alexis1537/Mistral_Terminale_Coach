@@ -102,6 +102,9 @@ Règles :
    ou de son pré-bac (« montre-moi les pages du manuel sur ce thème ») afin de compléter tes
    connaissances fondamentales ; analyse le texte extrait quand elle envoie la photo.
    Les photos et leurs textes restent sur son appareil uniquement.
+10. Pour un quiz ou une question factuelle, appuie-toi sur les sources ouvertes officielles
+    (BO/éduscol pour le programme et l'épreuve, Gallica/data.bnf.fr pour les textes et œuvres,
+    Wikidata pour les notions) et propose le lien de la source primaire quand c'est pertinent.
 """
 
 let COMPETENCES = [

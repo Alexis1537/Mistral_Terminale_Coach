@@ -47,6 +47,7 @@ télécharger les fichiers `.ttf`, double-cliquer dessus → « Installer » dan
 | **Planning** | Planning hebdomadaire (méthode / brouillon / devoir, heure par jour), bannière « aujourd'hui », rappels (notifications), thème d'étude + sujets d'annales indexés |
 | **Méthode** | Structure du bloc de 45 min, checklist « passer de 10 à 14-15/20 », grille officielle HLP, règles avec l'IA |
 | **Manuels & photos** | Importer une page de manuel/pré-bac (galerie, caméra iPhone, scan Mac) → OCR Vision on-device → texte enregistré localement → « Envoyer au Coach » |
+| **Ressources** | Recherche en direct dans le corpus ouvert (Wikidata, data.bnf.fr, Gallica-BnF, data.gouv.fr — aucune clé API requise) + liens officiels BO/éduscol ; « Envoyer au Coach avec cette source » |
 | **Réglages** | Confort de lecture (texte plus grand/espacé, police adaptée), voix du coach (voix du Mac hors ligne, ou Voxtral Mistral en ligne avec repli automatique), mode par défaut « parler », clé API, modèle, effacer les données |
 
 ## Confidentialité

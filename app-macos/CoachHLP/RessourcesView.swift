@@ -1,0 +1,114 @@
+import SwiftUI
+
+struct RessourcesView: View {
+    @Environment(AppStore.self) var store: AppStore
+    var navigate: (Onglet) -> Void
+
+    @State private var terme = ""
+    @State private var results: [CorpusResult] = []
+    @State private var loading = false
+    @State private var message = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                CatMascotView(size: 60)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Ressources ouvertes").displayFont(19, .bold)
+                    Text("La banque d'informations du coach : recherche en direct dans Wikidata, data.bnf.fr, Gallica (BnF) et data.gouv.fr — accès public, aucune clé API requise.")
+                        .font(.footnote)
+                        .foregroundColor(AppTheme.muted)
+                }
+            }
+            .card()
+
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Chercher une notion, un auteur, une œuvre, un sujet de bac…").displayFont(17, .bold)
+                TextField("Ex. : Rousseau, Ruy Blas, romantisme, bac HLP 2026…", text: $terme)
+                    .textFieldStyle(.roundedBorder)
+                    .onSubmit { chercher() }
+                Button(loading ? "Recherche…" : "Chercher dans les sources ouvertes") {
+                    chercher()
+                }
+                .primaryButton()
+                .disabled(terme.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || loading)
+                if loading {
+                    ProgressView()
+                }
+                if !message.isEmpty {
+                    Text(message).font(.footnote).foregroundColor(AppTheme.warn)
+                }
+                ForEach(results) { r in
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(spacing: 8) {
+                            Text(r.source)
+                                .font(.caption)
+                                .fontWeight(.bold)
+                                .foregroundColor(.white)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 3)
+                                .background(AppTheme.accent)
+                                .cornerRadius(999)
+                            Text(r.titre).font(.subheadline).fontWeight(.semibold)
+                        }
+                        if !r.detail.isEmpty {
+                            Text(r.detail).font(.caption).foregroundColor(AppTheme.muted)
+                        }
+                        if let url = URL(string: r.url) {
+                            Link(url.absoluteString, destination: url)
+                                .font(.caption)
+                        }
+                        Button("Envoyer au Coach avec cette source") {
+                            navigate(.coach)
+                            store.sendChat("Peux-tu m'expliquer « \(r.titre) » en t'appuyant sur cette source : \(r.url) ? Cite-la (règle des 2 sources : recoupe avec le BO/éduscol si c'est un fait de programme).")
+                        }
+                        .secondaryButton()
+                    }
+                    .padding(10)
+                    .background(Color.white)
+                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(AppTheme.line, lineWidth: 1))
+                    .cornerRadius(12)
+                }
+            }
+            .card()
+
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Textes officiels (BO / éduscol) — consultables sans clé").displayFont(17, .bold)
+                if let url = URL(string: "https://www.education.gouv.fr/bo/19/Special8/MENE1921255A.htm") {
+                    Link("Programme HLP terminale — arrêté du 19-7-2019 (NOR MENE1921255A)", destination: url)
+                }
+                if let url = URL(string: "https://www.education.gouv.fr/bo/2026/Hebdo4/MENE2622659N") {
+                    Link("Épreuve HLP session 2027 — note de service du 11-9-2026 (NOR MENE2622659N)", destination: url)
+                }
+                if let url = URL(string: "https://eduscol.education.gouv.fr/5199/annales-des-epreuves-du-baccalaureat-des-voies-generale-et-technologique") {
+                    Link("Annales officielles du baccalauréat — éduscol", destination: url)
+                }
+                if let url = URL(string: "https://eduscol.education.gouv.fr/5805/programmes-et-ressources-en-humanites-litterature-et-philosophie-voie-g") {
+                    Link("Programmes et ressources HLP — éduscol", destination: url)
+                }
+                Text("Corpus complet et règles de citation : `knowledge/sources-ouvertes-coach-hlp.md` dans le dépôt.")
+                    .font(.footnote)
+                    .foregroundColor(AppTheme.muted)
+            }
+            .card()
+        }
+    }
+
+    func chercher() {
+        let t = terme.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty else { return }
+        loading = true
+        message = ""
+        results = []
+        Task {
+            let found = await CorpusClient.searchAll(t)
+            await MainActor.run {
+                results = found
+                loading = false
+                if found.isEmpty {
+                    message = "Aucun résultat — essaie un autre terme (auteur, œuvre, notion…)."
+                }
+            }
+        }
+    }
+}

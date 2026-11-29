@@ -187,6 +187,19 @@ Une **seule base de code SwiftUI** partagée entre les deux cibles du projet Xco
   **proactivement** les pages du manuel/pré-bac (« montre-moi les pages du manuel sur ce
   thème ») — test unitaire sur `SYS_PROMPT`.
 
+### F15 — Onglet « Ressources » : corpus ouvert interrogeable via API (Wikidata, data.bnf.fr, Gallica, data.gouv.fr)
+- Given un terme (auteur, œuvre, notion, sujet), When on lance la recherche, Then l'app
+  interroge **Wikidata** (API `wbsearchentities`), **data.bnf.fr** (SPARQL JSON),
+  **Gallica** (SRU BnF) et **data.gouv.fr** (API v1) et affiche les résultats avec source,
+  détail et lien — **aucune clé API requise**, accès public anonyme.
+- Given un résultat, When on touche « Envoyer au Coach avec cette source », Then le coach
+  reçoit la source à citer (règle des 2 sources : recouper BO/éduscol pour tout fait de programme).
+- Given l'onglet, Then les liens officiels BO/éduscol (arrêté MENE1921255A, note MENE2622659N,
+  annales éduscol) sont proposés en direct.
+- Given hors ligne ou API indisponible, Then un message clair s'affiche, aucun crash.
+- Confidentialité : les requêtes partent uniquement vers ces API publiques ; aucune donnée
+  de l'élève (copies, photos) n'est envoyée à ces services.
+
 ## 5. Direction technique recommandée (Apple, 2026)
 
 | Couche | Choix | Statut |
@@ -204,6 +217,7 @@ Une **seule base de code SwiftUI** partagée entre les deux cibles du projet Xco
 | Widget | **WidgetKit** (streak + progression vers 14/20) | 🔜 backlog |
 | OCR on-device | **Vision** (`VNRecognizeTextRequest`, fr-FR) — F14 | ✅ en place |
 | Photos/caméra | **PhotosUI** (`PhotosPicker`) + caméra iOS (`UIImagePickerController`) + `NSOpenPanel` (Mac) — F14 | ✅ en place |
+| Corpus ouvert | URLSession vers Wikidata / data.bnf.fr (SPARQL JSON) / Gallica (SRU) / data.gouv.fr — F15, sans clé | ✅ en place |
 | Tests | **Swift Testing / XCTest**, TDD (Given/When/Then dans chaque ticket) | 🔜 tickets |
 
 Lancement des tests : `xcodebuild test -scheme CoachHLP -destination 'platform=macOS'`
@@ -211,7 +225,7 @@ et `-destination 'platform=iOS Simulator,name=iPhone 15'`.
 
 ## 6. Méthode : TDD piloté par tickets
 
-Chaque fonctionnalité F1–F14 est un **ticket GitHub** (étiquettes `app-native`, `tdd`,
+Chaque fonctionnalité F1–F15 est un **ticket GitHub** (étiquettes `app-native`, `tdd`,
 `mac`/`ios`) contenant ses critères Given/When/Then. Workflow : branche courte
 `vibe/<sujet>-600e3a` → écrire les tests (rouges) → coder (verts) → PR brouillon.
 Règle d'or : **on ne touche pas à la branche de Claudia** (`vibe/hlp-coach-47a097`).

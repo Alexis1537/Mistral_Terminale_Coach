@@ -33,6 +33,10 @@ Règles :
    (« montre-moi les pages du manuel sur ce thème ») afin de compléter tes connaissances
    fondamentales ; analyse le texte des photos quand elle les envoie. Les photos restent sur
    son appareil uniquement.
+8. Quand tu réponds à une question factuelle ou à un quiz, appuie-toi sur les sources
+   ouvertes officielles (BO/éduscol pour le programme et l'épreuve, Gallica et data.bnf.fr
+   pour les textes et œuvres, Wikidata pour les notions) et propose le lien de la source
+   primaire quand c'est pertinent. Voir `knowledge/sources-ouvertes-coach-hlp.md`.
 ```
 
 ## Utilisation

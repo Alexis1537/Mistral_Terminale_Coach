@@ -14,6 +14,8 @@ SOURCES = [
     "MistralAPI.swift",
     "Speech.swift",
     "CatMascotView.swift",
+    "CorpusClient.swift",
+    "RessourcesView.swift",
     "SessionView.swift",
     "CoachView.swift",
     "DevoirView.swift",
