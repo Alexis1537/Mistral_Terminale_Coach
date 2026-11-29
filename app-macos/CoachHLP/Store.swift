@@ -8,6 +8,7 @@ final class AppStore {
     var planning: [Int: DayPlan]
     var checklist: [Bool]
     var settings: Settings
+    var extraits: [ManuelExtrait]
     var chatSending = false
     var chatError = ""
     var lastPromptForCopy = ""
@@ -34,6 +35,7 @@ final class AppStore {
         planning = load("planning", [Int: DayPlan].self, [:])
         checklist = load("checklist", [Bool].self, [Bool](repeating: false, count: CHECKLIST_ITEMS.count))
         settings = load("settings", Settings.self, Settings())
+        extraits = load("extraits", [ManuelExtrait].self, [])
     }
 
     private func load<T: Decodable>(_ key: String, _ type: T.Type, _ defaultValue: T) -> T {
@@ -52,6 +54,12 @@ final class AppStore {
     func savePlanning() { save("planning", planning) }
     func saveChecklist() { save("checklist", checklist) }
     func saveSettings() { save("settings", settings) }
+    func saveExtraits() { save("extraits", extraits) }
+
+    func addExtrait(source: String, texte: String) {
+        extraits.append(ManuelExtrait(date: Date(), source: source, texte: texte))
+        saveExtraits()
+    }
 
     func addSession(objectif: String, competence: String, note: Double?, bilan: String) {
         sessions.append(SessionEntry(date: Date(), objectif: objectif, competence: competence, note: note, bilan: bilan))
@@ -73,7 +81,8 @@ final class AppStore {
         planning = [:]
         checklist = [Bool](repeating: false, count: CHECKLIST_ITEMS.count)
         settings = Settings()
-        ["sessions", "chat", "planning", "checklist", "settings"].forEach {
+        extraits = []
+        ["sessions", "chat", "planning", "checklist", "settings", "extraits"].forEach {
             defaults.removeObject(forKey: "coachHLP." + $0)
         }
         KeychainHelper.delete()

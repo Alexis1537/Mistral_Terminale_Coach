@@ -22,3 +22,8 @@ design/shots/*.png
 
 # Annales du bac : locales uniquement
 annales/
+
+# Scans/photos des manuels et pré-bac de l'élève : locaux uniquement
+manuels/
+scans/
+photos/

@@ -70,6 +70,10 @@ Une **seule base de code SwiftUI** partagée entre les deux cibles du projet Xco
    Toute affirmation factuelle ou argumentative du coach doit s'appuyer sur **au moins deux
    sources fiables et documentées** (BO/éduscol, ministère de l'Éducation, manuels scolaires
    à jour, corrigés officiels d'épreuves HLP) et les citer. Voir ticket F13.
+6. **Photos/scans des manuels de l'élève** : import caméra (iPhone 15) / galerie / scan
+   (Mac), **OCR on-device via Vision** — photos et textes extraits restent **sur l'appareil
+   uniquement**, jamais commités (`manuels/`, `scans/`, `photos/` dans `.gitignore`). Le coach
+   demande **proactivement** les pages du manuel/pré-bac pour chaque thème (voir F14).
 
 ## 4. Fonctionnalités (exigences testables — style TDD Given/When/Then)
 
@@ -169,6 +173,20 @@ Une **seule base de code SwiftUI** partagée entre les deux cibles du projet Xco
 - Given le prompt système embarqué (`SYS_PROMPT`), When on l'inspecte, Then il contient cette
   règle (test unitaire) et il est envoyé en premier message de chaque appel API.
 
+### F14 — Manuels & photos de l'élève (caméra iPhone 15 / import Mac) + OCR Vision
+- Given l'onglet « Manuels & photos », When on choisit une photo (galerie), on prend une photo
+  (caméra iPhone) ou on importe un scan (Mac), Then l'OCR **Vision on-device** extrait le texte
+  en français sans rien envoyer sur le réseau.
+- Given un texte extrait, When on l'enregistre avec un nom de source, Then il est stocké
+  localement uniquement (jamais commité, jamais envoyé automatiquement).
+- Given un extrait enregistré, When on touche « Envoyer au Coach », Then le texte + la source
+  partent dans le chat avec un prompt de coaching dédié.
+- Given la liste des extraits, When on supprime, Then une confirmation est demandée puis la
+  suppression est locale.
+- Given le prompt système, When le coach travaille un sujet/thème, Then il demande
+  **proactivement** les pages du manuel/pré-bac (« montre-moi les pages du manuel sur ce
+  thème ») — test unitaire sur `SYS_PROMPT`.
+
 ## 5. Direction technique recommandée (Apple, 2026)
 
 | Couche | Choix | Statut |
@@ -184,6 +202,8 @@ Une **seule base de code SwiftUI** partagée entre les deux cibles du projet Xco
 | Notifications | UserNotifications (`UNCalendarNotificationTrigger`, récurrent) | ✅ en place |
 | Siri / raccourcis | **App Intents** (« Démarre mon bloc de 45 min ») | 🔜 backlog |
 | Widget | **WidgetKit** (streak + progression vers 14/20) | 🔜 backlog |
+| OCR on-device | **Vision** (`VNRecognizeTextRequest`, fr-FR) — F14 | ✅ en place |
+| Photos/caméra | **PhotosUI** (`PhotosPicker`) + caméra iOS (`UIImagePickerController`) + `NSOpenPanel` (Mac) — F14 | ✅ en place |
 | Tests | **Swift Testing / XCTest**, TDD (Given/When/Then dans chaque ticket) | 🔜 tickets |
 
 Lancement des tests : `xcodebuild test -scheme CoachHLP -destination 'platform=macOS'`
@@ -191,7 +211,7 @@ et `-destination 'platform=iOS Simulator,name=iPhone 15'`.
 
 ## 6. Méthode : TDD piloté par tickets
 
-Chaque fonctionnalité F1–F13 est un **ticket GitHub** (étiquettes `app-native`, `tdd`,
+Chaque fonctionnalité F1–F14 est un **ticket GitHub** (étiquettes `app-native`, `tdd`,
 `mac`/`ios`) contenant ses critères Given/When/Then. Workflow : branche courte
 `vibe/<sujet>-600e3a` → écrire les tests (rouges) → coder (verts) → PR brouillon.
 Règle d'or : **on ne touche pas à la branche de Claudia** (`vibe/hlp-coach-47a097`).

@@ -20,6 +20,7 @@ SOURCES = [
     "CarnetView.swift",
     "MethodeView.swift",
     "PlanningView.swift",
+    "PhotosManuelView.swift",
     "ReglagesView.swift",
 ]
 

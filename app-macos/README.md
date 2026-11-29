@@ -46,6 +46,7 @@ télécharger les fichiers `.ttf`, double-cliquer dessus → « Installer » dan
 | **Carnet de bord** | Sessions enregistrées, moyenne, meilleure note, barre de progression vers l'objectif 14/20, export JSON, effacement avec confirmation |
 | **Planning** | Planning hebdomadaire (méthode / brouillon / devoir, heure par jour), bannière « aujourd'hui », rappels (notifications), thème d'étude + sujets d'annales indexés |
 | **Méthode** | Structure du bloc de 45 min, checklist « passer de 10 à 14-15/20 », grille officielle HLP, règles avec l'IA |
+| **Manuels & photos** | Importer une page de manuel/pré-bac (galerie, caméra iPhone, scan Mac) → OCR Vision on-device → texte enregistré localement → « Envoyer au Coach » |
 | **Réglages** | Confort de lecture (texte plus grand/espacé, police adaptée), voix du coach (voix du Mac hors ligne, ou Voxtral Mistral en ligne avec repli automatique), mode par défaut « parler », clé API, modèle, effacer les données |
 
 ## Confidentialité

@@ -22,6 +22,7 @@ enum Onglet: String, CaseIterable, Identifiable, Hashable {
     case carnet = "Carnet de bord"
     case planning = "Planning"
     case methode = "Méthode"
+    case manuels = "Manuels & photos"
     case reglages = "Réglages"
 
     var id: String { rawValue }
@@ -34,6 +35,7 @@ enum Onglet: String, CaseIterable, Identifiable, Hashable {
         case .carnet: return "book.closed"
         case .planning: return "calendar"
         case .methode: return "list.bullet.clipboard"
+        case .manuels: return "photo.on.rectangle.angled"
         case .reglages: return "gearshape"
         }
     }
@@ -114,6 +116,7 @@ struct ContentView: View {
         case .carnet: CarnetView()
         case .planning: PlanningView()
         case .methode: MethodeView()
+        case .manuels: PhotosManuelView(navigate: navigate)
         case .reglages: ReglagesView()
         }
     }

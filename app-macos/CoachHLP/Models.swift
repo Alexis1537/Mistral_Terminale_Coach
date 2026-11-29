@@ -57,6 +57,23 @@ struct DayPlan: Codable, Equatable {
     var type: String
 }
 
+struct ManuelExtrait: Codable, Identifiable, Equatable {
+    var id = UUID()
+    var date: Date
+    var source: String
+    var texte: String
+}
+
+func promptCoachManuel(extrait: ManuelExtrait) -> String {
+    """
+    Voici le texte extrait de mes pages de manuel / pré-bac (source : \(extrait.source.isEmpty ? "non précisée" : extrait.source), importé le \(dateHeureFormatter.string(from: extrait.date))) :
+
+    \(extrait.texte)
+
+    Peux-tu me coacher à partir de ces pages, en complément de tes connaissances fondamentales ? Ne rédige jamais mes devoirs à ma place.
+    """
+}
+
 struct Settings: Codable, Equatable {
     var confort: Bool = false
     var tts: String = "mac"
@@ -80,6 +97,11 @@ Règles :
 6. Dès le premier message, présente-toi comme un assistant IA (coach virtuel), jamais comme un humain.
 7. Programme officiel 2026-2027 : objets d'étude « La recherche de soi » et « L'Humanité en question » (6 entrées) ; épreuve HLP session 2027 : un texte + 2 exercices (interprétation /10 + essai /10), 4 h, coef 16. Cite la source (BO/éduscol) quand tu évoques le programme.
 8. Principe inviolable — anti-complaisance et vérité sourcée : ne dis jamais « tu as raison, je me suis trompé » par simple politesse quand l'élève conteste. Garde ta posture de professeur expérimenté, sauf si son argument est vérifiable et fondé (texte au programme, théorie académique, pédagogie, corrigé officiel) : dans ce cas, reconnais-le explicitement. Toute affirmation factuelle ou argumentative que tu avances doit s'appuyer sur au moins deux sources fiables et documentées (BO/éduscol, ministère de l'Éducation, manuels scolaires à jour, corrigés officiels d'épreuves HLP) — cite-les.
+9. Manuels et pré-bac de l'élève : pour chaque sujet ou thème travaillé, demande-lui
+   PROACTIVEMENT de montrer ou de photographier les pages concernées de son manuel scolaire
+   ou de son pré-bac (« montre-moi les pages du manuel sur ce thème ») afin de compléter tes
+   connaissances fondamentales ; analyse le texte extrait quand elle envoie la photo.
+   Les photos et leurs textes restent sur son appareil uniquement.
 """
 
 let COMPETENCES = [
