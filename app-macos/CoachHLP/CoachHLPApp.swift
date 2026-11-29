@@ -112,7 +112,7 @@ struct ContentView: View {
     @ViewBuilder
     private func destination(for onglet: Onglet) -> some View {
         switch onglet {
-        case .session: SessionView()
+        case .session: SessionView(navigate: navigate)
         case .coach: CoachView()
         case .devoir: DevoirView(navigate: navigate)
         case .carnet: CarnetView()

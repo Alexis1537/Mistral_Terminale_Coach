@@ -163,6 +163,16 @@ let CHECKLIST_ITEMS = [
     "Connecteurs logiques, phrases claires, orthographe relue"
 ]
 
+let SOURCES_CORPUS: [(nom: String, desc: String, url: String)] = [
+    ("BO de l'Éducation nationale", "Arrêtés et notes de service : programme HLP (MENE1921255A), épreuve bac 2027 (MENE2622659N)", "https://www.education.gouv.fr/bo/"),
+    ("éduscol", "Programmes, ressources, annales officielles du bac, rapports de jury", "https://eduscol.education.gouv.fr/5805/programmes-et-ressources-en-humanites-litterature-et-philosophie-voie-g"),
+    ("Légifrance", "Code de l'éducation et textes consolidés", "https://www.legifrance.gouv.fr/"),
+    ("data.gouv.fr / data.education.gouv.fr", "Open data du ministère (Licence ouverte Etalab)", "https://www.data.gouv.fr/pages/donnees_education"),
+    ("Gallica (BnF)", "Textes intégraux du domaine public — API SRU / IIIF", "https://gallica.bnf.fr/"),
+    ("data.bnf.fr", "Auteurs, œuvres, thèmes — SPARQL, Licence ouverte de l'État", "https://data.bnf.fr/"),
+    ("Wikidata", "Notions, auteurs, œuvres, dates — API / SPARQL, CC0", "https://www.wikidata.org/")
+]
+
 let JOURS = ["Dimanche", "Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi"]
 let JOURS_COURTS = ["Dim", "Lun", "Mar", "Mer", "Jeu", "Ven", "Sam"]
 let TYPES: [String: String] = [

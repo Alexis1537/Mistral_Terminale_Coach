@@ -65,17 +65,24 @@ struct CoachView: View {
                     TextEditor(text: $input)
                         .frame(minHeight: 52, maxHeight: 120)
                         .overlay(RoundedRectangle(cornerRadius: 10).stroke(AppTheme.line, lineWidth: 1))
-                    Button(store.speech.recognizer.isRecording ? "Stop" : "Parler") {
+                    Button {
                         Task {
                             if store.speech.recognizer.isRecording {
                                 store.speech.recognizer.stop()
-                                if !store.speech.recognizer.transcript.isEmpty {
-                                    input = store.speech.recognizer.transcript
+                                let dictée = store.speech.recognizer.transcript
+                                if !dictée.isEmpty {
+                                    input = dictée
+                                    if store.settings.mode == "vocal" {
+                                        input = ""
+                                        store.sendChat(dictée)
+                                    }
                                 }
                             } else {
                                 await store.speech.recognizer.start()
                             }
                         }
+                    } label: {
+                        Label(store.speech.recognizer.isRecording ? "Stop" : "Parler", systemImage: "mic.fill")
                     }
                     .secondaryButton(store.speech.recognizer.isRecording ? AppTheme.warn : AppTheme.accent)
                     Button("Envoyer") {

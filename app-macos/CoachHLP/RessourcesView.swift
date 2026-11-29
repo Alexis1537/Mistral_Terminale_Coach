@@ -22,6 +22,27 @@ struct RessourcesView: View {
             }
             .card()
 
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Mes sources — voici les sources dans lesquelles je puise mon information").displayFont(17, .bold)
+                Text("En plus des connaissances de Mistral Large 4, toute affirmation factuelle du coach s'appuie sur au moins deux sources fiables de cette liste, citées.")
+                    .font(.footnote)
+                    .foregroundColor(AppTheme.muted)
+                ForEach(SOURCES_CORPUS, id: \.nom) { s in
+                    HStack(alignment: .top, spacing: 8) {
+                        Image(systemName: "link")
+                            .foregroundColor(AppTheme.accent)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(s.nom).font(.subheadline).fontWeight(.semibold)
+                            Text(s.desc).font(.caption).foregroundColor(AppTheme.muted)
+                            if let url = URL(string: s.url) {
+                                Link(url.absoluteString, destination: url).font(.caption)
+                            }
+                        }
+                    }
+                }
+            }
+            .card()
+
             VStack(alignment: .leading, spacing: 10) {
                 Text("Chercher une notion, un auteur, une œuvre, un sujet de bac…").displayFont(17, .bold)
                 TextField("Ex. : Rousseau, Ruy Blas, romantisme, bac HLP 2026…", text: $terme)

@@ -60,6 +60,7 @@ final class SessionTimer {
 
 struct SessionView: View {
     @Environment(AppStore.self) var store: AppStore
+    var navigate: (Onglet) -> Void
     @State private var timer = SessionTimer()
     @State private var objectif = ""
     @State private var competence = COMPETENCES[0]
@@ -97,6 +98,14 @@ struct SessionView: View {
                         .background(Color(hex: 0xefe7fd))
                         .cornerRadius(999)
                     }
+                    Button {
+                        navigate(.coach)
+                    } label: {
+                        Label("Discuter avec mon coach", systemImage: "mic.fill")
+                            .displayFont(18, .bold)
+                    }
+                    .primaryButton()
+                    .padding(.top, 10)
                     Spacer()
                 }
             }

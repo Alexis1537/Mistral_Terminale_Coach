@@ -200,6 +200,12 @@ Une **seule base de code SwiftUI** partagée entre les deux cibles du projet Xco
 - Confidentialité : les requêtes partent uniquement vers ces API publiques ; aucune donnée
   de l'élève (copies, photos) n'est envoyée à ces services.
 
+### F16 — Gros bouton « Discuter avec mon coach » + interaction vocale libre + corpus en référence
+- Given n'importe quel écran (web et natif Mac/iPhone), Then un **gros bouton fixe et reconnaissable** « Discuter avec mon coach » (icône micro, pilule violette kawaii) est visible ; au clic → onglet Coach, focus sur la saisie, et **démarrage de l'écoute vocale** si disponible (bouton « Parler » avec icône `mic.fill`).
+- Given le mode « parler », When la dictée se termine, Then le message est **envoyé automatiquement** au coach et la réponse est **lue à voix haute** (Voxtral si clé, sinon voix du Mac) — interaction vocale libre, mains libres.
+- Given l'onglet Ressources, Then la rubrique **« Mes sources »** présente le corpus comme une référence visible : BO, éduscol, Légifrance, data.gouv.fr/data.education.gouv.fr, Gallica, data.bnf.fr, Wikidata, avec description et lien — « voici les sources dans lesquelles je puise mon information ».
+- Given la web app (branche PR #1), Then le même bouton fixe « Discuter avec mon coach » existe sur toutes les pages et ouvre l'onglet Coach + lance le micro.
+
 ## 5. Direction technique recommandée (Apple, 2026)
 
 | Couche | Choix | Statut |
@@ -225,7 +231,7 @@ et `-destination 'platform=iOS Simulator,name=iPhone 15'`.
 
 ## 6. Méthode : TDD piloté par tickets
 
-Chaque fonctionnalité F1–F15 est un **ticket GitHub** (étiquettes `app-native`, `tdd`,
+Chaque fonctionnalité F1–F16 est un **ticket GitHub** (étiquettes `app-native`, `tdd`,
 `mac`/`ios`) contenant ses critères Given/When/Then. Workflow : branche courte
 `vibe/<sujet>-600e3a` → écrire les tests (rouges) → coder (verts) → PR brouillon.
 Règle d'or : **on ne touche pas à la branche de Claudia** (`vibe/hlp-coach-47a097`).
