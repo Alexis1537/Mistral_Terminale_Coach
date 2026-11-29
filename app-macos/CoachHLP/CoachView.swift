@@ -1,9 +1,22 @@
 import SwiftUI
+import PhotosUI
+#if os(macOS)
+import AppKit
+#endif
 
 struct CoachView: View {
     @Environment(AppStore.self) var store: AppStore
     @State private var input = ""
     @State private var copied = false
+    @State private var pickerItem: PhotosPickerItem?
+    @State private var pieceJointeNom = ""
+    @State private var pieceJointeTexte = ""
+    @State private var ocrStatus = ""
+    @State private var showCamera = false
+
+    var pieceJointe: (nom: String, texte: String)? {
+        pieceJointeTexte.isEmpty ? nil : (pieceJointeNom, pieceJointeTexte)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -11,7 +24,7 @@ struct CoachView: View {
                 CatMascotView(size: 60)
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Coach HLP").displayFont(19, .bold)
-                    Text("Un assistant IA qui te questionne et te corrige — il ne fait jamais le devoir à ta place.")
+                    Text("Un assistant IA qui te questionne et te corrige — il ne fait jamais le devoir à ta place. Barre du bas : message, « + » pour joindre une photo/scan de ton manuel (OCR local), micro pour parler.")
                         .font(.footnote)
                         .foregroundColor(AppTheme.muted)
                 }
@@ -47,7 +60,7 @@ struct CoachView: View {
                     }
                     .padding(.vertical, 4)
                 }
-                .frame(minHeight: 220, maxHeight: 420)
+                .frame(minHeight: 200, maxHeight: 400)
 
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 150))], spacing: 8) {
                     ForEach(CHIPS, id: \.0) { label, text in
@@ -61,10 +74,65 @@ struct CoachView: View {
                     }
                 }
 
+                if let pj = pieceJointe {
+                    HStack(spacing: 8) {
+                        Image(systemName: "doc.text")
+                            .foregroundColor(AppTheme.accent)
+                        Text("Pièce jointe OCR : \(pj.nom.isEmpty ? "page" : pj.nom) — \(pj.texte.count) caractères (texte extrait localement, envoyé au coach)")
+                            .font(.caption)
+                            .lineLimit(2)
+                        Spacer()
+                        Button {
+                            pieceJointeTexte = ""
+                            pieceJointeNom = ""
+                            ocrStatus = ""
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .foregroundColor(AppTheme.warn)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .padding(10)
+                    .background(AppTheme.accentSoft)
+                    .cornerRadius(12)
+                }
+                if !ocrStatus.isEmpty {
+                    Text(ocrStatus).font(.footnote).foregroundColor(AppTheme.muted)
+                }
+
                 HStack(alignment: .bottom, spacing: 8) {
                     TextEditor(text: $input)
-                        .frame(minHeight: 52, maxHeight: 120)
+                        .frame(minHeight: 44, maxHeight: 120)
                         .overlay(RoundedRectangle(cornerRadius: 10).stroke(AppTheme.line, lineWidth: 1))
+                    PhotosPicker(selection: $pickerItem, matching: .images) {
+                        Image(systemName: "plus.circle.fill")
+                            .font(.title2)
+                            .foregroundColor(AppTheme.accent)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Ajouter une photo ou un scan")
+                    #if os(iOS)
+                    Button {
+                        showCamera = true
+                    } label: {
+                        Image(systemName: "camera.fill")
+                            .font(.title3)
+                            .foregroundColor(AppTheme.accent)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Prendre une photo")
+                    #endif
+                    #if os(macOS)
+                    Button {
+                        importerScan()
+                    } label: {
+                        Image(systemName: "doc.viewfinder.fill")
+                            .font(.title3)
+                            .foregroundColor(AppTheme.accent)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Importer un scan")
+                    #endif
                     Button {
                         Task {
                             if store.speech.recognizer.isRecording {
@@ -74,7 +142,7 @@ struct CoachView: View {
                                     input = dictée
                                     if store.settings.mode == "vocal" {
                                         input = ""
-                                        store.sendChat(dictée)
+                                        store.sendChat(dictée, pieceJointe: pieceJointe)
                                     }
                                 }
                             } else {
@@ -82,15 +150,21 @@ struct CoachView: View {
                             }
                         }
                     } label: {
-                        Label(store.speech.recognizer.isRecording ? "Stop" : "Parler", systemImage: "mic.fill")
+                        Image(systemName: store.speech.recognizer.isRecording ? "stop.circle.fill" : "mic.fill")
+                            .font(.title2)
+                            .foregroundColor(store.speech.recognizer.isRecording ? AppTheme.warn : AppTheme.accent)
                     }
-                    .secondaryButton(store.speech.recognizer.isRecording ? AppTheme.warn : AppTheme.accent)
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Parler")
                     Button("Envoyer") {
-                        store.sendChat(input)
+                        store.sendChat(input, pieceJointe: pieceJointe)
                         input = ""
+                        pieceJointeTexte = ""
+                        pieceJointeNom = ""
+                        ocrStatus = ""
                     }
                     .primaryButton()
-                    .disabled(input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !store.chatSending)
+                    .disabled(input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && pieceJointe == nil && !store.chatSending)
                 }
                 if !store.speech.recognizer.errorMessage.isEmpty {
                     Text(store.speech.recognizer.errorMessage).font(.footnote).foregroundColor(AppTheme.warn)
@@ -98,7 +172,7 @@ struct CoachView: View {
 
                 if !store.lastPromptForCopy.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Prompt à copier dans Le Chat").font(.system(size: 17, weight: .bold))
+                        Text("Prompt à copier dans Le Chat").displayFont(17, .bold)
                         Text("Aucune clé API enregistrée : copie ce texte dans ton projet « Coach HLP » sur Le Chat (prompt système épinglé, voir PROMPT_SYSTEME.md).")
                             .font(.footnote)
                             .foregroundColor(AppTheme.muted)
@@ -130,7 +204,56 @@ struct CoachView: View {
             }
             .card()
         }
+        .onChange(of: pickerItem) { _, newItem in
+            Task {
+                guard let data = try? await newItem?.loadTransferable(type: Data.self) else { return }
+                let texte = ocrImage(data)
+                await MainActor.run {
+                    if texte.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        ocrStatus = "Aucun texte reconnu sur cette image."
+                    } else {
+                        pieceJointeTexte = texte
+                        pieceJointeNom = "photo du \(dateHeureFormatter.string(from: Date()))"
+                        ocrStatus = "OCR local OK : \(texte.count) caractères."
+                    }
+                }
+            }
+        }
+        #if os(iOS)
+        .sheet(isPresented: $showCamera) {
+            CameraPicker { data in
+                showCamera = false
+                let texte = ocrImage(data)
+                if texte.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    ocrStatus = "Aucun texte reconnu sur cette photo."
+                } else {
+                    pieceJointeTexte = texte
+                    pieceJointeNom = "photo du \(dateHeureFormatter.string(from: Date()))"
+                    ocrStatus = "OCR local OK : \(texte.count) caractères."
+                }
+            }
+        }
+        #endif
     }
+
+    #if os(macOS)
+    func importerScan() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.image]
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        if panel.runModal() == .OK, let url = panel.url, let data = try? Data(contentsOf: url) {
+            let texte = ocrImage(data)
+            if texte.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                ocrStatus = "Aucun texte reconnu sur ce scan."
+            } else {
+                pieceJointeTexte = texte
+                pieceJointeNom = url.lastPathComponent
+                ocrStatus = "OCR local OK : \(texte.count) caractères."
+            }
+        }
+    }
+    #endif
 
     func messageBubble(_ message: ChatMessage) -> some View {
         HStack {

@@ -206,6 +206,13 @@ Une **seule base de code SwiftUI** partagée entre les deux cibles du projet Xco
 - Given l'onglet Ressources, Then la rubrique **« Mes sources »** présente le corpus comme une référence visible : BO, éduscol, Légifrance, data.gouv.fr/data.education.gouv.fr, Gallica, data.bnf.fr, Wikidata, avec description et lien — « voici les sources dans lesquelles je puise mon information ».
 - Given la web app (branche PR #1), Then le même bouton fixe « Discuter avec mon coach » existe sur toutes les pages et ouvre l'onglet Coach + lance le micro.
 
+### F17 — Barre de chat façon agent (champ + « + » photos/scans + micro + envoyer) et grounding local
+- Given l'onglet Coach, Then une **barre de saisie en bas** façon Le Chat/agents : champ texte, bouton **« + »** (galerie `PhotosPicker`, caméra iPhone, scan Mac), bouton **micro**, bouton **Envoyer**.
+- Given une photo/scan ajouté, When l'OCR Vision extrait le texte, Then une pastille « pièce jointe OCR » s'affiche (nom + nb caractères, supprimable) et le texte est **ajouté au prompt envoyé au coach** (grounding local, 100 % on-device).
+- Given le mode « parler », When la dictée se termine, Then le message (avec pièce jointe éventuelle) est envoyé automatiquement et la réponse lue à voix haute.
+- Given la barre, Then l'UI reste fidèle au design kawaii v3 de Claudia (pilules violettes, grosses cibles tactiles).
+- Backlog RAG complet : indexer le corpus (programme BO/éduscol + extraits de manuels) via l'API **embeddings** de Mistral et injecter les meilleurs passages avec citations à chaque requête (vrai RAG), en plus du grounding par pièces jointes.
+
 ## 5. Direction technique recommandée (Apple, 2026)
 
 | Couche | Choix | Statut |
@@ -231,7 +238,7 @@ et `-destination 'platform=iOS Simulator,name=iPhone 15'`.
 
 ## 6. Méthode : TDD piloté par tickets
 
-Chaque fonctionnalité F1–F16 est un **ticket GitHub** (étiquettes `app-native`, `tdd`,
+Chaque fonctionnalité F1–F17 est un **ticket GitHub** (étiquettes `app-native`, `tdd`,
 `mac`/`ios`) contenant ses critères Given/When/Then. Workflow : branche courte
 `vibe/<sujet>-600e3a` → écrire les tests (rouges) → coder (verts) → PR brouillon.
 Règle d'or : **on ne touche pas à la branche de Claudia** (`vibe/hlp-coach-47a097`).

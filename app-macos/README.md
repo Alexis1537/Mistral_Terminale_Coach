@@ -41,7 +41,7 @@ télécharger les fichiers `.ttf`, double-cliquer dessus → « Installer » dan
 | Onglet | Rôle |
 |---|---|
 | **Session** | Accueil « Bonjour, rêveuse ! » + jours avant le bac + minuteur de bloc de 45 min en 5 phases (mise en route 5 min, lecture active 10 min, production 20 min, auto-évaluation 7 min, bilan 3 min), choix « écrire / parler », bilan enregistré |
-| **Coach** | Chat avec le coach Mistral : puces (quiz, plan, devoir, notes), micro « Parler », « Lire à voix haute » par message. Sans clé API → prompt à copier-coller dans Le Chat + bouton « Ouvrir Le Chat ». Avec clé API → chat direct |
+| **Coach** | Barre de chat façon agent (champ + « + » photo/scan avec OCR Vision local + micro + envoyer) ; pièce jointe OCR incluse dans le prompt ; puces quiz/plan/devoir/notes ; sans clé API : prompt à copier dans Le Chat + « Ouvrir Le Chat » ; avec clé : chat direct + voix | Chat avec le coach Mistral : puces (quiz, plan, devoir, notes), micro « Parler », « Lire à voix haute » par message. Sans clé API → prompt à copier-coller dans Le Chat + bouton « Ouvrir Le Chat ». Avec clé API → chat direct |
 | **Analyser un devoir** | Énoncé + copie + correction du prof → prompt de diagnostic (rubriques, 3 erreurs, 3 actions, exercice de 20 min), copier ou envoyer au Coach |
 | **Carnet de bord** | Sessions enregistrées, moyenne, meilleure note, barre de progression vers l'objectif 14/20, export JSON, effacement avec confirmation |
 | **Planning** | Planning hebdomadaire (méthode / brouillon / devoir, heure par jour), bannière « aujourd'hui », rappels (notifications), thème d'étude + sujets d'annales indexés |

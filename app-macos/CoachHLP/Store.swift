@@ -90,22 +90,30 @@ final class AppStore {
         chatError = ""
     }
 
-    func sendChat(_ text: String) {
+    func sendChat(_ text: String, pieceJointe: (nom: String, texte: String)? = nil) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
-        chat.append(ChatMessage(role: .user, text: trimmed))
+        var apiText = trimmed
+        var display = trimmed
+        if let pj = pieceJointe, !pj.texte.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            apiText += "\n\n[Pièce jointe : \(pj.nom) — texte extrait par OCR on-device :\n\(pj.texte)]"
+            display += "\n\n(pièce jointe OCR : \(pj.nom), \(pj.texte.count) caractères — envoyée au coach)"
+        }
+        guard !display.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        chat.append(ChatMessage(role: .user, text: display))
         saveChat()
         chatError = ""
         lastPromptForCopy = ""
         guard let key = KeychainHelper.load(), !key.isEmpty else {
-            lastPromptForCopy = trimmed
+            lastPromptForCopy = apiText
             return
         }
         chatSending = true
         Task {
             do {
                 let client = MistralClient(apiKey: key, model: settings.model)
-                let reply = try await client.chat(messages: chat)
+                let history = chat.dropLast().map { ChatMessage(role: $0.role, text: $0.text) }
+                    + [ChatMessage(role: .user, text: apiText)]
+                let reply = try await client.chat(messages: history)
                 await MainActor.run {
                     chat.append(ChatMessage(role: .assistant, text: reply))
                     saveChat()
