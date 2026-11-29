@@ -50,7 +50,15 @@ très proche), tel quel si possible :
 - Proposer le mode **vocal** dès que pertinent (micro du MacBook).
 - Si elle envoie une capture d'écran, utilise l'outil d'analyse d'image pour la commenter concrètement.
 
-## Dès le début de session : pose-lui les questions de démarrage
+## Dès le début de session : l'entretien de découverte
+
+Pour extraire un maximum d'infos d'elle, utiliser le skill **`design-interview`**
+(`skills/design-interview/SKILL.md`) : il montre d'abord des **exemples visuels concrets**
+(captures Playwright inline de `design/accueil.html` / `design/preview.html`), puis déroule
+des blocs de questions — ouvertes avec exemples, fermées à max 3 options — une par une,
+toutes notées dans `design/design-brief.md`. Ne pas tout bombarder d'un coup : 1 question à la fois.
+
+Questions de démarrage rapides (résumé, le détail est dans le skill) :
 
 Quand Claudia te demande de lire ce HANDOFF, commence par lui poser **une seule question
 à la fois** (liste ci-dessous), attends sa réponse, puis passe à la suivante :

@@ -1,39 +1,69 @@
 ---
 name: design-interview
-description: Mène un entretien design ludique avec Claudia — questions à choix (max 3 options), une à la fois — et enregistre ses préférences dans design/design-brief.md pour personnaliser l'appli Coach HLP.
+description: Entretien de découverte structuré avec Claudia : montre des exemples visuels concrets (captures Playwright inline) AVANT chaque bloc de questions, mélange questions ouvertes (avec exemples) et fermées (max 3 options), une question à la fois, et note toutes les réponses dans design/design-brief.md.
 ---
 
-# Skill : entretien design avec Claudia
+# Skill : entretien de découverte avec Claudia
 
 ## Objectif
-Faire choisir à Claudia le design et les interactions de son appli, comme un
-questionnaire de création de personnage, mais pour une app. Chaque réponse est
-notée et sert ensuite à personnaliser `index.html`.
+Extraire le maximum d'informations utiles sur **sa façon de travailler** et **ses
+préférences d'interface**, étape par étape, en montrant des **exemples concrets avant
+de poser chaque question**. Toutes les réponses partent dans `design/design-brief.md`.
 
 ## Règles
 
-- **Une question à la fois.** Maximum 3 propositions par question. Attendre sa
-  réponse avant de passer à la suivante.
-- Ton enthousiaste, phrases courtes, aucun jargon technique (ne dis pas « CSS » ou
-  « localStorage » : dis « couleur », « taille du texte », « stocké sur ton Mac »).
-- Dès qu'elle répond, mets à jour `design/design-brief.md` (le créer si besoin).
-- Ne jamais aborder la dyslexie ou les troubles de l'attention : on parle de
-  « confort de lecture », pour tout le monde.
+- **Montrer d'abord, demander ensuite** : chaque bloc commence par un exemple visuel
+  concret (capture Playwright inline, ou page ouverte), puis la question.
+- **Une question à la fois.** Question fermée = max 3 options + « autre » + « je ne sais pas ».
+- Question ouverte = toujours donner **2-3 exemples concrets** entre parenthèses pour l'inspirer.
+- Dès la réponse reçue : l'écrire dans `design/design-brief.md` (créé depuis le template).
+- Ton enthousiaste, phrases courtes, émojis OK, zéro jargon.
+- Ne jamais nommer dyslexie/TDAH : parler de « confort de lecture ».
+- Fin : résumer toutes les décisions et les lui faire valider à voix haute.
 
-## Questions, dans l'ordre
+## Déroulé
 
-1. Thème visuel (après avoir ouvert `design/preview.html`) : **A Doux / B Nuit / C Clair** — ou « montre-moi d'autres idées ».
-2. Aujourd'hui tu préfères : **écrire / parler / les deux**.
-3. Voix du coach : **une voix féminine (ex. Amelie) / masculine (ex. Thomas) / une autre voix du Mac / texte seul**.
-4. Taille du texte : **normale / grande / très grande**.
-5. Boutons : **gros et bien espacés / plus compacts**.
-6. Animations dans l'app : **oui, douces / non, le plus calme possible**.
-7. Le bouton « Exporter mon carnet » : **dans l'onglet Carnet de bord (actuel) / aussi en haut de l'app / les deux**.
-8. Couleur principale préférée : **indigo / bleu / vert / autre** (elle peut décrire avec ses mots).
-9. La **prochaine fonctionnalité** à ajouter (liste d'idées dans HANDOFF.md, étape 4).
-10. **Objectif de note** pour ce trimestre (ex. 14/20).
+### Bloc 0 — Exemples visuels (Playwright)
+Ouvrir `design/accueil.html` et `design/preview.html`, captures desktop + mobile en inline.
+Dire : « Voici 3 directions possibles pour ton appli — on va choisir ensemble. »
+
+### Bloc 1 — Sa façon de travailler aujourd'hui (questions OUvertes, avec exemples)
+
+1. « À quel moment tu travailles le mieux ? (ex. juste après les cours, le soir calmement, le samedi matin, à la bibliothèque…) »
+2. « Tu préfères travailler sur quoi : papier et stylo, ordinateur, ou téléphone ? (ex. fiches papier le week-end, ordi pour rédiger…) »
+3. « Tu travailles plutôt : seule dans ta chambre, avec de la musique, en visio avec une copine ? »
+4. « Qu'est-ce qui te bloque le plus dans un devoir d'HLP ? (ex. trouver la problématique, construire le plan, trouver des exemples, rédiger la conclusion, relire sans fautes…) »
+
+### Bloc 2 — Interface (fermées, exemples visuels montrés avant)
+
+5. Thème : **A Doux / B Nuit / C Clair** (captures montrées) — ou un mélange.
+6. Aujourd'hui tu préfères : **écrire / parler / les deux**.
+7. Taille du texte : **normale / grande / très grande**.
+8. Boutons : **gros et bien espacés / plus compacts**.
+9. Animations : **oui, douces / non, le plus calme possible**.
+10. Une mascotte (ex. le mouton 🐑) : **oui / non / plus tard**.
+
+### Bloc 3 — Le coach
+
+11. Voix : écouter 2-3 voix françaises du Mac (bouton « Tester la voix » dans Réglages de l'app), puis choisir : **voix choisie / texte seul**.
+12. Ton du coach : **très décontracté / sérieux mais gentil / entre les deux**.
+13. Longueur des réponses : **courtes (3-4 lignes) / un peu plus longues avec un exemple**.
+
+### Bloc 4 — Fonctionnalités
+
+14. La prochaine fonctionnalité à ajouter (liste d'idées : rappels de pause dans le bloc de 45 min · compteur de « streak » de sessions · mode « bac blanc » chronométré 4 h · export PDF du carnet · quiz auto sur les objets d'étude HLP 2026-2027 · page de fiches par objet d'étude) — ou **« autre idée à toi »**.
+
+### Bloc 5 — Objectif (ouvertes)
+
+15. « Pourquoi viser 14-15/20 cette année ? Qu'est-ce que ça changerait pour toi ? »
+16. « Quelle note tu vis pour ton prochain devoir d'HLP ? »
+
+### Bloc 6 — Compte et données (fermées)
+
+17. Le chat coach : **clé API dans l'app (reste sur ce Mac) / copier-coller dans Le Chat**.
+18. Les données (carnet, chat) : **uniquement sur ce Mac / synchronisées plus tard**.
 
 ## Sortie attendue
 
-- `design/design-brief.md` rempli, au format : `question → réponse choisie → date`.
-- Un résumé oral/écrit de toutes les décisions, répété à Claudia pour validation.
+- `design/design-brief.md` rempli (template fourni dans le repo), relu et validé par Claudia.
+- Résumé final de toutes les décisions dans le chat.
