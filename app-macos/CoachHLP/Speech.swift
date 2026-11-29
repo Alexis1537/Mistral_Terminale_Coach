@@ -75,7 +75,7 @@ final class SpeechService {
         synth.startSpeaking(text)
         #else
         synth.stopSpeaking(at: .immediate)
-        let utterance = AVSpeechSynthesisUtterance(string: text)
+        let utterance = AVSpeechUtterance(string: text)
         let avVoices = AVSpeechSynthesisVoice.speechVoices().filter { $0.language.lowercased().hasPrefix("fr") }
         let preferred = avVoices.first(where: { $0.name == settings.voiceName })
             ?? avVoices.first(where: { v in ["amelie", "audrey", "léa", "lea"].contains { v.name.lowercased().contains($0) } })
@@ -83,7 +83,6 @@ final class SpeechService {
         if let voice = preferred {
             utterance.voice = voice
         }
-        utterance.language = "fr-FR"
         utterance.rate = Float(max(0.0, min(1.0, settings.rate / 2.0)))
         utterance.pitchMultiplier = 1.0
         synth.speak(utterance)

@@ -47,7 +47,11 @@ struct MethodeView: View {
                     )) {
                         Text(item).font(.subheadline)
                     }
+                    #if os(macOS)
                     .toggleStyle(.checkbox)
+                    #else
+                    .toggleStyle(.switch)
+                    #endif
                 }
             }
             .card()

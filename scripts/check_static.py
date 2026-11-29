@@ -16,7 +16,7 @@ import re
 import sys
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
-SWIFT_DIR = os.path.join(ROOT, "app-macos", "CoachHLP")
+SWIFT_DIRS = [os.path.join(ROOT, "app-macos", d) for d in ("CoachHLP", "CoachHLPTests", "CoachHLPUITests")]
 PBXPROJ = os.path.join(ROOT, "app-macos", "CoachHLP.xcodeproj", "project.pbxproj")
 
 
@@ -53,14 +53,17 @@ def strip_code(src: str) -> str:
 
 def check_swift_balance() -> int:
     errors = 0
-    files = sorted(f for f in os.listdir(SWIFT_DIR) if f.endswith(".swift"))
-    for f in files:
-        code = strip_code(io.open(os.path.join(SWIFT_DIR, f), encoding="utf-8").read())
+    files = []
+    for d in SWIFT_DIRS:
+        if os.path.isdir(d):
+            files += [os.path.join(d, f) for f in sorted(os.listdir(d)) if f.endswith(".swift")]
+    for path in files:
+        code = strip_code(io.open(path, encoding="utf-8").read())
         for a, b in [("{", "}"), ("(", ")"), ("[", "]")]:
             ca, cb = code.count(a), code.count(b)
             if ca != cb:
                 errors += 1
-                print(f"  DESEQUILIBRE {f}: {a}{b} {ca}/{cb}")
+                print(f"  DESEQUILIBRE {os.path.basename(path)}: {a}{b} {ca}/{cb}")
     print(f"  {len(files)} fichiers Swift, accolades/parentheses/crochets: "
           + ("OK" if errors == 0 else f"{errors} erreur(s)"))
     return errors
@@ -76,7 +79,10 @@ def check_pbxproj() -> int:
         errors += 1
         print(f"  UUIDs references mais non definis: {sorted(missing)}")
     listed = set(re.findall(r"path = ([A-Za-z0-9_]+\.swift);", src))
-    on_disk = set(f for f in os.listdir(SWIFT_DIR) if f.endswith(".swift"))
+    on_disk = set()
+    for d in SWIFT_DIRS:
+        if os.path.isdir(d):
+            on_disk |= set(f for f in os.listdir(d) if f.endswith(".swift"))
     if listed != on_disk:
         errors += 1
         print(f"  pbxproj vs disque: uniquement dans le pbxproj={sorted(listed - on_disk)}, "

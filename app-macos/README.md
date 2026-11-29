@@ -77,12 +77,20 @@ app-macos/
     └── *View.swift          un fichier par onglet
 ```
 
-## Et après : une version iPhone ?
+## Version iPhone (iOS 17+) — faite
 
-Les vues sont écrites en SwiftUI pur, réutilisable tel quel côté iPhone/iPad
-(`NavigationSplitView` s'adapte automatiquement). La suite logique : ajouter une
-**cible iOS** dans le même projet Xcode (File → New → Target → App), partager le
-dossier `CoachHLP/`, et ajuster `NavigationSplitView` en `NavigationStack`.
+Une **seule cible app multiplateforme** `CoachHLP` (`SUPPORTED_PLATFORMS = macosx
+iphoneos iphonesimulator`) partage tout le dossier `CoachHLP/` : `NavigationSplitView`
+sur Mac, `NavigationStack` sur iPhone (`#if os(macOS)`). Schémas : `CoachHLP`,
+`CoachHLP (macOS)`, `CoachHLP (iOS)`. Tests : `CoachHLPTests` (unitaires, macOS + iPhone 15)
+et `CoachHLPUITests` (navigation, iPhone 15).
+
+```bash
+xcodebuild -project CoachHLP.xcodeproj -scheme CoachHLP \
+  -destination 'platform=iOS Simulator,name=iPhone 15' build
+xcodebuild test -project CoachHLP.xcodeproj -scheme CoachHLP \
+  -destination 'platform=iOS Simulator,name=iPhone 15'
+```
 
 ## Parité avec la version web de Claudia (branche PR #1)
 

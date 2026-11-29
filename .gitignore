@@ -8,10 +8,11 @@ secrets*
 node_modules/
 dist/
 
-# Données Xcode locales (jamais commitées)
+# Données Xcode locales (jamais commitées) — sauf les schémas partagés, faits pour être commités
 app-macos/**/xcuserdata/
 app-macos/**/*.xcuserstate
-app-macos/**/xcshareddata/
+app-macos/**/xcshareddata/*
+!app-macos/**/xcshareddata/xcschemes/
 
 # Photos perso et inspirations : jamais commitées
 design/shots/*.jpg
