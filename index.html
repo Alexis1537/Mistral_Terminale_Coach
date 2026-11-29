@@ -269,7 +269,7 @@ main, header, nav{position:relative; z-index:1;}
 </svg>
 
     <h2 class="hero-title">Bonjour, rêveuse !</h2>
-    <p class="hero-sub">Prête pour ton bloc de 45 min ?</p>
+    <p class="hero-sub" id="hero-sub">Prête pour ton bloc de 45 min ?</p>
     <div class="bac-chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="width:18px;height:18px;vertical-align:-3px;"><path d="M22 10L12 5 2 10l10 5 10-5z"/><path d="M6 12v5c0 1.7 2.7 3 6 3s6-1.3 6-3v-5"/></svg> <b id="bac-jours">—</b> jours avant le bac</div>
   </div>
   <div class="card" id="today-banner" style="display:none; background:#efe7fd; font-weight:700;"></div>
@@ -709,7 +709,8 @@ const SUJETS=[
 function renderTheme(){
   const t=store.get("theme","Les expressions de la sensibilité");
   $("set-theme").value=t;
-  $("hero-sub").textContent=t?("Aujourd’hui : thème « "+t+" » — méthode (quiz, fiches)"):"Prête pour ton bloc de 45 min ?";
+  const hero=$("hero-sub"); // ce bandeau a disparu avec le nouveau design : on vérifie qu'il existe
+  if(hero)hero.textContent=t?("Aujourd’hui : thème « "+t+" » — méthode (quiz, fiches)"):"Prête pour ton bloc de 45 min ?";
   const list=$("sujets-list");
   const items=SUJETS.filter(s=>s.entree===t);
   list.innerHTML = items.length ? items.map(s=>
