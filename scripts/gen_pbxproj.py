@@ -39,7 +39,7 @@ SOURCES = [
     "PhotosManuelView.swift",
     "ReglagesView.swift",
 ]
-TEST_SOURCES = ["CoachHLPTests.swift"]        # dossier app-macos/CoachHLPTests/
+TEST_SOURCES = ["CoachHLPTests.swift", "SwiftDataStoreTests.swift"]   # dossier app-macos/CoachHLPTests/
 UI_SOURCES = ["CoachHLPUITests.swift"]         # dossier app-macos/CoachHLPUITests/
 
 def uid(name: str) -> str:
@@ -58,6 +58,7 @@ tests_ref = uid("fileref:CoachHLPTests.xctest")
 uitests_ref = uid("fileref:CoachHLPUITests.xctest")
 xctest_fw = uid("fileref:XCTest.framework")
 xcuitest_fw = uid("fileref:XCUIAutomation.framework")
+swiftdata_fw = uid("fileref:SwiftData.framework")
 
 target = uid("target:CoachHLP")
 target_tests = uid("target:CoachHLPTests")
@@ -110,6 +111,7 @@ for src in UI_SOURCES:
 
 bf_xctest = uid("buildfile:XCTest.framework")
 bf_xcuitest = uid("buildfile:XCUIAutomation.framework")
+bf_swiftdata = uid("buildfile:SwiftData.framework")
 
 lines = []
 def w(s=""):
@@ -134,6 +136,7 @@ for bf, fr, name in ui_build_files:
     w(f"\t\t{bf} /* {name} in Sources */ = {{isa = PBXBuildFile; fileRef = {fr} /* {name} */; }};")
 w(f"\t\t{bf_xctest} /* XCTest.framework in Frameworks */ = {{isa = PBXBuildFile; fileRef = {xctest_fw} /* XCTest.framework */; }};")
 w(f"\t\t{bf_xcuitest} /* XCUIAutomation.framework in Frameworks */ = {{isa = PBXBuildFile; fileRef = {xcuitest_fw} /* XCUIAutomation.framework */; }};")
+w(f"\t\t{bf_swiftdata} /* SwiftData.framework in Frameworks */ = {{isa = PBXBuildFile; fileRef = {swiftdata_fw} /* SwiftData.framework */; }};")
 w("/* End PBXBuildFile section */")
 w("")
 w("/* Begin PBXContainerItemProxy section */")
@@ -155,6 +158,7 @@ w(f"\t\t{tests_ref} /* CoachHLPTests.xctest */ = {{isa = PBXFileReference; expli
 w(f"\t\t{uitests_ref} /* CoachHLPUITests.xctest */ = {{isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = CoachHLPUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; }};")
 w(f"\t\t{xctest_fw} /* XCTest.framework */ = {{isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = XCTest.framework; path = System/Library/Frameworks/XCTest.framework; sourceTree = SDKROOT; }};")
 w(f"\t\t{xcuitest_fw} /* XCUIAutomation.framework */ = {{isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = XCUIAutomation.framework; path = Developer/Library/Frameworks/XCUIAutomation.framework; sourceTree = PLATFORM_DIR; }};")
+w(f"\t\t{swiftdata_fw} /* SwiftData.framework */ = {{isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SwiftData.framework; path = System/Library/Frameworks/SwiftData.framework; sourceTree = SDKROOT; }};")
 w("/* End PBXFileReference section */")
 w("")
 w("/* Begin PBXFrameworksBuildPhase section */")
@@ -168,7 +172,7 @@ def fw_phase(ph, files):
     w("\t\t\t);")
     w("\t\t\trunOnlyForDeploymentPostprocessing = 0;")
     w("\t\t};")
-fw_phase(fw_app, [])
+fw_phase(fw_app, [bf_swiftdata + " /* SwiftData.framework in Frameworks */"])
 fw_phase(fw_tests, [bf_xctest + " /* XCTest.framework in Frameworks */"])
 fw_phase(fw_ui, [bf_xctest + " /* XCTest.framework in Frameworks */", bf_xcuitest + " /* XCUIAutomation.framework in Frameworks */"])
 w("/* End PBXFrameworksBuildPhase section */")

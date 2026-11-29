@@ -30,9 +30,11 @@
 		BCEEEEEB22578B10951A4DD9 /* PhotosManuelView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F4189885F19D9CADE35E40D2 /* PhotosManuelView.swift */; };
 		EF91D017C62E0D75B6BD017D /* ReglagesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 09D5065ECE50E18A7AEF7292 /* ReglagesView.swift */; };
 		42F30DBF8459BD489129AB3D /* CoachHLPTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C6C2448BD4F44070E3035C9 /* CoachHLPTests.swift */; };
+		9567431C0A2C3EB76DFFCA4B /* SwiftDataStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E323242D2D9B07A9A263F2E8 /* SwiftDataStoreTests.swift */; };
 		16BC965C0FAF75B55E29AACD /* CoachHLPUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E79879420FA99C66AD77A9D /* CoachHLPUITests.swift */; };
 		6CD443A8E22F682905DAFD0E /* XCTest.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 7D5E0EBF028964753E6F6065 /* XCTest.framework */; };
 		67B37ABF6CF0C785E3B6CA29 /* XCUIAutomation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 41C71CCC8AB8B6E6178DBF58 /* XCUIAutomation.framework */; };
+		50808AC92F29626ACC921E28 /* SwiftData.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = D46F1B8B0D152EF2E2794217 /* SwiftData.framework */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -74,12 +76,14 @@
 		F4189885F19D9CADE35E40D2 /* PhotosManuelView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = PhotosManuelView.swift; sourceTree = "<group>"; };
 		09D5065ECE50E18A7AEF7292 /* ReglagesView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = ReglagesView.swift; sourceTree = "<group>"; };
 		0C6C2448BD4F44070E3035C9 /* CoachHLPTests.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = CoachHLPTests.swift; sourceTree = "<group>"; };
+		E323242D2D9B07A9A263F2E8 /* SwiftDataStoreTests.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = SwiftDataStoreTests.swift; sourceTree = "<group>"; };
 		8E79879420FA99C66AD77A9D /* CoachHLPUITests.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = CoachHLPUITests.swift; sourceTree = "<group>"; };
 		094CFDE95D59FD3F22038139 /* CoachHLP.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = CoachHLP.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		5B6B3C77B5115E5706F6E2D7 /* CoachHLPTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = CoachHLPTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		1C26BABCCBFC3466144BA0E1 /* CoachHLPUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = CoachHLPUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		7D5E0EBF028964753E6F6065 /* XCTest.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = XCTest.framework; path = System/Library/Frameworks/XCTest.framework; sourceTree = SDKROOT; };
 		41C71CCC8AB8B6E6178DBF58 /* XCUIAutomation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = XCUIAutomation.framework; path = Developer/Library/Frameworks/XCUIAutomation.framework; sourceTree = PLATFORM_DIR; };
+		D46F1B8B0D152EF2E2794217 /* SwiftData.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SwiftData.framework; path = System/Library/Frameworks/SwiftData.framework; sourceTree = SDKROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -87,6 +91,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				50808AC92F29626ACC921E28 /* SwiftData.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -161,6 +166,7 @@
 			isa = PBXGroup;
 			children = (
 				0C6C2448BD4F44070E3035C9 /* CoachHLPTests.swift */,
+				E323242D2D9B07A9A263F2E8 /* SwiftDataStoreTests.swift */,
 			);
 			path = CoachHLPTests;
 			sourceTree = "<group>";
@@ -317,6 +323,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				42F30DBF8459BD489129AB3D /* CoachHLPTests.swift in Sources */,
+				9567431C0A2C3EB76DFFCA4B /* SwiftDataStoreTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

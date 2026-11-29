@@ -1,4 +1,5 @@
 import Foundation
+import SwiftData
 
 enum Phase: Int, CaseIterable, Identifiable {
     case miseEnRoute = 0, lectureActive, production, autoEvaluation, bilan
@@ -62,6 +63,68 @@ struct ManuelExtrait: Codable, Identifiable, Equatable {
     var date: Date
     var source: String
     var texte: String
+}
+
+// MARK: - Modèles SwiftData (persistance v2, issue #16)
+// Mêmes champs que les structs Codable ci-dessus ; seuls AppStore (Store.swift) et les tests
+// les manipulent — les vues passent toujours par AppStore et ses structs.
+
+@Model
+final class SDSession {
+    @Attribute(.unique) var id: UUID
+    var date: Date
+    var objectif: String
+    var competence: String
+    var note: Double?
+    var bilan: String
+
+    init(id: UUID = UUID(), date: Date, objectif: String, competence: String, note: Double? = nil, bilan: String) {
+        self.id = id
+        self.date = date
+        self.objectif = objectif
+        self.competence = competence
+        self.note = note
+        self.bilan = bilan
+    }
+}
+
+@Model
+final class SDChatMessage {
+    @Attribute(.unique) var id: UUID
+    var ordre: Int
+    var role: String
+    var text: String
+
+    init(id: UUID = UUID(), ordre: Int, role: String, text: String) {
+        self.id = id
+        self.ordre = ordre
+        self.role = role
+        self.text = text
+    }
+}
+
+@Model
+final class SDPlanningItem {
+    @Attribute(.unique) var jour: Int
+    var heure: String
+    var type: String
+
+    init(jour: Int, heure: String, type: String) {
+        self.jour = jour
+        self.heure = heure
+        self.type = type
+    }
+}
+
+@Model
+final class SDChecklistItem {
+    @Attribute(.unique) var index: Int
+    var fait: Bool
+
+    init(index: Int, fait: Bool) {
+        self.index = index
+        self.fait = fait
+    }
 }
 
 func promptCoachManuel(extrait: ManuelExtrait) -> String {
