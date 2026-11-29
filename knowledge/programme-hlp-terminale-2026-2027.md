@@ -57,3 +57,5 @@ Exercices à travailler : **question d'interprétation + essai** (spécialité H
 **dissertation + explication de texte** (philosophie tronc commun).
 Ne jamais confondre « commentaire composé » (ancien nom) avec la question d'interprétation actuelle.
 Toujours situer le sujet dans les objets d'étude 2026-2027 ci-dessus et citer la source officielle quand on évoque le programme.
+
+Voir aussi : [sources ouvertes et officielles pour le coach](sources-ouvertes-coach-hlp.md)
