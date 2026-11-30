@@ -178,7 +178,7 @@ struct RessourcesView: View {
         Task {
             do {
                 let urlPdf = CorpusClient.gallicaPdfURL(ark: ark)
-                let markdown = try await MistralClient(apiKey: key, model: MISTRAL_OCR_MODEL).ocrDocumentURL(urlPdf)
+                let markdown = try await APIMode.client(apiKey: key, model: MISTRAL_OCR_MODEL).ocrDocumentURL(urlPdf)
                 let extrait = String(markdown.prefix(12000))
                 await MainActor.run {
                     gallicaBusy = false

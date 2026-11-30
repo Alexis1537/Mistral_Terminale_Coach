@@ -44,6 +44,10 @@ final class AppStore {
         checklist = load("checklist", [Bool].self, [Bool](repeating: false, count: CHECKLIST_ITEMS.count))
         settings = load("settings", Settings.self, Settings())
         extraits = load("extraits", [ManuelExtrait].self, [])
+        // Tests UI : lancer l'app avec COACHHLP_FAKE_API=1 pour remplacer l'API Mistral par un fake.
+        if ProcessInfo.processInfo.environment["COACHHLP_FAKE_API"] == "1" {
+            APIMode.override = FakeCoachAPI()
+        }
     }
 
     private func load<T: Decodable>(_ key: String, _ type: T.Type, _ defaultValue: T) -> T {
@@ -120,14 +124,16 @@ final class AppStore {
         saveChat()
         chatError = ""
         lastPromptForCopy = ""
-        guard let key = KeychainHelper.load(), !key.isEmpty else {
+        let key = KeychainHelper.load()
+        // Sans clé trousseau, on ne peut appeler l'API réelle — sauf si un test a injecté un fake.
+        guard APIMode.override != nil || (key.map { !$0.isEmpty } ?? false) else {
             lastPromptForCopy = apiText
             return
         }
         chatSending = true
         Task {
             do {
-                let client = MistralClient(apiKey: key, model: settings.model)
+                let client = APIMode.client(apiKey: key, model: settings.model)
                 let history = chat.dropLast().map { ChatMessage(role: $0.role, text: $0.text) }
                     + [ChatMessage(role: .user, text: apiText)]
                 let reply = try await client.chat(messages: history)
