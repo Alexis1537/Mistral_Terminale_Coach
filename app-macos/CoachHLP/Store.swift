@@ -14,6 +14,7 @@ final class AppStore {
     var chatError = ""
     var lastPromptForCopy = ""
     var hasCompletedOnboarding: Bool
+    static let cleOnboarding = "coachHLP.hasCompletedOnboarding"
 
     let speech = SpeechService()
     let voice = VoiceConversationController()
@@ -34,6 +35,8 @@ final class AppStore {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
+        hasCompletedOnboarding = defaults.bool(forKey: Self.cleOnboarding)
+            || ProcessInfo.processInfo.arguments.contains("-uitest-onboarding-done")
         sessions = []
         chat = []
         planning = [:]
@@ -118,7 +121,8 @@ final class AppStore {
         settings = Settings()
         extraits = []
         reward = RewardState()
-        ["sessions", "chat", "planning", "checklist", "settings", "extraits"].forEach {
+        hasCompletedOnboarding = false
+        ["sessions", "chat", "planning", "checklist", "settings", "extraits", "hasCompletedOnboarding"].forEach {
             defaults.removeObject(forKey: "coachHLP." + $0)
         }
         KeychainHelper.delete()
@@ -139,7 +143,9 @@ final class AppStore {
         saveChat()
         chatError = ""
         lastPromptForCopy = ""
-        let key = KeychainHelper.load()
+        // Avec un fake injecté (tests), la clé trousseau est inutile : on ne la lit pas
+        // (SecItemCopyMatching peut bloquer le thread principal plusieurs secondes).
+        let key = APIMode.override != nil ? nil : KeychainHelper.load()
         // Sans clé trousseau, on ne peut appeler l'API réelle — sauf si un test a injecté un fake.
         guard APIMode.override != nil || (key.map { !$0.isEmpty } ?? false) else {
             lastPromptForCopy = apiText
