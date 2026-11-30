@@ -29,7 +29,6 @@ enum KeychainHelper {
         // sans redemander le mot de passe au réveil si le trousseau se reverrouille.
         // Non synchronisé iCloud : la clé reste uniquement sur ce Mac.
         add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-        add[kSecAttrSynchronizable as String] = false
         let status = SecItemAdd(add as CFDictionary, nil)
         guard status == errSecSuccess else {
             throw NSError(domain: NSOSStatusErrorDomain, code: Int(status), userInfo: [NSLocalizedDescriptionKey: "Keychain: erreur \(status)"])
@@ -45,11 +44,10 @@ enum KeychainHelper {
         verrou.unlock()
         if let enCache { return enCache }
         // Première lecture du lancement : données + attributs en une seule requête.
-        let query: [String: Any] = requeteBase + [
-            kSecReturnData as String: true,
-            kSecReturnAttributes as String: true,
-            kSecMatchLimit as String: kSecMatchLimitOne
-        ]
+        var query = requeteBase
+        query[kSecReturnData as String] = true
+        query[kSecReturnAttributes as String] = true
+        query[kSecMatchLimit as String] = kSecMatchLimitOne
         var result: CFTypeRef?
         let status = SecItemCopyMatching(query as CFDictionary, &result)
         guard status == errSecSuccess,
@@ -66,7 +64,6 @@ enum KeychainHelper {
             var add = requeteBase
             add[kSecValueData as String] = data
             add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-            add[kSecAttrSynchronizable as String] = false
             SecItemDelete(requeteBase as CFDictionary)
             SecItemAdd(add as CFDictionary, nil)
         }
