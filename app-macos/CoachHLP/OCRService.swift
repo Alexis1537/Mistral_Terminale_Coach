@@ -9,7 +9,7 @@ enum OCRService {
         let useMistral = (mode == "mistral") || (mode == "auto" && apiKey.map { !$0.isEmpty } ?? false)
         if useMistral, let key = apiKey, !key.isEmpty {
             do {
-                let texte = try await MistralClient(apiKey: key, model: MISTRAL_OCR_MODEL).ocrDocument(data: data)
+                let texte = try await APIMode.client(apiKey: key, model: MISTRAL_OCR_MODEL).ocrDocument(data: data)
                 if !texte.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     return texte
                 }

@@ -80,6 +80,7 @@ struct MistralClient {
         let body = ChatRequest(model: model, temperature: 0.7, messages: all)
         var request = URLRequest(url: URL(string: "https://api.mistral.ai/v1/chat/completions")!)
         request.httpMethod = "POST"
+        request.timeoutInterval = 60
         request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try JSONEncoder().encode(body)
@@ -181,3 +182,45 @@ struct MistralClient {
         return audio
     }
 }
+
+// Testabilité : derrière ce protocol, l'app parle à l'API Mistral ; les tests
+// injectent un fake via APIMode.override (aucune clé ni donnée ne sort en test).
+protocol CoachAPI {
+    func chat(messages: [ChatMessage]) async throws -> String
+    func checkKey() async throws -> Bool
+    func ocrDocument(data: Data) async throws -> String
+    func ocrDocumentURL(_ url: String) async throws -> String
+    func voxtralSpeech(text: String, voiceId: String) async throws -> Data
+}
+
+extension MistralClient: CoachAPI {}
+
+enum APIMode {
+    static var override: CoachAPI?
+
+    static func client(apiKey: String?, model: String) -> CoachAPI {
+        override ?? MistralClient(apiKey: apiKey ?? "", model: model)
+    }
+}
+
+#if DEBUG
+final class FakeCoachAPI: CoachAPI {
+    var chatReply = "Réponse fictive du coach (test)."
+    var failChat = false
+    var failOCR = false
+
+    func chat(messages: [ChatMessage]) async throws -> String {
+        if failChat { throw MistralError.http(500, "{\"detail\":\"échec simulé\"}") }
+        return chatReply
+    }
+    func checkKey() async throws -> Bool { true }
+    func ocrDocument(data: Data) async throws -> String {
+        if failOCR { throw MistralError.http(500, "{\"detail\":\"OCR simulé en échec\"}") }
+        return "Texte extrait fictif (test OCR)."
+    }
+    func ocrDocumentURL(_ url: String) async throws -> String {
+        try await ocrDocument(data: Data())
+    }
+    func voxtralSpeech(text: String, voiceId: String) async throws -> Data { Data() }
+}
+#endif

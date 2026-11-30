@@ -135,7 +135,7 @@ struct ReglagesView: View {
                         checking = true
                         Task {
                             do {
-                                let ok = try await MistralClient(apiKey: key, model: store.settings.model).checkKey()
+                                let ok = try await APIMode.client(apiKey: key, model: store.settings.model).checkKey()
                                 await MainActor.run {
                                     checking = false
                                     keyMessage = ok ? "Clé valide (API Mistral atteinte)." : "Clé refusée par l'API."
