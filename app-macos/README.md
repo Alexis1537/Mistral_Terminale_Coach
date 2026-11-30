@@ -54,6 +54,8 @@ télécharger les fichiers `.ttf`, double-cliquer dessus → « Installer » dan
 
 - Chat, carnet, planning et réglages restent **uniquement sur ce Mac** (UserDefaults).
 - La **clé API Mistral est stockée dans le trousseau** du Mac (Keychain), jamais dans un fichier du dépôt.
+- Elle est lue **une seule fois par lancement** (cache mémoire) et enregistrée en « AfterFirstUnlock » :
+  pas de demande de mot de passe répétée au réveil du Mac.
 - Sans clé API, rien n'est envoyé : l'app génère des prompts à copier-coller soi-même dans [Le Chat](https://chat.mistral.ai).
 - Le micro n'est utilisé que quand on appuie sur « Parler ».
 

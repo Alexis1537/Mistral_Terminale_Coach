@@ -4,6 +4,16 @@ import SwiftUI
 struct CoachHLPApp: App {
     @State private var store = AppStore()
 
+    init() {
+        // Précharge la clé API en arrière-plan au lancement : la lecture du trousseau
+        // (une seule fois par lancement grâce au cache de KeychainHelper) peut afficher
+        // la fenêtre de déverrouillage — mieux vaut au lancement qu'au milieu d'une
+        // conversation. Sans clé enregistrée (ou API fictive en test), aucun effet.
+        if APIMode.override == nil {
+            DispatchQueue.global(qos: .userInitiated).async { _ = KeychainHelper.load() }
+        }
+    }
+
     var body: some Scene {
         WindowGroup {
             ContentView(ongletInitial: store.needsOnboarding ? .planning : .session)
