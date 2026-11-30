@@ -50,6 +50,7 @@ final class RealtimeUtteranceSource: UtteranceSource {
                     self.rendre(continuation: continuation)
                 case .error(let message):
                     Task { @MainActor in self.onError?(message) }
+                    continuation.finish() // la boucle vocale peut alors basculer sur le repli
                 }
             }
             micro.onChunk = { [weak client] pcm in
@@ -178,6 +179,8 @@ final class OnDeviceUtteranceSource: UtteranceSource {
 /// reste ouvert après les lignes : la boucle continue d'écouter jusqu'à l'arrêt.
 final class FakeUtteranceSource: UtteranceSource {
     var onError: ((String) -> Void)?
+    /// true : le flux se termine après les lignes (simule une source morte, ex. WebSocket HS).
+    var seTermine = false
 
     private let lignes: [String]
     private var continuation: AsyncStream<String>.Continuation?
@@ -190,12 +193,14 @@ final class FakeUtteranceSource: UtteranceSource {
         AsyncStream { continuation in
             self.continuation = continuation
             let lignes = self.lignes
+            let seTermine = self.seTermine
             // Tâche détachée : les énoncés simulés ne dépendent pas du main actor.
             Task.detached {
                 for ligne in lignes {
                     try? await Task.sleep(nanoseconds: 150_000_000)
                     continuation.yield(ligne)
                 }
+                if seTermine { continuation.finish() }
             }
         }
     }
@@ -231,6 +236,9 @@ final class VoiceConversationController {
 
     /// Usine à sources injectable pour les tests (défaut : temps réel si clé, sinon on-device).
     var fabriqueSource: ((AppStore) -> UtteranceSource)?
+
+    /// Usine du repli injectable pour les tests (défaut : reconnaissance on-device).
+    var fabriqueRepli: (() -> UtteranceSource)?
 
     private var tache: Task<Void, Never>?
 
@@ -270,47 +278,66 @@ final class VoiceConversationController {
 
     @MainActor
     private func boucle(_ store: AppStore) async {
-        let source = fabriqueSource?(store) ?? fabriqueParDefaut(store)
-        source.onError = { [weak self] message in
-            Task { @MainActor in self?.voiceError = message }
-        }
+        var source = fabriqueSource?(store) ?? fabriqueParDefaut(store)
+        var aDejaBascule = false
         defer {
             source.stop()
             state = .off
         }
-        for await enonce in source.stream() {
-            let texte = enonce.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !texte.isEmpty else { continue }
-            state = .thinking
-            store.sendChat(texte)
-            if !store.chatSending {
-                // Pas de clé API : sendChat est parti en mode « prompt à copier »,
-                // inutile en conversation vocale — on le signale clairement.
-                if store.chatError.isEmpty {
-                    voiceError = "Aucune clé API Mistral dans le trousseau : enregistre-la dans Réglages pour que je te réponde."
-                    if store.settings.mode == "vocal" {
-                        store.speech.speak("Enregistre ta clé API Mistral dans Réglages pour que je puisse te répondre à voix haute.", settings: store.settings, apiKey: nil)
+        while !Task.isCancelled {
+            var enonceRecu = false
+            source.onError = { [weak self] message in
+                Task { @MainActor in self?.voiceError = message }
+            }
+            for await enonce in source.stream() {
+                enonceRecu = true
+                let texte = enonce.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !texte.isEmpty else { continue }
+                state = .thinking
+                store.sendChat(texte)
+                if !store.chatSending {
+                    // Pas de clé API : sendChat est parti en mode « prompt à copier »,
+                    // inutile en conversation vocale — on le signale clairement.
+                    if store.chatError.isEmpty {
+                        voiceError = "Aucune clé API Mistral dans le trousseau : enregistre-la dans Réglages pour que je te réponde."
+                        if store.settings.mode == "vocal" {
+                            store.speech.speak("Enregistre ta clé API Mistral dans Réglages pour que je puisse te répondre à voix haute.", settings: store.settings, apiKey: nil)
+                        }
                     }
+                    state = .listening
+                    continue
                 }
+                // Un appel est en cours : attendre la réponse (chatSending retombe) ou une erreur.
+                let debut = Date()
+                while store.chatSending && !Task.isCancelled && Date().timeIntervalSince(debut) < 120 {
+                    try? await Task.sleep(nanoseconds: 100_000_000)
+                }
+                if Task.isCancelled { return }
+                if !store.chatError.isEmpty {
+                    // L'erreur est déjà affichée dans le chat : on arrête la boucle proprement.
+                    return
+                }
+                state = .speaking
+                source.suspendre() // pendant que le coach parle, on n'écoute pas (anti-écho)
+                await attendreFinDeParole(store)
+                source.reprendre()
+                if Task.isCancelled { return }
                 state = .listening
+            }
+            // Flux terminé sans aucun énoncé (ex. WebSocket realtime refusé ou coupé) :
+            // on bascule une fois sur la reconnaissance on-device avant d'abandonner,
+            // pour ne jamais rester en « Écoute… » sans rien entendre.
+            if !enonceRecu && !aDejaBascule && !Task.isCancelled {
+                aDejaBascule = true
+                voiceError = ""
+                source.stop()
+                source = fabriqueRepli?() ?? OnDeviceUtteranceSource()
                 continue
             }
-            // Un appel est en cours : attendre la réponse (chatSending retombe) ou une erreur.
-            let debut = Date()
-            while store.chatSending && !Task.isCancelled && Date().timeIntervalSince(debut) < 120 {
-                try? await Task.sleep(nanoseconds: 100_000_000)
+            if !enonceRecu && !Task.isCancelled {
+                voiceError = "Aucune parole reconnue — vérifie le micro et l'autorisation de reconnaissance vocale (Réglages du Mac)."
             }
-            if Task.isCancelled { return }
-            if !store.chatError.isEmpty {
-                // L'erreur est déjà affichée dans le chat : on arrête la boucle proprement.
-                return
-            }
-            state = .speaking
-            source.suspendre() // pendant que le coach parle, on n'écoute pas (anti-écho)
-            await attendreFinDeParole(store)
-            source.reprendre()
-            if Task.isCancelled { return }
-            state = .listening
+            break
         }
     }
 

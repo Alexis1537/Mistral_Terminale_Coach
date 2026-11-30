@@ -62,6 +62,7 @@ final class VoxtralRealtimeClient: NSObject, RealtimeTranscribing, URLSessionWeb
     private let model: String
     private var session: URLSession!
     private var tache: URLSessionWebSocketTask?
+    private var fermetureVolontaire = false
 
     init(apiKey: String, model: String = "voxtral-mini-transcribe-realtime-2602") {
         self.apiKey = apiKey
@@ -100,6 +101,7 @@ final class VoxtralRealtimeClient: NSObject, RealtimeTranscribing, URLSessionWeb
     }
 
     func close() {
+        fermetureVolontaire = true
         tache?.cancel(with: .goingAway, reason: nil)
         tache = nil
     }
@@ -114,8 +116,15 @@ final class VoxtralRealtimeClient: NSObject, RealtimeTranscribing, URLSessionWeb
                     DispatchQueue.main.async { self.onEvent?(evenement) }
                 }
                 self.recevoir()
-            case .failure:
-                break // la tâche est fermée ou le réseau est coupé : rien à réarmer
+            case .failure(let erreur):
+                // Fermeture normale (stop) : rien. Sinon, on remonte l'erreur pour que
+                // la boucle vocale sache que la source realtime est morte (et bascule
+                // sur le repli) au lieu de rester en « Écoute… » sans rien entendre.
+                if !self.fermetureVolontaire {
+                    DispatchQueue.main.async {
+                        self.onEvent?(.error("Connexion realtime interrompue : \(erreur.localizedDescription)"))
+                    }
+                }
             }
         }
     }

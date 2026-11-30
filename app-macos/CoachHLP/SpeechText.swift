@@ -5,11 +5,21 @@ import Foundation
 /// liste se termine par une virgule (pause naturelle pour la synthèse).
 func nettoyerPourLaVoix(_ texte: String) -> String {
     var t = texte
+    // Les sources ne se lisent pas à voix haute : URLs supprimées, parenthèses
+    // « (source : …) » supprimées, et toute la section finale « Sources : … » ignorée.
+    t = t.replacingOccurrences(of: #"https?://[^\s)\]]+"#, with: "", options: .regularExpression)
+    t = t.replacingOccurrences(of: #"\((?:sources?|références?)\s*:[^)]*\)"#, with: "", options: [.regularExpression, .caseInsensitive])
     t = t.replacingOccurrences(of: #"!\[[^\]]*\]\([^)]*\)"#, with: "", options: .regularExpression)
     t = t.replacingOccurrences(of: #"\[([^\]]+)\]\([^)]*\)"#, with: "$1", options: .regularExpression)
     t = t.replacingOccurrences(of: #"(\*\*|__|~~|`|\*)"#, with: "", options: .regularExpression)
-    let lignes = t.components(separatedBy: .newlines).map { ligne -> String in
+    var dansLesSources = false
+    let lignes = t.components(separatedBy: .newlines).compactMap { ligne -> String? in
         var l = ligne.replacingOccurrences(of: #"^\s*#{1,6}\s+"#, with: "", options: .regularExpression)
+        if l.range(of: #"^\s*(sources|références|bibliographie|voir aussi)\s*:"#, options: [.regularExpression, .caseInsensitive]) != nil {
+            dansLesSources = true
+            return nil
+        }
+        if dansLesSources { return nil }
         let etaitUneListe = l.range(of: #"^\s*(?:[-*+]|\d+[.)])\s+"#, options: .regularExpression) != nil
         l = l.replacingOccurrences(of: #"^\s*(?:[-*+]|\d+[.)])\s+"#, with: "", options: .regularExpression)
         l = l.trimmingCharacters(in: .whitespaces)

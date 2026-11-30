@@ -500,6 +500,37 @@ final class CoachHLPTests: XCTestCase {
         await attendreAsync { store.voice.state == .off }
         XCTAssertEqual(store.voice.state, .off)
     }
+
+    func testNettoyerPourLaVoixSupprimeSourcesEtURLs() {
+        let brut = "L'essai se construit en trois temps. (source : BO n° 31)\n\nSources :\n- BO n° 31 du 30-7-2025 : https://www.education.gouv.fr/bo/31\n- Éduscol : https://eduscol.education.fr/"
+        let propre = nettoyerPourLaVoix(brut)
+        XCTAssertTrue(propre.contains("L'essai se construit en trois temps."), "le contenu utile est conservé : \(propre)")
+        XCTAssertFalse(propre.contains("http"), "aucune URL lue à voix haute : \(propre)")
+        XCTAssertFalse(propre.contains("source :"), "pas de parenthèse de source : \(propre)")
+        XCTAssertFalse(propre.contains("Sources"), "pas de section Sources : \(propre)")
+        XCTAssertFalse(propre.contains("BO n°"), "pas de référence réglementaire lue : \(propre)")
+    }
+
+    @MainActor
+    func testBoucleVocaleBasculeSurLeRepliSiLaSourceNeProduitRien() async {
+        // Source « morte » (ex. WebSocket realtime refusé) : aucun énoncé, flux terminé.
+        // La boucle doit basculer une fois sur le repli (ici un fake) au lieu de rester muette.
+        APIMode.override = FakeCoachAPI()
+        let store = AppStore()
+        store.chat = []
+        store.settings.mode = "texte"
+        let morte = FakeUtteranceSource(lignes: [])
+        morte.seTermine = true
+        store.voice.fabriqueSource = { _ in morte }
+        store.voice.fabriqueRepli = { FakeUtteranceSource(lignes: ["Bonjour coach"]) }
+        store.voice.start(store)
+        await attendreAsync { store.chat.count == 2 && !store.chatSending }
+        XCTAssertEqual(store.chat.first?.text, "Bonjour coach", "le repli doit prendre le relais après l'échec de la 1re source")
+        XCTAssertEqual(store.chat.last?.role, .assistant)
+        store.voice.stop()
+        await attendreAsync { store.voice.state == .off }
+        XCTAssertEqual(store.voice.state, .off)
+    }
 }
 
 final class StoreTests: XCTestCase {
