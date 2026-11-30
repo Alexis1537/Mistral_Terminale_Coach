@@ -179,6 +179,15 @@ struct CoachView: View {
                     }
                     .secondaryButton(store.voice.state == .off ? AppTheme.accent : AppTheme.warn)
                     .accessibilityIdentifier("voiceToggle")
+                    if store.voice.state == .speaking {
+                        Button {
+                            store.speech.stop()
+                        } label: {
+                            Label("Interrompre la parole", systemImage: "stop.circle.fill")
+                        }
+                        .secondaryButton(AppTheme.warn)
+                        .accessibilityIdentifier("voiceInterrupt")
+                    }
                     if store.voice.state != .off {
                         Text(store.voice.state.label)
                             .font(.footnote)
@@ -304,8 +313,12 @@ struct CoachView: View {
                     .cornerRadius(14)
                     .frame(maxWidth: 520, alignment: message.role == .user ? .trailing : .leading)
                 if message.role == .assistant {
-                    Button("Lire à voix haute") {
-                        store.speech.speak(message.text, settings: store.settings, apiKey: KeychainHelper.load())
+                    Button(store.speech.isSpeaking ? "Arrêter la lecture" : "Lire à voix haute") {
+                        if store.speech.isSpeaking {
+                            store.speech.stop()
+                        } else {
+                            store.speech.speak(message.text, settings: store.settings, apiKey: KeychainHelper.load())
+                        }
                     }
                     .font(.footnote)
                     .secondaryButton()

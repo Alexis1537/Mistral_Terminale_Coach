@@ -18,6 +18,7 @@
 		21143AC7637ABF76449C0728 /* MistralAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC8FE0C213230177D213F510 /* MistralAPI.swift */; };
 		DD8978A9B0172059E3E09640 /* OCRService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 562939E9211131A2748BFB37 /* OCRService.swift */; };
 		0CDB53CD44EB1D02A957677A /* Speech.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8047F58BFE0B80B67FF347E5 /* Speech.swift */; };
+		4D437141130986F86B9BCA2F /* SpeechText.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD1C419F4C79C15F3E0F11DF /* SpeechText.swift */; };
 		ED56F8003C07FF9106E4BB65 /* VoxtralRealtime.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF9D79C4BA07B0E2ED7C73F8 /* VoxtralRealtime.swift */; };
 		FC6D3EAA0F506AB6D8DBD426 /* VoiceConversation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3BDB5245D94858A51096CD7F /* VoiceConversation.swift */; };
 		F81035D62BDDF8720CA8CAE6 /* CatMascotView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6726E26B57A66B4BA11DA4A8 /* CatMascotView.swift */; };
@@ -66,6 +67,7 @@
 		DC8FE0C213230177D213F510 /* MistralAPI.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = MistralAPI.swift; sourceTree = "<group>"; };
 		562939E9211131A2748BFB37 /* OCRService.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = OCRService.swift; sourceTree = "<group>"; };
 		8047F58BFE0B80B67FF347E5 /* Speech.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = Speech.swift; sourceTree = "<group>"; };
+		BD1C419F4C79C15F3E0F11DF /* SpeechText.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = SpeechText.swift; sourceTree = "<group>"; };
 		DF9D79C4BA07B0E2ED7C73F8 /* VoxtralRealtime.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = VoxtralRealtime.swift; sourceTree = "<group>"; };
 		3BDB5245D94858A51096CD7F /* VoiceConversation.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = VoiceConversation.swift; sourceTree = "<group>"; };
 		6726E26B57A66B4BA11DA4A8 /* CatMascotView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = CatMascotView.swift; sourceTree = "<group>"; };
@@ -150,6 +152,7 @@
 				DC8FE0C213230177D213F510 /* MistralAPI.swift */,
 				562939E9211131A2748BFB37 /* OCRService.swift */,
 				8047F58BFE0B80B67FF347E5 /* Speech.swift */,
+				BD1C419F4C79C15F3E0F11DF /* SpeechText.swift */,
 				DF9D79C4BA07B0E2ED7C73F8 /* VoxtralRealtime.swift */,
 				3BDB5245D94858A51096CD7F /* VoiceConversation.swift */,
 				6726E26B57A66B4BA11DA4A8 /* CatMascotView.swift */,
@@ -311,6 +314,7 @@
 				21143AC7637ABF76449C0728 /* MistralAPI.swift in Sources */,
 				DD8978A9B0172059E3E09640 /* OCRService.swift in Sources */,
 				0CDB53CD44EB1D02A957677A /* Speech.swift in Sources */,
+				4D437141130986F86B9BCA2F /* SpeechText.swift in Sources */,
 				ED56F8003C07FF9106E4BB65 /* VoxtralRealtime.swift in Sources */,
 				FC6D3EAA0F506AB6D8DBD426 /* VoiceConversation.swift in Sources */,
 				F81035D62BDDF8720CA8CAE6 /* CatMascotView.swift in Sources */,

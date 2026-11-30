@@ -23,12 +23,18 @@ struct MistralClient {
 
     /// Construit la liste des messages envoyés à l'API (brief #44, anti-drift) :
     /// - le prompt système `SYS_PROMPT` est toujours le premier message ;
-    /// - une `ChatMessage` marquée `estInstruction` part en role "system" (renforce le persona) ;
+    /// - seule l'instruction la plus récente (`estInstruction` sur le dernier message)
+    ///   part en role "system" ; les anciennes puces redeviennent des messages
+    ///   utilisateur pour ne pas ancrer le persona sur un vieux mode (quiz…) ;
     /// - dans les longues sessions (>= 16 messages), `POSTURE_RAPPEL` est réinjecté
     ///   en system juste avant le dernier message.
     static func buildMessages(history: [ChatMessage]) -> [Msg] {
         var all = [Msg(role: "system", content: SYS_PROMPT)]
-        all += history.map { Msg(role: $0.estInstruction ? "system" : $0.role.rawValue, content: $0.text) }
+        let dernierIndex = history.indices.last
+        all += history.enumerated().map { index, message in
+            let instruction = message.estInstruction && index == dernierIndex
+            return Msg(role: instruction ? "system" : message.role.rawValue, content: message.text)
+        }
         if history.count >= 16, !all.isEmpty {
             all.insert(Msg(role: "system", content: POSTURE_RAPPEL), at: all.count - 1)
         }
@@ -221,8 +227,10 @@ final class FakeCoachAPI: CoachAPI {
     var chatReply = "Réponse fictive du coach (test)."
     var failChat = false
     var failOCR = false
+    var derniersMessages: [ChatMessage]?
 
     func chat(messages: [ChatMessage]) async throws -> String {
+        derniersMessages = messages
         if failChat { throw MistralError.http(500, "{\"detail\":\"échec simulé\"}") }
         return chatReply
     }

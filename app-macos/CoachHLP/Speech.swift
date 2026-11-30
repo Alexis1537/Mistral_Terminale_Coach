@@ -21,13 +21,13 @@ final class SpeechService {
     #else
     private let synth = AVSpeechSynthesizer()
     #endif
-    private var player: AVAudioPlayer?
+    private let fileLecture = FileLectureAudio()
     let recognizer = SpeechRecognizerController()
 
     /// Vrai tant que la synthèse (voix du Mac ou audio TTS) joue — la boucle
     /// vocale attend la fin avant de réécouter, pour ne pas capter sa propre voix.
     var isSpeaking: Bool {
-        synth.isSpeaking || (player?.isPlaying ?? false)
+        synth.isSpeaking || fileLecture.enCours
     }
 
     func frenchVoices() -> [VoiceInfo] {
@@ -46,24 +46,34 @@ final class SpeechService {
         #endif
     }
 
+    /// Lit un texte à voix haute. Le texte (markdown du modèle) est d'abord nettoyé
+    /// puis découpé en segments : la lecture démarre dès le premier segment (Voxtral)
+    /// au lieu d'attendre toute la réponse, avec des pauses entre les phrases, et
+    /// peut être interrompue à tout moment via stop().
     func speak(_ text: String, settings: Settings, apiKey: String?) {
+        let segments = texteParlable(text)
+        guard !segments.isEmpty else { return }
+        arreterLaParole()
         if settings.tts == "voxtral", let key = apiKey, !key.isEmpty {
             Task {
                 do {
-                    let data = try await APIMode.client(apiKey: key, model: settings.model)
-                        .voxtralSpeech(text: text, voiceId: settings.voxtralVoice)
-                    await MainActor.run {
-                        player = try? AVAudioPlayer(data: data)
-                        player?.play()
+                    for segment in segments {
+                        let data = try await APIMode.client(apiKey: key, model: settings.model)
+                            .voxtralSpeech(text: segment, voiceId: settings.voxtralVoice)
+                        await MainActor.run { fileLecture.ajouter(data) }
                     }
                 } catch {
                     await MainActor.run {
-                        speakMac(text, settings: settings)
+                        if fileLecture.enCours {
+                            fileLecture.arreter()
+                        } else {
+                            speakMac(segments.joined(separator: " "), settings: settings)
+                        }
                     }
                 }
             }
         } else {
-            speakMac(text, settings: settings)
+            speakMac(segments.joined(separator: " "), settings: settings)
         }
     }
 
@@ -96,12 +106,51 @@ final class SpeechService {
     }
 
     func stop() {
+        arreterLaParole()
+    }
+
+    private func arreterLaParole() {
         #if canImport(AppKit)
         synth.stopSpeaking()
         #else
         synth.stopSpeaking(at: .immediate)
         #endif
-        player?.stop()
+        fileLecture.arreter()
+    }
+}
+
+/// File de lecture des segments audio Voxtral : le segment courant est joué et
+/// le suivant démarre dès la fin du précédent (lecture progressive, interruptible
+/// entre deux segments via arreter()).
+private final class FileLectureAudio: NSObject, AVAudioPlayerDelegate {
+    private var file: [Data] = []
+    private var lecteur: AVAudioPlayer?
+
+    var enCours: Bool {
+        (lecteur?.isPlaying ?? false) || !file.isEmpty
+    }
+
+    func ajouter(_ data: Data) {
+        file.append(data)
+        lancerSiBesoin()
+    }
+
+    func arreter() {
+        file = []
+        lecteur?.stop()
+        lecteur = nil
+    }
+
+    private func lancerSiBesoin() {
+        guard !(lecteur?.isPlaying ?? false), let data = file.first else { return }
+        file.removeFirst()
+        lecteur = try? AVAudioPlayer(data: data)
+        lecteur?.delegate = self
+        lecteur?.play()
+    }
+
+    func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
+        DispatchQueue.main.async { self.lancerSiBesoin() }
     }
 }
 

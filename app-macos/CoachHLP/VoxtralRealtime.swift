@@ -13,24 +13,32 @@ enum RealtimeEvent: Equatable {
 /// Décode une trame JSON du serveur de transcription temps réel.
 /// Formes acceptées : delta de texte, texte final, erreur ; toute autre trame est ignorée.
 enum RealtimeEventDecoder {
+    /// Décode une trame JSON du serveur. Tolérant : reconnaît les deltas et les
+    /// énoncés complets quel que soit le nom exact de l'événement (champ `delta`,
+    /// `text` ou `transcript`), et les erreurs imbriquées ou non.
     static func decode(text: String) -> RealtimeEvent? {
         guard let data = text.data(using: .utf8),
               let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
             return nil
         }
-        switch json["type"] as? String {
-        case "transcript.text.delta":
-            if let delta = json["delta"] as? String, !delta.isEmpty { return .partial(delta) }
-            return nil
-        case "transcript.text.done", "transcript.text.final":
-            if let texte = json["text"] as? String, !texte.isEmpty { return .final(texte) }
-            return nil
-        case "error":
-            let message = (json["message"] as? String) ?? "erreur realtime inconnue"
+        let type = (json["type"] as? String ?? "").lowercased()
+        if type == "error" {
+            let message = (json["message"] as? String)
+                ?? ((json["error"] as? [String: Any])?["message"] as? String)
+                ?? "erreur realtime inconnue"
             return .error(message)
-        default:
+        }
+        if type.contains("delta") || type.contains("partial") {
+            if let delta = json["delta"] as? String, !delta.isEmpty { return .partial(delta) }
+            if let texte = json["text"] as? String, !texte.isEmpty { return .partial(texte) }
             return nil
         }
+        if type.contains("done") || type.contains("final") || type.contains("completed") {
+            let texte = (json["text"] as? String) ?? (json["transcript"] as? String)
+            if let t = texte, !t.isEmpty { return .final(t) }
+            return nil
+        }
+        return nil
     }
 }
 
@@ -67,7 +75,24 @@ final class VoxtralRealtimeClient: NSObject, RealtimeTranscribing, URLSessionWeb
         request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
         tache = session.webSocketTask(with: request)
         tache?.resume()
+        envoyerConfiguration()
         recevoir()
+    }
+
+    /// Configuration de session envoyée dès l'ouverture (meilleur effort) : modèle
+    /// de transcription et langue fr, avec détection de fin d'énoncé côté serveur.
+    /// Si le schéma exact diffère, le serveur répond souvent par une trame `error`,
+    /// remontée via onEvent(.error) — le décodage des trames reste tolérant.
+    private func envoyerConfiguration() {
+        let config: [String: Any] = [
+            "type": "session.update",
+            "session": [
+                "input_audio_transcription": ["model": model, "language": "fr"],
+                "turn_detection": ["type": "server_vad", "silence_duration_ms": 800]
+            ]
+        ]
+        guard let data = try? JSONSerialization.data(withJSONObject: config) else { return }
+        tache?.send(.data(data)) { _ in }
     }
 
     func sendAudio(_ pcm: Data) {

@@ -389,6 +389,117 @@ final class CoachHLPTests: XCTestCase {
         let r = reponse.lowercased()
         XCTAssertTrue(r.contains("ia") || r.contains("assistant"), "le coach doit se présenter comme un assistant IA, jamais comme un humain — reçu : \(reponse)")
     }
+
+    // --- Voix parlable/interruptible + sourcing contextuel (retours de test macOS) ---
+
+    func testNettoyerPourLaVoixSupprimeLeMarkdown() {
+        let brut = "# Titre\n**gras** et *italique*\n1. Première idée\n2. Deuxième idée\n- une puce\n[un lien](https://exemple.fr) et ![image](https://exemple.fr/i.png)"
+        let propre = nettoyerPourLaVoix(brut)
+        XCTAssertFalse(propre.contains("*"))
+        XCTAssertFalse(propre.contains("#"))
+        XCTAssertFalse(propre.contains("https://"))
+        XCTAssertFalse(propre.contains("image"))
+        XCTAssertTrue(propre.contains("gras"))
+        XCTAssertTrue(propre.contains("un lien"))
+        XCTAssertTrue(propre.contains("Première idée,"), "chaque élément de liste se termine par une virgule (pause pour la synthèse)")
+    }
+
+    func testTexteParlableTexteCourtRenvoieUnSeulSegment() {
+        XCTAssertEqual(texteParlable("Bonjour !"), ["Bonjour !"])
+    }
+
+    func testTexteParlableDecoupeUnLongTexteEnSegmentsCourts() {
+        let phrase = "Voici une phrase assez longue pour devoir être découpée par la synthèse vocale. "
+        let long = String(repeating: phrase, count: 40)
+        let segments = texteParlable(long, tailleMax: 240)
+        XCTAssertGreaterThan(segments.count, 1, "un long texte doit être découpé en plusieurs segments parlables")
+        XCTAssertTrue(segments.allSatisfy { $0.count <= 245 }, "chaque segment respecte le plafond (marge pour la ponctuation)")
+    }
+
+    func testDecodeurRealtimeTolerantAuxNomsOfficiels() {
+        XCTAssertEqual(
+            RealtimeEventDecoder.decode(text: #"{"type":"conversation.item.input_audio_transcription.completed","transcript":"Salut coach"}"#),
+            .final("Salut coach")
+        )
+        XCTAssertEqual(
+            RealtimeEventDecoder.decode(text: #"{"type":"input_audio_transcription.delta","delta":"Bon"}"#),
+            .partial("Bon")
+        )
+        XCTAssertNil(RealtimeEventDecoder.decode(text: #"{"type":"session.created"}"#))
+        XCTAssertEqual(
+            RealtimeEventDecoder.decode(text: #"{"type":"error","error":{"message":"quota"}"#),
+            .error("quota")
+        )
+    }
+
+    func testSYS_PROMPTNeHardcodePlusDeReferenceReglementaire() {
+        XCTAssertFalse(SYS_PROMPT.contains("arrêté du 19-7-2019"))
+        XCTAssertFalse(SYS_PROMPT.contains("11-9-2026"))
+        XCTAssertTrue(SYS_PROMPT.contains("quand le contexte l'exige"), "le sourcing doit être contextuel, pas systématique")
+    }
+
+    func testContexteCoachSeDeclencheSurUneQuestionDeMethode() {
+        XCTAssertNotNil(contexteCoach(pour: "Fais-moi un quiz sur la méthode de l'essai philosophique"))
+        XCTAssertNil(contexteCoach(pour: "bonjour, on travaille quoi aujourd'hui ?"))
+    }
+
+    func testSeuleLaDerniereInstructionPasseEnRoleSystem() {
+        let history = [
+            ChatMessage(role: .user, text: "Mode quiz", estInstruction: true),
+            ChatMessage(role: .assistant, text: "OK"),
+            ChatMessage(role: .user, text: "ma réponse")
+        ]
+        let msgs = MistralClient.buildMessages(history: history)
+        XCTAssertEqual(msgs[1].role, "user", "l'ancienne puce redevient un message utilisateur")
+        XCTAssertEqual(msgs.last?.role, "user")
+        let seul = [ChatMessage(role: .user, text: "Mode quiz", estInstruction: true)]
+        XCTAssertEqual(MistralClient.buildMessages(history: seul).last?.role, "system", "l'instruction courante part bien en system")
+    }
+
+    func testContexteMethodeInjectePourUneQuestionDeMethode() {
+        let fake = FakeCoachAPI()
+        APIMode.override = fake
+        let store = AppStore()
+        store.chat = []
+        store.settings.mode = "texte"
+        store.sendChat("Fais-moi un quiz sur la méthode de l'essai philosophique")
+        attendre { store.chat.count == 2 && !store.chatSending }
+        let envoye = fake.derniersMessages ?? []
+        XCTAssertTrue(envoye.contains { $0.text.contains(REFERENCE_METHODE_BAC) }, "le bloc méthode doit être injecté pour une question de méthode")
+        XCTAssertEqual(envoye.last?.text, "Fais-moi un quiz sur la méthode de l'essai philosophique")
+    }
+
+    func testPasDeContexteInjectePourUnMessageOrdinaire() {
+        let fake = FakeCoachAPI()
+        APIMode.override = fake
+        let store = AppStore()
+        store.chat = []
+        store.settings.mode = "texte"
+        store.sendChat("Bonjour coach")
+        attendre { store.chat.count == 2 && !store.chatSending }
+        let envoye = fake.derniersMessages ?? []
+        XCTAssertFalse(envoye.contains { $0.text.contains(REFERENCE_METHODE_BAC) }, "pas de bloc méthode pour un message ordinaire")
+    }
+
+    @MainActor
+    func testBoucleVocaleSansCleAPISignaleClairementAuLieuDeResterMuette() async throws {
+        // Chemin « sans clé » : uniquement sur une machine sans clé dans le trousseau.
+        guard KeychainHelper.load()?.isEmpty ?? true else {
+            throw XCTSkip("clé API présente dans le trousseau — test du chemin sans clé ignoré")
+        }
+        APIMode.override = nil
+        let store = AppStore(defaults: UserDefaults(suiteName: "coachhlp.tests.sanscle." + UUID().uuidString)!)
+        store.chat = []
+        store.settings.mode = "texte"
+        store.voice.fabriqueSource = { _ in FakeUtteranceSource(lignes: ["Bonjour coach"]) }
+        store.voice.start(store)
+        await attendreAsync { !store.voice.voiceError.isEmpty }
+        XCTAssertTrue(store.voiceError.contains("clé API"), "sans clé, la boucle vocale doit le dire : \(store.voice.voiceError)")
+        XCTAssertEqual(store.chat.count, 1, "le message utilisateur reste journalisé dans le chat")
+        store.voice.stop()
+        await attendreAsync { store.voice.state == .off }
+        XCTAssertEqual(store.voice.state, .off)
+    }
 }
 
 final class StoreTests: XCTestCase {

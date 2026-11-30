@@ -155,8 +155,13 @@ final class AppStore {
         Task {
             do {
                 let client = APIMode.client(apiKey: key, model: settings.model)
-                let history = chat.dropLast().map { ChatMessage(role: $0.role, text: $0.text, estInstruction: $0.estInstruction) }
-                    + [ChatMessage(role: .user, text: apiText, estInstruction: instructionSysteme)]
+                var history = chat.dropLast().map { ChatMessage(role: $0.role, text: $0.text, estInstruction: $0.estInstruction) }
+                // Grounding contextuel : le bloc méthode n'est injecté que quand le
+                // message porte sur la méthode/quiz/épreuve — jamais systématiquement.
+                if let contexte = contexteCoach(pour: apiText) {
+                    history.append(ChatMessage(role: .user, text: "[Contexte de travail — méthode du bac HLP]\n\(contexte)"))
+                }
+                history.append(ChatMessage(role: .user, text: apiText, estInstruction: instructionSysteme))
                 let reply = try await client.chat(messages: history)
                 await MainActor.run {
                     chat.append(ChatMessage(role: .assistant, text: reply))

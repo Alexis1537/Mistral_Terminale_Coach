@@ -70,7 +70,8 @@ app-macos/
     ├── Models.swift         données + constantes (phases, prompt système, sujets…)
     ├── Store.swift          sauvegarde locale (UserDefaults) + envoi au coach
     ├── MistralAPI.swift     appels API Mistral (chat, vérification clé, Voxtral)
-    ├── Speech.swift         voix du Mac (AVSpeech) + micro (Speech)
+    ├── Speech.swift         voix du Mac (AVSpeech) + micro (Speech) + lecture TTS segmentée/interruptible
+    ├── SpeechText.swift     nettoyage markdown et découpe du texte pour la voix (texteParlable)
     ├── KeychainHelper.swift  clé API dans le trousseau
     ├── Theme.swift          couleurs kawaii v3 + polices + styles de boutons/cartes
     ├── CatMascotView.swift  la mascotte chat (SwiftUI)

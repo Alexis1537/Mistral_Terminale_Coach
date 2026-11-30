@@ -12,6 +12,13 @@ protocol UtteranceSource: AnyObject {
     func stop()
 }
 
+extension UtteranceSource {
+    /// Suspend la capture pendant que le coach parle (anti-écho). No-op par défaut.
+    func suspendre() {}
+    /// Reprend la capture après la parole du coach.
+    func reprendre() {}
+}
+
 /// Source temps réel : micro (PCM 16 kHz mono) envoyé au WebSocket de
 /// transcription Voxtral ; les énoncés finals du serveur alimentent le flux.
 final class RealtimeUtteranceSource: UtteranceSource {
@@ -75,6 +82,14 @@ final class RealtimeUtteranceSource: UtteranceSource {
         continuation.yield(texte)
     }
 
+    func suspendre() {
+        micro.stop()
+    }
+
+    func reprendre() {
+        try? micro.start()
+    }
+
     func stop() {
         micro.stop()
         client?.close()
@@ -89,41 +104,65 @@ final class OnDeviceUtteranceSource: UtteranceSource {
 
     private let recogniseur = SpeechRecognizerController()
     private var surveillance: Task<Void, Never>?
+    private var continuation: AsyncStream<String>.Continuation?
 
     func stream() -> AsyncStream<String> {
         AsyncStream { continuation in
+            self.continuation = continuation
             Task { @MainActor in
                 await self.recogniseur.start()
                 if !self.recogniseur.errorMessage.isEmpty {
                     self.onError?(self.recogniseur.errorMessage)
                 }
             }
-            surveillance = Task { [weak self] in
-                var dernierTranscrit = ""
-                var stableDepuis: Date?
-                while !Task.isCancelled {
-                    try? await Task.sleep(nanoseconds: 200_000_000)
-                    guard let self else { return }
-                    let texte = await MainActor.run { self.recogniseur.transcript }
-                    if texte.isEmpty {
-                        dernierTranscrit = ""
-                        stableDepuis = nil
-                        continue
-                    }
-                    if texte != dernierTranscrit {
-                        dernierTranscrit = texte
-                        stableDepuis = Date()
-                        continue
-                    }
-                    if let depuis = stableDepuis, Date().timeIntervalSince(depuis) >= 1.0 {
-                        continuation.yield(texte)
-                        await MainActor.run { self.recogniseur.transcript = "" }
-                        dernierTranscrit = ""
-                        stableDepuis = nil
-                    }
+            self.surveiller()
+        }
+    }
+
+    private func surveiller() {
+        surveillance?.cancel()
+        surveillance = Task { [weak self] in
+            var dernierTranscrit = ""
+            var stableDepuis: Date?
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 200_000_000)
+                guard let self, let continuation = self.continuation else { return }
+                let texte = await MainActor.run { self.recogniseur.transcript }
+                if texte.isEmpty {
+                    dernierTranscrit = ""
+                    stableDepuis = nil
+                    continue
+                }
+                if texte != dernierTranscrit {
+                    dernierTranscrit = texte
+                    stableDepuis = Date()
+                    continue
+                }
+                if let depuis = stableDepuis, Date().timeIntervalSince(depuis) >= 1.0 {
+                    continuation.yield(texte)
+                    await MainActor.run { self.recogniseur.transcript = "" }
+                    dernierTranscrit = ""
+                    stableDepuis = nil
                 }
             }
         }
+    }
+
+    func suspendre() {
+        surveillance?.cancel()
+        Task { @MainActor in
+            self.recogniseur.stop()
+        }
+    }
+
+    func reprendre() {
+        Task { @MainActor in
+            await self.recogniseur.start()
+            if !self.recogniseur.errorMessage.isEmpty {
+                self.onError?(self.recogniseur.errorMessage)
+            }
+        }
+        surveiller()
     }
 
     func stop() {
@@ -244,21 +283,33 @@ final class VoiceConversationController {
             guard !texte.isEmpty else { continue }
             state = .thinking
             store.sendChat(texte)
-            if store.chatSending {
-                // Un appel est en cours : attendre la réponse (chatSending retombe) ou une erreur.
-                let debut = Date()
-                while store.chatSending && !Task.isCancelled && Date().timeIntervalSince(debut) < 120 {
-                    try? await Task.sleep(nanoseconds: 100_000_000)
+            if !store.chatSending {
+                // Pas de clé API : sendChat est parti en mode « prompt à copier »,
+                // inutile en conversation vocale — on le signale clairement.
+                if store.chatError.isEmpty {
+                    voiceError = "Aucune clé API Mistral dans le trousseau : enregistre-la dans Réglages pour que je te réponde."
+                    if store.settings.mode == "vocal" {
+                        store.speech.speak("Enregistre ta clé API Mistral dans Réglages pour que je puisse te répondre à voix haute.", settings: store.settings, apiKey: nil)
+                    }
                 }
-                if Task.isCancelled { return }
-                if !store.chatError.isEmpty {
-                    // L'erreur est déjà affichée dans le chat : on arrête la boucle proprement.
-                    return
-                }
-                state = .speaking
-                await attendreFinDeParole(store)
-                if Task.isCancelled { return }
+                state = .listening
+                continue
             }
+            // Un appel est en cours : attendre la réponse (chatSending retombe) ou une erreur.
+            let debut = Date()
+            while store.chatSending && !Task.isCancelled && Date().timeIntervalSince(debut) < 120 {
+                try? await Task.sleep(nanoseconds: 100_000_000)
+            }
+            if Task.isCancelled { return }
+            if !store.chatError.isEmpty {
+                // L'erreur est déjà affichée dans le chat : on arrête la boucle proprement.
+                return
+            }
+            state = .speaking
+            source.suspendre() // pendant que le coach parle, on n'écoute pas (anti-écho)
+            await attendreFinDeParole(store)
+            source.reprendre()
+            if Task.isCancelled { return }
             state = .listening
         }
     }
