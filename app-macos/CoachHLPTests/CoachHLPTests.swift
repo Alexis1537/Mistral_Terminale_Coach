@@ -360,4 +360,25 @@ final class StoreTests: XCTestCase {
         XCTAssertTrue(relance.hasCompletedOnboarding)
         XCTAssertFalse(relance.needsOnboarding)
     }
+
+    func testReponseChatAvecContentChaine() throws {
+        let json = """
+        {"id":"cmpl-1","object":"chat.completion","choices":[{"index":0,"message":{"role":"assistant","content":"Bonjour !"},"finish_reason":"stop"}]}
+        """.data(using: .utf8)!
+        XCTAssertEqual(try MistralClient.parseReply(data: json), "Bonjour !")
+    }
+
+    func testReponseChatAvecContentListeDeChunks() throws {
+        let json = """
+        {"choices":[{"index":0,"message":{"role":"assistant","content":[{"type":"text","text":"Bon"},{"type":"citations","citations":[]},{"type":"text","text":"jour"}]}}]}
+        """.data(using: .utf8)!
+        XCTAssertEqual(try MistralClient.parseReply(data: json), "Bonjour")
+    }
+
+    func testReponseChatAvecContentNull() throws {
+        let json = """
+        {"choices":[{"index":0,"message":{"role":"assistant","content":null}}]}
+        """.data(using: .utf8)!
+        XCTAssertEqual(try MistralClient.parseReply(data: json), "")
+    }
 }
