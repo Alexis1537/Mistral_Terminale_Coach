@@ -2,12 +2,12 @@ import Foundation
 
 enum MistralError: LocalizedError {
     case http(Int, String)
-    case decoding
+    case decoding(String)
 
     var errorDescription: String? {
         switch self {
         case .http(let code, let body): return "API \(code) — \(body)"
-        case .decoding: return "Réponse illisible"
+        case .decoding(let extrait): return "Réponse illisible — \(extrait)"
         }
     }
 }
@@ -27,14 +27,51 @@ struct MistralClient {
         let messages: [Msg]
     }
 
-    private struct ChatResponse: Decodable {
+    // Le champ "content" de la réponse peut être une chaîne, une liste de
+    // chunks ({"type":"text","text":"…"}) ou null selon le modèle — on accepte les trois.
+    enum MessageContent: Decodable {
+        case text(String)
+        case parts([Part])
+        case empty
+
+        struct Part: Decodable {
+            let type: String?
+            let text: String?
+        }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.singleValueContainer()
+            if let s = try? c.decode(String.self) {
+                self = .text(s)
+            } else if let parts = try? c.decode([Part].self) {
+                self = .parts(parts)
+            } else {
+                self = .empty
+            }
+        }
+
+        var text: String {
+            switch self {
+            case .text(let s): return s
+            case .parts(let parts): return parts.compactMap(\.text).joined()
+            case .empty: return ""
+            }
+        }
+    }
+
+    struct ChatResponse: Decodable {
         struct Choice: Decodable {
             struct Message: Decodable {
-                let content: String
+                let content: MessageContent
             }
             let message: Message
         }
         let choices: [Choice]
+    }
+
+    static func parseReply(data: Data) throws -> String {
+        let decoded = try JSONDecoder().decode(ChatResponse.self, from: data)
+        return decoded.choices.first?.message.content.text ?? ""
     }
 
     func chat(messages: [ChatMessage]) async throws -> String {
@@ -54,8 +91,12 @@ struct MistralClient {
             let text = String(data: data, encoding: .utf8) ?? ""
             throw MistralError.http(http.statusCode, String(text.prefix(180)))
         }
-        let decoded = try JSONDecoder().decode(ChatResponse.self, from: data)
-        return decoded.choices.first?.message.content ?? ""
+        do {
+            return try Self.parseReply(data: data)
+        } catch {
+            let extrait = String(data: data, encoding: .utf8) ?? "<\(data.count) octets non UTF-8>"
+            throw MistralError.decoding(String(extrait.prefix(200)))
+        }
     }
 
     func checkKey() async throws -> Bool {
@@ -135,7 +176,7 @@ struct MistralClient {
         }
         let decoded = try JSONDecoder().decode(TTSResponse.self, from: data)
         guard let audio = Data(base64Encoded: decoded.audio_data) else {
-            throw MistralError.decoding
+            throw MistralError.decoding("audio base64 illisible")
         }
         return audio
     }
