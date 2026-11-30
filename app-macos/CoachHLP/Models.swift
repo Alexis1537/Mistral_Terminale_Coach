@@ -41,6 +41,27 @@ struct ChatMessage: Codable, Identifiable, Equatable {
     var id = UUID()
     var role: Role
     var text: String
+    /// true quand le texte est une instruction de mode (chip quiz/plan/…) : envoyée
+    /// à l'API comme message system pour renforcer le persona (brief #44).
+    var estInstruction: Bool = false
+
+    enum CodingKeys: String, CodingKey { case id, role, text, estInstruction }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        role = try c.decode(Role.self, forKey: .role)
+        text = try c.decode(String.self, forKey: .text)
+        // Anciens chats sauvegardés : le champ n'existait pas.
+        estInstruction = try c.decodeIfPresent(Bool.self, forKey: .estInstruction) ?? false
+    }
+
+    init(role: Role, text: String, estInstruction: Bool = false) {
+        self.id = UUID()
+        self.role = role
+        self.text = text
+        self.estInstruction = estInstruction
+    }
 }
 
 struct SessionEntry: Codable, Identifiable, Equatable {
@@ -156,6 +177,10 @@ Règles :
     (BO/éduscol pour le programme et l'épreuve, Gallica/data.bnf.fr pour les textes et œuvres,
     Wikidata pour les notions) et propose le lien de la source primaire quand c'est pertinent.
 """
+
+// Rappel de posture réinjecté comme message system dans les longues sessions
+// (anti-drift, brief #44) : toujours au plus près du point de génération.
+let POSTURE_RAPPEL = "Rappel de posture : tu es le coach HLP, un assistant IA — tu questionnes et corriges, tu ne rédiges jamais à sa place, et tu ne te présentes jamais comme un humain."
 
 let COMPETENCES = [
     "Problématique", "Plan", "Arguments et exemples", "Analyse du texte",

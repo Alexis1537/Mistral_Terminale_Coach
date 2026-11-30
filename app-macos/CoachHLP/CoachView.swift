@@ -68,7 +68,7 @@ struct CoachView: View {
                                : label == "plan" ? "Vérifie mon plan"
                                : label == "devoir" ? "Analyse mon dernier devoir"
                                : "Où j'en suis dans mes notes ?") {
-                            store.sendChat(text)
+                            store.sendChat(text, instructionSysteme: true)
                         }
                         .secondaryButton()
                     }

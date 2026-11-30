@@ -16,9 +16,23 @@ struct MistralClient {
     let apiKey: String
     let model: String
 
-    private struct Msg: Encodable {
+    struct Msg: Encodable {
         let role: String
         let content: String
+    }
+
+    /// Construit la liste des messages envoyés à l'API (brief #44, anti-drift) :
+    /// - le prompt système `SYS_PROMPT` est toujours le premier message ;
+    /// - une `ChatMessage` marquée `estInstruction` part en role "system" (renforce le persona) ;
+    /// - dans les longues sessions (>= 16 messages), `POSTURE_RAPPEL` est réinjecté
+    ///   en system juste avant le dernier message.
+    static func buildMessages(history: [ChatMessage]) -> [Msg] {
+        var all = [Msg(role: "system", content: SYS_PROMPT)]
+        all += history.map { Msg(role: $0.estInstruction ? "system" : $0.role.rawValue, content: $0.text) }
+        if history.count >= 16, !all.isEmpty {
+            all.insert(Msg(role: "system", content: POSTURE_RAPPEL), at: all.count - 1)
+        }
+        return all
     }
 
     private struct ChatRequest: Encodable {
@@ -75,8 +89,7 @@ struct MistralClient {
     }
 
     func chat(messages: [ChatMessage]) async throws -> String {
-        var all = [Msg(role: "system", content: SYS_PROMPT)]
-        all += messages.map { Msg(role: $0.role.rawValue, content: $0.text) }
+        let all = Self.buildMessages(history: messages)
         let body = ChatRequest(model: model, temperature: 0.7, messages: all)
         var request = URLRequest(url: URL(string: "https://api.mistral.ai/v1/chat/completions")!)
         request.httpMethod = "POST"

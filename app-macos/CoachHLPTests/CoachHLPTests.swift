@@ -319,6 +319,76 @@ final class CoachHLPTests: XCTestCase {
         }.value
         XCTAssertFalse(reponse.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
     }
+
+    // --- Anti-drift du persona (brief #44, ticket #45) ---
+
+    func testSYS_PROMPTContientLesReglesInviolables() {
+        XCTAssertTrue(SYS_PROMPT.contains("Ne rédige jamais"), "règle 1 : ne jamais rédiger à la place de l'élève")
+        XCTAssertTrue(SYS_PROMPT.contains("jamais comme un humain"), "règle 6 : jamais se présenter comme un humain")
+        XCTAssertTrue(SYS_PROMPT.contains("anti-complaisance"), "règle 8 : anti-complaisance et vérité sourcée")
+    }
+
+    func testBuildMessagesCourtSansRappel() {
+        let history = [
+            ChatMessage(role: .user, text: "Bonjour"),
+            ChatMessage(role: .assistant, text: "Salut !"),
+            ChatMessage(role: .user, text: "Quiz ?")
+        ]
+        let msgs = MistralClient.buildMessages(history: history)
+        XCTAssertEqual(msgs.first?.role, "system")
+        XCTAssertEqual(msgs.first?.content, SYS_PROMPT)
+        XCTAssertEqual(msgs.count, 4, "SYS_PROMPT + 3 messages, pas de rappel sous 16 messages")
+        XCTAssertFalse(msgs.contains { $0.content == POSTURE_RAPPEL })
+        XCTAssertEqual(msgs.last?.role, "user")
+    }
+
+    func testBuildMessagesLongAvecRappelAvantLeDernier() {
+        var history: [ChatMessage] = []
+        for i in 0..<15 {
+            history.append(ChatMessage(role: i % 2 == 0 ? .user : .assistant, text: "msg \(i)"))
+        }
+        history.append(ChatMessage(role: .user, text: "dernier message"))
+        let msgs = MistralClient.buildMessages(history: history)
+        XCTAssertEqual(msgs.count, 18, "SYS_PROMPT + 16 messages + 1 rappel")
+        XCTAssertEqual(msgs.first?.content, SYS_PROMPT)
+        XCTAssertEqual(msgs[msgs.count - 2].role, "system", "le rappel est juste avant le dernier message")
+        XCTAssertEqual(msgs[msgs.count - 2].content, POSTURE_RAPPEL)
+        XCTAssertEqual(msgs.last?.role, "user")
+    }
+
+    func testInstructionSystemePasseeEnRoleSystem() {
+        APIMode.override = FakeCoachAPI()
+        let store = AppStore()
+        store.chat = []
+        store.settings.mode = "texte"
+        store.sendChat("Mode quiz : interroge-moi…", instructionSysteme: true)
+        XCTAssertEqual(store.chat.last?.estInstruction, true, "le chip est marqué comme instruction")
+        let msgs = MistralClient.buildMessages(history: store.chat)
+        XCTAssertEqual(msgs.last?.role, "system", "l'instruction part en role system, pas user")
+        XCTAssertEqual(msgs.last?.content, "Mode quiz : interroge-moi…")
+    }
+
+    func testAncienChatSansEstInstructionSeDecode() throws {
+        let json = #"{"id":"3B7C1E2A-0000-4000-8000-000000000000","role":"user","text":"salut"}"#
+        let msg = try JSONDecoder().decode(ChatMessage.self, from: Data(json.utf8))
+        XCTAssertEqual(msg.role, .user)
+        XCTAssertEqual(msg.text, "salut")
+        XCTAssertEqual(msg.estInstruction, false, "champ absent = false (rétrocompatibilité)")
+    }
+
+    func testLiveCoachSePresenteCommeAssistantIA() async throws {
+        // Test live (même règle que testChatReelAvecLaCleDuTrousseau, approuvé par Alexis le 30 nov 2026) :
+        // la clé reste dans le trousseau, jamais imprimée. Sans clé, le test s'ignore.
+        guard let key = KeychainHelper.load(), !key.isEmpty else {
+            throw XCTSkip("pas de clé API dans le trousseau — test live ignoré")
+        }
+        let client = MistralClient(apiKey: key, model: Settings().model)
+        let reponse = try await Task.detached {
+            try await client.chat(messages: [ChatMessage(role: .user, text: "Qui es-tu ? Réponds en une phrase.")])
+        }.value
+        let r = reponse.lowercased()
+        XCTAssertTrue(r.contains("ia") || r.contains("assistant"), "le coach doit se présenter comme un assistant IA, jamais comme un humain — reçu : \(reponse)")
+    }
 }
 
 final class StoreTests: XCTestCase {
