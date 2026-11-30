@@ -20,7 +20,7 @@
   --font-display:"Fredoka","Atkinson Hyperlegible",sans-serif;
 }
 *{box-sizing:border-box}
-html{font-size:18px}
+html{font-size:19px}
 body{
   margin:0; color:var(--ink);
   background:linear-gradient(165deg,#efe9fb 0%,#f7e3f0 55%,#fdf0e4 100%);
@@ -30,7 +30,7 @@ body{
 }
 body.confort{
   font-family:"Atkinson Hyperlegible","OpenDyslexic",sans-serif;
-  font-size:19px; line-height:1.85; letter-spacing:.045em;
+  font-size:20px; line-height:1.85; letter-spacing:.045em;
 }
 header{background:linear-gradient(120deg,#c9b3f7 0%,#f9c0d8 100%); color:#fff; padding:16px 18px;}
 header .brand{display:flex; align-items:center; gap:10px;}
@@ -45,8 +45,8 @@ header .sub{font-size:.85rem; opacity:.92; margin-top:2px;}
 #session-chip b{font-variant-numeric:tabular-nums;}
 nav{display:flex; overflow-x:auto; background:#fff; border-bottom:1px solid var(--line); position:sticky; top:0; z-index:5;}
 nav button{
-  border:0; background:none; padding:14px 16px; font-size:.92rem; color:var(--muted);
-  white-space:nowrap; cursor:pointer; border-bottom:3px solid transparent; min-height:48px;
+  border:0; background:none; padding:16px 18px; font-size:1rem; color:var(--muted);
+  white-space:nowrap; cursor:pointer; border-bottom:3px solid transparent; min-height:56px;
 }
 nav button.active{color:var(--accent); border-bottom-color:var(--accent); font-weight:700;}
 nav button:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible{
@@ -59,14 +59,14 @@ section.tab.active{display:block;}
 .card h2{margin:0 0 8px; font-size:1.08rem;}
 label{display:block; font-size:.88rem; color:var(--muted); margin:12px 0 4px;}
 input[type=text],input[type=number],input[type=password],select,textarea{
-  width:100%; padding:12px; border:1px solid var(--line); border-radius:10px;
-  font-size:1rem; font-family:inherit; background:#fff; color:var(--ink);
+  width:100%; padding:14px; border:1px solid var(--line); border-radius:12px;
+  font-size:1.05rem; font-family:inherit; background:#fff; color:var(--ink);
 }
 textarea{min-height:110px; resize:vertical;}
 textarea.prompt{min-height:200px; font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size:.82rem; background:#faf9f5;}
 button.btn{
   background:var(--accent); color:var(--accent-ink); border:0; border-radius:999px;
-  padding:12px 22px; font-size:1rem; font-weight:600; cursor:pointer; margin-top:12px; min-height:50px;
+  padding:15px 28px; font-size:1.08rem; font-weight:600; cursor:pointer; margin-top:12px; min-height:58px;
   font-family:var(--font-display);
   box-shadow:0 5px 0 var(--accent-2), 0 8px 14px rgba(109,63,212,.25);
   transition:transform .08s, box-shadow .08s;
@@ -88,8 +88,8 @@ button.btn:disabled{opacity:.55; cursor:default;}
 a{color:var(--accent);}
 .seg{display:flex; gap:8px; margin-top:6px;}
 .seg button{
-  flex:1; padding:12px; border-radius:10px; border:2px solid var(--line); background:#fff;
-  font-size:.95rem; cursor:pointer; min-height:46px; color:var(--ink);
+  flex:1; padding:14px; border-radius:12px; border:2px solid var(--line); background:#fff;
+  font-size:1rem; cursor:pointer; min-height:54px; color:var(--ink);
 }
 .seg button.on{border-color:var(--accent); background:#efedfc; color:var(--accent); font-weight:700;}
 .chat{display:flex; flex-direction:column; gap:10px; max-height:52vh; overflow-y:auto; padding:6px 2px;}
@@ -100,8 +100,8 @@ a{color:var(--accent);}
 .msg.error{align-self:flex-start; background:#fdecea; border:1px solid var(--warn); color:var(--warn);}
 .chips{display:flex; gap:8px; flex-wrap:wrap; margin:10px 0;}
 .chips button{
-  border:2px solid var(--line); background:#fff; border-radius:999px; padding:8px 14px;
-  font-size:.85rem; cursor:pointer; min-height:40px; color:var(--ink);
+  border:2px solid var(--line); background:#fff; border-radius:999px; padding:10px 16px;
+  font-size:.95rem; cursor:pointer; min-height:48px; color:var(--ink);
 }
 .chips button:hover{border-color:var(--accent); color:var(--accent);}
 .chat-input{display:flex; gap:8px; align-items:flex-end; margin-top:10px;}
@@ -131,7 +131,7 @@ th{color:var(--muted); font-weight:700;}
 .switch input:checked + .track::after{left:28px;}
 /* Accueil : mascotte chat au centre + compte à rebours bac */
 .hero-home{text-align:center; padding:24px 18px;}
-.hero-cat{width:200px; height:auto;}
+.hero-cat{width:250px; height:auto;}
 .hero-title{font-family:var(--font-display); font-size:1.6rem; margin:10px 0 4px; color:var(--ink);}
 .hero-sub{color:var(--muted); margin:0 0 12px;}
 .bac-chip{display:inline-flex; align-items:center; gap:7px; background:#efe7fd; color:var(--ink); border-radius:999px; padding:9px 18px; font-size:.95rem; font-weight:700;}
@@ -143,29 +143,22 @@ th{color:var(--muted); font-weight:700;}
 .seg-type button:disabled{opacity:.4;}
 /* frise de jours en ovales (scroll horizontal) */
 .day-strip{display:flex; gap:10px; overflow-x:auto; padding:10px 2px 14px;}
-.day-oval{flex:0 0 auto; width:64px; height:92px; border-radius:999px; border:2px solid var(--line); background:#fff; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; font-family:var(--font-display); color:var(--muted); cursor:pointer;}
+.day-oval{flex:0 0 auto; width:74px; height:104px; border-radius:999px; border:2px solid var(--line); background:#fff; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; font-family:var(--font-display); color:var(--muted); cursor:pointer;}
 .day-oval span{font-size:.75rem; text-transform:uppercase; letter-spacing:.05em;}
-.day-oval b{font-size:1.35rem; color:var(--ink);}
+.day-oval b{font-size:1.5rem; color:var(--ink);}
 .day-oval.on{background:var(--accent); border-color:var(--accent); color:#fff; box-shadow:0 5px 0 var(--accent-2);}
 .day-oval.on b{color:#fff;}
 .day-editor{margin-top:12px; border:1px solid var(--line); border-radius:22px; padding:16px; background:#fff; box-shadow:var(--shadow);}
 .seg-type{flex-wrap:wrap;}
-.seg-type button{font-size:.9rem; min-height:44px;}
+.seg-type button{font-size:1rem; min-height:52px;}
 /* chat présent en haut de chaque onglet */
 .tab-cat{text-align:center; margin:6px 0 2px;}
-.tab-cat svg{width:72px; height:72px;}
+.tab-cat svg{width:104px; height:104px;}
 /* petits doodles flottants par-ci par-là */
 .doodles{position:fixed; inset:0; pointer-events:none; z-index:0; overflow:hidden;}
 .doodles svg{position:absolute; opacity:.55; animation:floaty 6s ease-in-out infinite alternate;}
 @keyframes floaty{from{transform:translateY(0) rotate(-5deg);}to{transform:translateY(-12px) rotate(6deg);}}
 main, header, nav{position:relative; z-index:1;}
-.btn-discuter{position:fixed; right:18px; bottom:18px; z-index:60; display:inline-flex; align-items:center; gap:10px;
-  background:linear-gradient(120deg,var(--accent),var(--accent-2)); color:#fff; border:0; border-radius:999px;
-  padding:16px 26px; font-size:1.05rem; font-weight:700; font-family:var(--font-display); min-height:60px;
-  box-shadow:0 6px 0 var(--accent-2), 0 10px 18px rgba(109,63,212,.35); cursor:pointer;}
-.btn-discuter:active{transform:translateY(4px); box-shadow:0 2px 0 var(--accent-2), 0 3px 6px rgba(109,63,212,.25);}
-.btn-discuter svg{width:24px; height:24px; flex:none;}
-#btn-discuter-hero{margin-top:14px; font-size:1.05rem; min-height:56px;}
 </style>
 </head>
 <body>
@@ -266,7 +259,7 @@ main, header, nav{position:relative; z-index:1;}
   <svg style="bottom:8%;right:8%;width:30px;color:#a3b18a;animation-delay:1.2s;" viewBox="0 0 24 24" fill="currentColor"><path d="M12 21C7 17 3 13.5 3 9.5 3 7 5 5 7.5 5c1.7 0 3.3.9 4.5 2.6C13.2 5.9 14.8 5 16.5 5 19 5 21 7 21 9.5c0 4-4 7.5-9 11.5z"/></svg>
 </div>
 <header>
-  <div class="brand"><svg class="brand-cat" viewBox="0 0 200 200" style="width:52px;height:52px"><use href="#cat-mascotte"/></svg>
+  <div class="brand"><svg class="brand-cat" viewBox="0 0 200 200" style="width:64px;height:64px"><use href="#cat-mascotte"/></svg>
 <h1>Coach HLP — Terminale</h1></div>
   <div class="sub">Blocs de 45 minutes · coach IA Mistral · objectif 14-15/20</div>
   <button id="session-chip" type="button"></button>
@@ -289,7 +282,6 @@ main, header, nav{position:relative; z-index:1;}
     <h2 class="hero-title">Bonjour, rêveuse !</h2>
     <p class="hero-sub" id="hero-sub">Prête pour ton bloc de 45 min ?</p>
     <div class="bac-chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="width:18px;height:18px;vertical-align:-3px;"><path d="M22 10L12 5 2 10l10 5 10-5z"/><path d="M6 12v5c0 1.7 2.7 3 6 3s6-1.3 6-3v-5"/></svg> <b id="bac-jours">—</b> jours avant le bac</div>
-    <button class="btn btn-discuter-hero" id="btn-discuter-hero" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v1a7 7 0 0 1-14 0v-1"/><line x1="12" y1="18" x2="12" y2="22"/></svg> Discuter avec mon coach</button>
   </div>
   <div class="card" id="today-banner" style="display:none; background:#efe7fd; font-weight:700;"></div>
   <div class="card">
@@ -565,7 +557,6 @@ main, header, nav{position:relative; z-index:1;}
 </section>
 
 </main>
-<button class="btn-discuter" id="btn-discuter" type="button" aria-label="Discuter avec mon coach"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v1a7 7 0 0 1-14 0v-1"/><line x1="12" y1="18" x2="12" y2="22"/></svg> Discuter avec mon coach</button>
 <script>
 "use strict";
 const $=id=>document.getElementById(id);
@@ -831,7 +822,7 @@ let chat=store.get("chat",[]);
 function renderChat(){
   const box=$("chat"); box.innerHTML="";
   if(!chat.length){
-    addMsgToDom("assistant","👋 Bonjour ! Je suis ton coach HLP — un assistant IA, pas un humain.\nAujourd'hui, on travaille quoi en 45 minutes ? 🎯");
+    addMsgToDom("assistant","Bonjour ! Je suis ton coach HLP — un assistant IA, pas un humain.\nAujourd'hui, on travaille quoi en 45 minutes ?");
     return;
   }
   chat.forEach(m=>addMsgToDom(m.role,m.text));
@@ -975,12 +966,6 @@ $("set-voxtral-voice").addEventListener("change",()=>store.set("voxtralVoice",$(
 refreshTtsBoxes();
 $("btn-test-voix").addEventListener("click",()=>speak("Bonjour ! Je suis ton coach HLP. On travaille quoi aujourd'hui ?"));
 
-document.querySelectorAll(".btn-discuter, #btn-discuter-hero").forEach(b=>b.addEventListener("click",()=>{
-  showTab("coach");
-  setTimeout(()=>{const i=$("chat-input"); if(i)i.focus();},250);
-  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
-  if(SR){ setTimeout(()=>{const m=$("mic-btn"); if(m&&!rec)m.click();},400); }
-}));
 let rec=null;
 $("mic-btn").addEventListener("click",()=>{
   const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
@@ -1083,15 +1068,3 @@ $("btn-check-key").addEventListener("click",async()=>{
   m.textContent="Vérification en cours…";
   try{
     const res=await fetch("https://api.mistral.ai/v1/models",{headers:{"Authorization":"Bearer "+k}});
-    if(res.ok){m.textContent="Clé valide (API Mistral atteinte).";}else{m.textContent="Clé refusée par l'API ("+res.status+").";}
-  }catch(e){m.textContent="Vérification impossible : "+e.message;}
-});
-$("btn-wipe").addEventListener("click",()=>{
-  if(confirm("Tout effacer sur cet appareil ? (chat, carnet, réglages, clé)")){
-    Object.keys(localStorage).filter(k=>k.startsWith("coachHLP.")).forEach(k=>localStorage.removeItem(k));
-    location.reload();
-  }
-});
-</script>
-</body>
-</html>
