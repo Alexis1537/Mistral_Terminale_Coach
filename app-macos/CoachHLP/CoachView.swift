@@ -166,6 +166,29 @@ struct CoachView: View {
                     .primaryButton()
                     .disabled(input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && pieceJointe == nil && !store.chatSending)
                 }
+                // Conversation vocale libre (brief #38) : un tap écoute en continu,
+                // l'énoncé part dans le chat, la réponse est dite à voix haute, puis réécoute.
+                HStack(spacing: 8) {
+                    Button {
+                        store.voice.toggle(store)
+                    } label: {
+                        Label(
+                            store.voice.state == .off ? "Conversation vocale" : "Arrêter la conversation",
+                            systemImage: store.voice.state == .off ? "waveform" : "stop.circle.fill"
+                        )
+                    }
+                    .secondaryButton(store.voice.state == .off ? AppTheme.accent : AppTheme.warn)
+                    .accessibilityIdentifier("voiceToggle")
+                    if store.voice.state != .off {
+                        Text(store.voice.state.label)
+                            .font(.footnote)
+                            .foregroundColor(AppTheme.muted)
+                            .accessibilityIdentifier("voiceState")
+                    }
+                }
+                if !store.voice.voiceError.isEmpty {
+                    Text(store.voice.voiceError).font(.footnote).foregroundColor(AppTheme.warn)
+                }
                 if !store.speech.recognizer.errorMessage.isEmpty {
                     Text(store.speech.recognizer.errorMessage).font(.footnote).foregroundColor(AppTheme.warn)
                 }

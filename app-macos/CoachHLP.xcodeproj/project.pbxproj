@@ -18,6 +18,8 @@
 		21143AC7637ABF76449C0728 /* MistralAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC8FE0C213230177D213F510 /* MistralAPI.swift */; };
 		DD8978A9B0172059E3E09640 /* OCRService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 562939E9211131A2748BFB37 /* OCRService.swift */; };
 		0CDB53CD44EB1D02A957677A /* Speech.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8047F58BFE0B80B67FF347E5 /* Speech.swift */; };
+		ED56F8003C07FF9106E4BB65 /* VoxtralRealtime.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF9D79C4BA07B0E2ED7C73F8 /* VoxtralRealtime.swift */; };
+		FC6D3EAA0F506AB6D8DBD426 /* VoiceConversation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3BDB5245D94858A51096CD7F /* VoiceConversation.swift */; };
 		F81035D62BDDF8720CA8CAE6 /* CatMascotView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6726E26B57A66B4BA11DA4A8 /* CatMascotView.swift */; };
 		EBA998E45D44C57F510E1EEC /* RewardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 213F8467AFF653FB1A6BD178 /* RewardView.swift */; };
 		0B0ACFD3F01359E8F4F123D8 /* CorpusClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9A5734EBF29D27AA5105B81 /* CorpusClient.swift */; };
@@ -64,6 +66,8 @@
 		DC8FE0C213230177D213F510 /* MistralAPI.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = MistralAPI.swift; sourceTree = "<group>"; };
 		562939E9211131A2748BFB37 /* OCRService.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = OCRService.swift; sourceTree = "<group>"; };
 		8047F58BFE0B80B67FF347E5 /* Speech.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = Speech.swift; sourceTree = "<group>"; };
+		DF9D79C4BA07B0E2ED7C73F8 /* VoxtralRealtime.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = VoxtralRealtime.swift; sourceTree = "<group>"; };
+		3BDB5245D94858A51096CD7F /* VoiceConversation.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = VoiceConversation.swift; sourceTree = "<group>"; };
 		6726E26B57A66B4BA11DA4A8 /* CatMascotView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = CatMascotView.swift; sourceTree = "<group>"; };
 		213F8467AFF653FB1A6BD178 /* RewardView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = RewardView.swift; sourceTree = "<group>"; };
 		B9A5734EBF29D27AA5105B81 /* CorpusClient.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = CorpusClient.swift; sourceTree = "<group>"; };
@@ -146,6 +150,8 @@
 				DC8FE0C213230177D213F510 /* MistralAPI.swift */,
 				562939E9211131A2748BFB37 /* OCRService.swift */,
 				8047F58BFE0B80B67FF347E5 /* Speech.swift */,
+				DF9D79C4BA07B0E2ED7C73F8 /* VoxtralRealtime.swift */,
+				3BDB5245D94858A51096CD7F /* VoiceConversation.swift */,
 				6726E26B57A66B4BA11DA4A8 /* CatMascotView.swift */,
 				213F8467AFF653FB1A6BD178 /* RewardView.swift */,
 				B9A5734EBF29D27AA5105B81 /* CorpusClient.swift */,
@@ -305,6 +311,8 @@
 				21143AC7637ABF76449C0728 /* MistralAPI.swift in Sources */,
 				DD8978A9B0172059E3E09640 /* OCRService.swift in Sources */,
 				0CDB53CD44EB1D02A957677A /* Speech.swift in Sources */,
+				ED56F8003C07FF9106E4BB65 /* VoxtralRealtime.swift in Sources */,
+				FC6D3EAA0F506AB6D8DBD426 /* VoiceConversation.swift in Sources */,
 				F81035D62BDDF8720CA8CAE6 /* CatMascotView.swift in Sources */,
 				EBA998E45D44C57F510E1EEC /* RewardView.swift in Sources */,
 				0B0ACFD3F01359E8F4F123D8 /* CorpusClient.swift in Sources */,

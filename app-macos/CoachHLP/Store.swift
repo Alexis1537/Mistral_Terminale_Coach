@@ -16,6 +16,7 @@ final class AppStore {
     var hasCompletedOnboarding: Bool
 
     let speech = SpeechService()
+    let voice = VoiceConversationController()
 
     private let defaults: UserDefaults
 
