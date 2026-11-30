@@ -130,7 +130,7 @@ final class AppStore {
         chatError = ""
     }
 
-    func sendChat(_ text: String, pieceJointe: (nom: String, texte: String)? = nil) {
+    func sendChat(_ text: String, pieceJointe: (nom: String, texte: String)? = nil, instructionSysteme: Bool = false) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         var apiText = trimmed
         var display = trimmed
@@ -139,7 +139,7 @@ final class AppStore {
             display += "\n\n(pièce jointe OCR : \(pj.nom), \(pj.texte.count) caractères — envoyée au coach)"
         }
         guard !display.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-        chat.append(ChatMessage(role: .user, text: display))
+        chat.append(ChatMessage(role: .user, text: display, estInstruction: instructionSysteme))
         saveChat()
         chatError = ""
         lastPromptForCopy = ""
@@ -155,8 +155,8 @@ final class AppStore {
         Task {
             do {
                 let client = APIMode.client(apiKey: key, model: settings.model)
-                let history = chat.dropLast().map { ChatMessage(role: $0.role, text: $0.text) }
-                    + [ChatMessage(role: .user, text: apiText)]
+                let history = chat.dropLast().map { ChatMessage(role: $0.role, text: $0.text, estInstruction: $0.estInstruction) }
+                    + [ChatMessage(role: .user, text: apiText, estInstruction: instructionSysteme)]
                 let reply = try await client.chat(messages: history)
                 await MainActor.run {
                     chat.append(ChatMessage(role: .assistant, text: reply))
