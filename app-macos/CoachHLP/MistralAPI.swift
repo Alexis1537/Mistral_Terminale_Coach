@@ -2,12 +2,12 @@ import Foundation
 
 enum MistralError: LocalizedError {
     case http(Int, String)
-    case decoding
+    case decoding(String)
 
     var errorDescription: String? {
         switch self {
         case .http(let code, let body): return "API \(code) — \(body)"
-        case .decoding: return "Réponse illisible"
+        case .decoding(let extrait): return "Réponse illisible — \(extrait)"
         }
     }
 }
@@ -27,14 +27,51 @@ struct MistralClient {
         let messages: [Msg]
     }
 
-    private struct ChatResponse: Decodable {
+    // Le champ "content" de la réponse peut être une chaîne, une liste de
+    // chunks ({"type":"text","text":"…"}) ou null selon le modèle — on accepte les trois.
+    enum MessageContent: Decodable {
+        case text(String)
+        case parts([Part])
+        case empty
+
+        struct Part: Decodable {
+            let type: String?
+            let text: String?
+        }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.singleValueContainer()
+            if let s = try? c.decode(String.self) {
+                self = .text(s)
+            } else if let parts = try? c.decode([Part].self) {
+                self = .parts(parts)
+            } else {
+                self = .empty
+            }
+        }
+
+        var text: String {
+            switch self {
+            case .text(let s): return s
+            case .parts(let parts): return parts.compactMap(\.text).joined()
+            case .empty: return ""
+            }
+        }
+    }
+
+    struct ChatResponse: Decodable {
         struct Choice: Decodable {
             struct Message: Decodable {
-                let content: String
+                let content: MessageContent
             }
             let message: Message
         }
         let choices: [Choice]
+    }
+
+    static func parseReply(data: Data) throws -> String {
+        let decoded = try JSONDecoder().decode(ChatResponse.self, from: data)
+        return decoded.choices.first?.message.content.text ?? ""
     }
 
     func chat(messages: [ChatMessage]) async throws -> String {
@@ -43,6 +80,7 @@ struct MistralClient {
         let body = ChatRequest(model: model, temperature: 0.7, messages: all)
         var request = URLRequest(url: URL(string: "https://api.mistral.ai/v1/chat/completions")!)
         request.httpMethod = "POST"
+        request.timeoutInterval = 60
         request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try JSONEncoder().encode(body)
@@ -54,8 +92,12 @@ struct MistralClient {
             let text = String(data: data, encoding: .utf8) ?? ""
             throw MistralError.http(http.statusCode, String(text.prefix(180)))
         }
-        let decoded = try JSONDecoder().decode(ChatResponse.self, from: data)
-        return decoded.choices.first?.message.content ?? ""
+        do {
+            return try Self.parseReply(data: data)
+        } catch {
+            let extrait = String(data: data, encoding: .utf8) ?? "<\(data.count) octets non UTF-8>"
+            throw MistralError.decoding(String(extrait.prefix(200)))
+        }
     }
 
     func checkKey() async throws -> Bool {
@@ -135,8 +177,50 @@ struct MistralClient {
         }
         let decoded = try JSONDecoder().decode(TTSResponse.self, from: data)
         guard let audio = Data(base64Encoded: decoded.audio_data) else {
-            throw MistralError.decoding
+            throw MistralError.decoding("audio base64 illisible")
         }
         return audio
     }
 }
+
+// Testabilité : derrière ce protocol, l'app parle à l'API Mistral ; les tests
+// injectent un fake via APIMode.override (aucune clé ni donnée ne sort en test).
+protocol CoachAPI {
+    func chat(messages: [ChatMessage]) async throws -> String
+    func checkKey() async throws -> Bool
+    func ocrDocument(data: Data) async throws -> String
+    func ocrDocumentURL(_ url: String) async throws -> String
+    func voxtralSpeech(text: String, voiceId: String) async throws -> Data
+}
+
+extension MistralClient: CoachAPI {}
+
+enum APIMode {
+    static var override: CoachAPI?
+
+    static func client(apiKey: String?, model: String) -> CoachAPI {
+        override ?? MistralClient(apiKey: apiKey ?? "", model: model)
+    }
+}
+
+#if DEBUG
+final class FakeCoachAPI: CoachAPI {
+    var chatReply = "Réponse fictive du coach (test)."
+    var failChat = false
+    var failOCR = false
+
+    func chat(messages: [ChatMessage]) async throws -> String {
+        if failChat { throw MistralError.http(500, "{\"detail\":\"échec simulé\"}") }
+        return chatReply
+    }
+    func checkKey() async throws -> Bool { true }
+    func ocrDocument(data: Data) async throws -> String {
+        if failOCR { throw MistralError.http(500, "{\"detail\":\"OCR simulé en échec\"}") }
+        return "Texte extrait fictif (test OCR)."
+    }
+    func ocrDocumentURL(_ url: String) async throws -> String {
+        try await ocrDocument(data: Data())
+    }
+    func voxtralSpeech(text: String, voiceId: String) async throws -> Data { Data() }
+}
+#endif

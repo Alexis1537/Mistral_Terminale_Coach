@@ -40,7 +40,7 @@ télécharger les fichiers `.ttf`, double-cliquer dessus → « Installer » dan
 
 | Onglet | Rôle |
 |---|---|
-| **Session** | Accueil « Bonjour, rêveuse ! » + jours avant le bac + minuteur de bloc de 45 min en 5 phases (mise en route 5 min, lecture active 10 min, production 20 min, auto-évaluation 7 min, bilan 3 min), choix « écrire / parler », bilan enregistré |
+| **Session** | Accueil « Bonjour, rêveuse ! » + jours avant le bac + minuteur de bloc de 45 min en 5 phases (mise en route 5 min, lecture active 10 min, production 20 min, auto-évaluation 7 min, bilan 3 min), choix « écrire / parler », bilan enregistré, puis récompense « croquettes » du chat (désactivable dans Réglages) |
 | **Coach** | Barre de chat façon agent (champ + « + » photo/scan avec OCR Vision local + micro + envoyer) ; pièce jointe OCR incluse dans le prompt ; puces quiz/plan/devoir/notes ; sans clé API : prompt à copier dans Le Chat + « Ouvrir Le Chat » ; avec clé : chat direct + voix | Chat avec le coach Mistral : puces (quiz, plan, devoir, notes), micro « Parler », « Lire à voix haute » par message. Sans clé API → prompt à copier-coller dans Le Chat + bouton « Ouvrir Le Chat ». Avec clé API → chat direct |
 | **Analyser un devoir** | Énoncé + copie + correction du prof → prompt de diagnostic (rubriques, 3 erreurs, 3 actions, exercice de 20 min), copier ou envoyer au Coach |
 | **Carnet de bord** | Sessions enregistrées, moyenne, meilleure note, barre de progression vers l'objectif 14/20, export JSON, effacement avec confirmation |
@@ -48,7 +48,7 @@ télécharger les fichiers `.ttf`, double-cliquer dessus → « Installer » dan
 | **Méthode** | Structure du bloc de 45 min, checklist « passer de 10 à 14-15/20 », grille officielle HLP, règles avec l'IA |
 | **Manuels & photos** | Importer une page de manuel/pré-bac (galerie, caméra iPhone, scan Mac) → OCR Vision on-device → texte enregistré localement → « Envoyer au Coach » |
 | **Ressources** | Recherche en direct dans le corpus ouvert (Wikidata, data.bnf.fr, Gallica-BnF, data.gouv.fr — aucune clé API requise) + liens officiels BO/éduscol ; « Envoyer au Coach avec cette source » ; sur les résultats Gallica : « Texte brut Gallica » (`.texteBrut`, sans clé) et « OCR Mistral du PDF » (`<ARK>.pdf` envoyé en `document_url` à `mistral-ocr-latest`) — le texte est envoyé au coach avec la source citée |
-| **Réglages** | Confort de lecture, voix du coach (**Voxtral TTS 3** si clé API, sinon voix du Mac), mode « parler », **OCR Mistral cloud (mistral-ocr-latest) avec repli Vision local**, modèle **Mistral Large 4** par défaut, clé API (trousseau), effacer les données | Confort de lecture (texte plus grand/espacé, police adaptée), voix du coach (voix du Mac hors ligne, ou Voxtral Mistral en ligne avec repli automatique), mode par défaut « parler », clé API, modèle, effacer les données |
+| **Réglages** | Confort de lecture, animation de récompense de fin de bloc (accessibilité), voix du coach (**Voxtral TTS 3** si clé API, sinon voix du Mac), mode « parler », **OCR Mistral cloud (mistral-ocr-latest) avec repli Vision local**, modèle **Mistral Large 4** par défaut, clé API (trousseau), effacer les données | Confort de lecture (texte plus grand/espacé, police adaptée), voix du coach (voix du Mac hors ligne, ou Voxtral Mistral en ligne avec repli automatique), mode par défaut « parler », clé API, modèle, effacer les données |
 
 ## Confidentialité
 
@@ -101,3 +101,12 @@ Voir `PARITE-WEB-NATIF.md` (méthode de suivi de sa branche + tableau web ↔ na
 ```bash
 python3 scripts/gen_pbxproj.py
 ```
+
+## Icône de l'app (macOS + iPhone)
+
+L'icône est la mascotte chat de Claudia (`design/chat-mascotte.svg`, branche PR #1),
+aplatie sur fond crème (pas de transparence — exigé par Apple). Les PNG de toutes les
+tailles vivent dans `CoachHLP/Assets.xcassets/AppIcon.appiconset/` ; pour régénérer :
+rendre le SVG en 1024×1024 (qlmanage), aplatir sur `#FFF3D6` (PIL), puis redimensionner
+chaque taille. `ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon` est posé dans le projet
+généré — sans lui, actool ne produit pas `AppIcon.icns`.

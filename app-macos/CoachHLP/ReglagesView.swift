@@ -22,6 +22,12 @@ struct ReglagesView: View {
                     get: { store.settings.confort },
                     set: { store.settings.confort = $0; store.saveSettings() }
                 ))
+                Toggle("Animation de récompense en fin de bloc (croquettes du chat)", isOn: Binding(
+                    get: { store.settings.animationRecompense },
+                    set: { store.settings.animationRecompense = $0; store.saveSettings() }
+                ))
+                Text("Décoche pour ne plus voir l'animation de fin de bloc (accessibilité).")
+                    .font(.footnote).foregroundColor(AppTheme.muted)
                 Divider()
                 Text("Moteur de voix du coach").foregroundColor(AppTheme.muted).font(.subheadline)
                 Picker("Moteur de voix", selection: Binding(
@@ -135,7 +141,7 @@ struct ReglagesView: View {
                         checking = true
                         Task {
                             do {
-                                let ok = try await MistralClient(apiKey: key, model: store.settings.model).checkKey()
+                                let ok = try await APIMode.client(apiKey: key, model: store.settings.model).checkKey()
                                 await MainActor.run {
                                     checking = false
                                     keyMessage = ok ? "Clé valide (API Mistral atteinte)." : "Clé refusée par l'API."

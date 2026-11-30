@@ -44,7 +44,7 @@ final class SpeechService {
         if settings.tts == "voxtral", let key = apiKey, !key.isEmpty {
             Task {
                 do {
-                    let data = try await MistralClient(apiKey: key, model: settings.model)
+                    let data = try await APIMode.client(apiKey: key, model: settings.model)
                         .voxtralSpeech(text: text, voiceId: settings.voxtralVoice)
                     await MainActor.run {
                         player = try? AVAudioPlayer(data: data)

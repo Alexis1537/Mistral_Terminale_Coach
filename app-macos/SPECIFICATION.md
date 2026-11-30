@@ -159,6 +159,11 @@ Une **seule base de code SwiftUI** partagée entre les deux cibles du projet Xco
 - Given la phase Bilan terminée et la session enregistrée, When le bloc se termine, Then
   une petite animation « croquettes » de la mascotte s'affiche avec une phrase
   encourageante.
+- Given l'animation affichée, When on la ferme, Then on revient à l'onglet Session.
+- Given l'animation de récompense désactivée dans les réglages, When on enregistre le bilan,
+  Then la session est enregistrée sans animation (accessibilité).
+- Given des réglages enregistrés avant l'ajout de ce réglage, Then ils restent valides et
+  l'animation est active par défaut.
 
 ### F13 — Principe inviolable : coach anti-complaisant, vérité sourcée
 - Given l'élève écrit « je ne suis pas d'accord, je pense que… », When le coach répond, Then
