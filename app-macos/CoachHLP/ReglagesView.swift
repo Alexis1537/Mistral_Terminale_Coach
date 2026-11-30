@@ -22,6 +22,12 @@ struct ReglagesView: View {
                     get: { store.settings.confort },
                     set: { store.settings.confort = $0; store.saveSettings() }
                 ))
+                Toggle("Animation de récompense en fin de bloc (croquettes du chat)", isOn: Binding(
+                    get: { store.settings.animationRecompense },
+                    set: { store.settings.animationRecompense = $0; store.saveSettings() }
+                ))
+                Text("Décoche pour ne plus voir l'animation de fin de bloc (accessibilité).")
+                    .font(.footnote).foregroundColor(AppTheme.muted)
                 Divider()
                 Text("Moteur de voix du coach").foregroundColor(AppTheme.muted).font(.subheadline)
                 Picker("Moteur de voix", selection: Binding(

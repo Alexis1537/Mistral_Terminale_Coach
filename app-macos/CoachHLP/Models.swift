@@ -84,6 +84,55 @@ struct Settings: Codable, Equatable {
     var model: String = "mistral-large-4-0"
     var ocr: String = "auto"
     var theme: String = "Les expressions de la sensibilité"
+    /// Animation de récompense de fin de bloc (F12) — désactivable (accessibilité).
+    var animationRecompense: Bool = true
+
+    init() {}
+
+    /// Décodage tolérant : un réglage absent (données enregistrées avant son
+    /// ajout) reprend sa valeur par défaut sans effacer les autres réglages.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        confort = try c.decodeIfPresent(Bool.self, forKey: .confort) ?? false
+        tts = try c.decodeIfPresent(String.self, forKey: .tts) ?? "mac"
+        voxtralVoice = try c.decodeIfPresent(String.self, forKey: .voxtralVoice) ?? "voice_592"
+        voiceName = try c.decodeIfPresent(String.self, forKey: .voiceName) ?? ""
+        rate = try c.decodeIfPresent(Double.self, forKey: .rate) ?? 0.95
+        mode = try c.decodeIfPresent(String.self, forKey: .mode) ?? "vocal"
+        model = try c.decodeIfPresent(String.self, forKey: .model) ?? "mistral-large-4-0"
+        ocr = try c.decodeIfPresent(String.self, forKey: .ocr) ?? "auto"
+        theme = try c.decodeIfPresent(String.self, forKey: .theme) ?? "Les expressions de la sensibilité"
+        animationRecompense = try c.decodeIfPresent(Bool.self, forKey: .animationRecompense) ?? true
+    }
+}
+
+/// Récompense de fin de bloc (F12) : les croquettes qui tombent vers le chat et
+/// la phrase encourageante. État pur, testable sans interface.
+struct RewardState: Equatable {
+    /// Phrases encourageantes — sans émoji (règle du design kawaii v3).
+    static let messages = [
+        "Bravo, rêveuse ! Ton bloc de 45 min est terminé.",
+        "Bien joué : une séance de plus vers 14-15/20.",
+        "Ton bloc est fini, le chat a droit à ses croquettes !",
+        "Bravo ! Tu as tenu tes 45 minutes, c'est ça qui compte."
+    ]
+
+    var isPresented = false
+    var message = RewardState.messages[0]
+
+    /// Ouvre la récompense si le bloc a atteint sa phase Bilan et si l'animation
+    /// n'est pas désactivée dans les réglages (accessibilité).
+    @discardableResult
+    mutating func celebrate(blocTermine: Bool, animationActivee: Bool, sessionsEnregistrees: Int = 0) -> Bool {
+        guard blocTermine, animationActivee else { return false }
+        message = RewardState.messages[max(0, sessionsEnregistrees) % RewardState.messages.count]
+        isPresented = true
+        return true
+    }
+
+    mutating func dismiss() {
+        isPresented = false
+    }
 }
 
 let SYS_PROMPT = """

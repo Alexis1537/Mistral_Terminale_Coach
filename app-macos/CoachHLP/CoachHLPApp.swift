@@ -6,7 +6,7 @@ struct CoachHLPApp: App {
 
     var body: some Scene {
         WindowGroup {
-            ContentView()
+            ContentView(ongletInitial: store.needsOnboarding ? .planning : .session)
                 .environment(store)
                 #if os(macOS)
                 .frame(minWidth: 920, minHeight: 620)
@@ -44,12 +44,23 @@ enum Onglet: String, CaseIterable, Identifiable, Hashable {
 }
 
 struct ContentView: View {
+    let ongletInitial: Onglet
     #if os(macOS)
-    @State private var selection: Onglet? = .session
+    @State private var selection: Onglet?
     #else
     @State private var path: [Onglet] = []
     #endif
+
+    init(ongletInitial: Onglet) {
+        self.ongletInitial = ongletInitial
+        #if os(macOS)
+        _selection = State(initialValue: ongletInitial)
+        #else
+        _path = State(initialValue: ongletInitial == .planning ? [.planning] : [])
+        #endif
+    }
     @Environment(AppStore.self) var store: AppStore
+    @State private var hookTestApplique = false
 
     var navigate: (Onglet) -> Void {
         { onglet in
@@ -62,6 +73,29 @@ struct ContentView: View {
     }
 
     var body: some View {
+        ZStack {
+            navigation
+            if store.reward.isPresented {
+                RewardView(message: store.reward.message) {
+                    store.reward.dismiss()
+                    navigate(.session)
+                }
+            }
+        }
+        .animation(.easeOut(duration: 0.25), value: store.reward.isPresented)
+        .onAppear {
+            // Point d'entrée des tests UI : affiche la récompense au lancement,
+            // sans faire attendre 45 minutes au test. Sans cet argument, rien ne change.
+            guard !hookTestApplique else { return }
+            hookTestApplique = true
+            if ProcessInfo.processInfo.arguments.contains("UITEST_RECOMPENSE") {
+                store.reward.celebrate(blocTermine: true, animationActivee: true)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var navigation: some View {
         #if os(macOS)
         NavigationSplitView {
             List(Onglet.allCases, selection: $selection) { onglet in

@@ -156,6 +156,7 @@ struct DayEditorView: View {
                 Button("Enregistrer") {
                     store.planning[weekday] = DayPlan(heure: heureString(heure), type: type)
                     store.savePlanning()
+                    store.completeOnboarding()
                     dismiss()
                 }
                 .primaryButton()

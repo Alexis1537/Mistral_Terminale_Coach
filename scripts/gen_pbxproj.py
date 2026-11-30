@@ -30,6 +30,7 @@ SOURCES = [
     "VoxtralRealtime.swift",
     "VoiceConversation.swift",
     "CatMascotView.swift",
+    "RewardView.swift",
     "CorpusClient.swift",
     "RessourcesView.swift",
     "SessionView.swift",
