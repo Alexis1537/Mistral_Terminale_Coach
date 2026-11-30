@@ -1,0 +1,216 @@
+import Foundation
+import AVFoundation
+
+// MARK: - Événements de transcription temps réel (ticket #39, A1)
+
+/// Un événement produit par le serveur de transcription temps réel.
+enum RealtimeEvent: Equatable {
+    case partial(String)   // transcription provisoire (le locuteur parle encore)
+    case final(String)     // énoncé complet
+    case error(String)
+}
+
+/// Décode une trame JSON du serveur de transcription temps réel.
+/// Formes acceptées : delta de texte, texte final, erreur ; toute autre trame est ignorée.
+enum RealtimeEventDecoder {
+    static func decode(text: String) -> RealtimeEvent? {
+        guard let data = text.data(using: .utf8),
+              let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
+            return nil
+        }
+        switch json["type"] as? String {
+        case "transcript.text.delta":
+            if let delta = json["delta"] as? String, !delta.isEmpty { return .partial(delta) }
+            return nil
+        case "transcript.text.done", "transcript.text.final":
+            if let texte = json["text"] as? String, !texte.isEmpty { return .final(texte) }
+            return nil
+        case "error":
+            let message = (json["message"] as? String) ?? "erreur realtime inconnue"
+            return .error(message)
+        default:
+            return nil
+        }
+    }
+}
+
+// MARK: - Protocole voisin de CoachAPI, pour pouvoir faker la transcription en test
+
+protocol RealtimeTranscribing: AnyObject {
+    var onEvent: ((RealtimeEvent) -> Void)? { get set }
+    func connect()
+    func sendAudio(_ pcm: Data)
+    func close()
+}
+
+/// Client WebSocket réel de la transcription temps réel Voxtral (audio PCM 16 kHz
+/// mono s16le en trames binaires ; événements JSON reçus en retour).
+final class VoxtralRealtimeClient: NSObject, RealtimeTranscribing, URLSessionWebSocketDelegate {
+    static let endpoint = URL(string: "wss://api.mistral.ai/v1/audio/realtime")!
+
+    var onEvent: ((RealtimeEvent) -> Void)?
+
+    private let apiKey: String
+    private let model: String
+    private var session: URLSession!
+    private var tache: URLSessionWebSocketTask?
+
+    init(apiKey: String, model: String = "voxtral-mini-transcribe-realtime-2602") {
+        self.apiKey = apiKey
+        self.model = model
+        super.init()
+        session = URLSession(configuration: .default, delegate: self, delegateQueue: nil)
+    }
+
+    func connect() {
+        var request = URLRequest(url: Self.endpoint)
+        request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
+        tache = session.webSocketTask(with: request)
+        tache?.resume()
+        recevoir()
+    }
+
+    func sendAudio(_ pcm: Data) {
+        tache?.send(.data(pcm)) { _ in }
+    }
+
+    func close() {
+        tache?.cancel(with: .goingAway, reason: nil)
+        tache = nil
+    }
+
+    private func recevoir() {
+        tache?.receive { [weak self] resultat in
+            guard let self else { return }
+            switch resultat {
+            case .success(let message):
+                if case .string(let texte) = message,
+                   let evenement = RealtimeEventDecoder.decode(text: texte) {
+                    DispatchQueue.main.async { self.onEvent?(evenement) }
+                }
+                self.recevoir()
+            case .failure:
+                break // la tâche est fermée ou le réseau est coupé : rien à réarmer
+            }
+        }
+    }
+}
+
+// MARK: - Capture micro (AVAudioEngine → PCM 16 kHz mono)
+
+/// Capte le micro et convertit chaque tampon en PCM 16 kHz mono s16le,
+/// prêt à être envoyé sur le WebSocket de transcription.
+final class MicrophoneCapture {
+    private let engine = AVAudioEngine()
+    private var convertisseur: AVAudioConverter?
+    private var formatCible: AVAudioFormat?
+
+    var onChunk: ((Data) -> Void)?
+    var onLevel: ((Float, TimeInterval) -> Void)?  // RMS du tampon + sa durée, pour l'endpointing
+
+    func start() throws {
+        let entree = engine.inputNode
+        let formatSource = entree.outputFormat(forBus: 0)
+        guard formatSource.sampleRate > 0, formatSource.channelCount > 0 else {
+            throw MicrophoneCaptureErreur.formatEntreeIndisponible
+        }
+        guard let cible = AVAudioFormat(commonFormat: .pcmFormatFloat32,
+                                        sampleRate: 16000,
+                                        channels: 1,
+                                        interleaved: false) else {
+            throw MicrophoneCaptureErreur.conversionImpossible
+        }
+        guard let convertisseur = AVAudioConverter(from: formatSource, to: cible) else {
+            throw MicrophoneCaptureErreur.conversionImpossible
+        }
+        self.convertisseur = convertisseur
+        entree.installTap(onBus: 0, bufferSize: 4096, format: formatSource) { [weak self] tampon, _ in
+            self?.traiter(tampon)
+        }
+        engine.prepare()
+        do {
+            try engine.start()
+        } catch {
+            entree.removeTap(onBus: 0)
+            throw MicrophoneCaptureErreur.demarrageImpossible(error.localizedDescription)
+        }
+    }
+
+    func stop() {
+        engine.stop()
+        engine.inputNode.removeTap(onBus: 0)
+    }
+
+    private static func rms(of tampon: AVAudioPCMBuffer) -> Float {
+        guard let canal = tampon.floatChannelData?[0] else { return 0 }
+        var somme: Float = 0
+        let n = Int(tampon.frameLength)
+        for i in 0..<n { somme += canal[i] * canal[i] }
+        return (somme / Float(max(n, 1))).squareRoot()
+    }
+
+    private func traiter(_ tampon: AVAudioPCMBuffer) {
+        let rms = Self.rms(of: tampon)
+        onLevel?(rms, Double(tampon.frameLength) / tampon.format.sampleRate)
+        guard let convertisseur, let cible = formatCible else { return }
+        let ratio = cible.sampleRate / tampon.format.sampleRate
+        let capacite = AVAudioFrameCount(Double(tampon.frameLength) * ratio) + 1024
+        guard let sortie = AVAudioPCMBuffer(pcmFormat: cible, frameCapacity: capacite) else { return }
+        var erreur: NSError?
+        convertisseur.convert(to: sortie, error: &erreur) { _, statutSortie in
+            statutSortie.pointee = .haveData
+            return tampon
+        }
+        guard erreur == nil, sortie.frameLength > 0,
+              let flottants = sortie.floatChannelData?[0] else { return }
+        // Float32 → Int16 little-endian (le format attendu sur le fil).
+        var donnees = Data(capacity: Int(sortie.frameLength) * 2)
+        for i in 0..<Int(sortie.frameLength) {
+            var echantillon = Int16(max(-1, min(1, flottants[i])) * Float(Int16.max))
+            withUnsafeBytes(of: &echantillon) { donnees.append(contentsOf: $0) }
+        }
+        onChunk?(donnees)
+    }
+}
+
+enum MicrophoneCaptureErreur: LocalizedError {
+    case formatEntreeIndisponible
+    case conversionImpossible
+    case demarrageImpossible(String)
+
+    var errorDescription: String? {
+        switch self {
+        case .formatEntreeIndisponible: return "Format d'entrée du micro indisponible."
+        case .conversionImpossible: return "Conversion audio 16 kHz impossible."
+        case .demarrageImpossible(let detail): return "Micro indisponible : \(detail)"
+        }
+    }
+}
+
+// MARK: - Endpointing local (détection de silence ~1,2 s)
+
+/// Détecte la fin d'un énoncé : environ 1,2 s de silence après de la parole.
+struct EndpointDetector {
+    var seuilParole: Float = 0.02        // RMS au-dessus duquel il y a de la parole
+    var silenceRequis: TimeInterval = 1.2
+    private(set) var paroleEntendue = false
+    private var silenceCumule: TimeInterval = 0
+
+    /// À appeler pour chaque tampon capté. Renvoie true une fois par énoncé,
+    /// quand le silence requis est atteint après de la parole.
+    mutating func feed(rms: Float, duree: TimeInterval) -> Bool {
+        if rms > seuilParole {
+            paroleEntendue = true
+            silenceCumule = 0
+            return false
+        }
+        guard paroleEntendue else { return false }
+        silenceCumule += duree
+        if silenceCumule >= silenceRequis {
+            paroleEntendue = false
+            silenceCumule = 0
+            return true
+        }
+        return false
+    }
+}

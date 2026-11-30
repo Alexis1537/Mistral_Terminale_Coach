@@ -24,6 +24,12 @@ final class SpeechService {
     private var player: AVAudioPlayer?
     let recognizer = SpeechRecognizerController()
 
+    /// Vrai tant que la synthèse (voix du Mac ou audio TTS) joue — la boucle
+    /// vocale attend la fin avant de réécouter, pour ne pas capter sa propre voix.
+    var isSpeaking: Bool {
+        synth.isSpeaking || (player?.isPlaying ?? false)
+    }
+
     func frenchVoices() -> [VoiceInfo] {
         #if canImport(AppKit)
         return NSSpeechSynthesizer.availableVoices.compactMap { identifier -> VoiceInfo? in

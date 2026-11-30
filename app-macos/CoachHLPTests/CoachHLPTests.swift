@@ -74,6 +74,18 @@ final class CoachHLPTests: XCTestCase {
         }
     }
 
+    /// Attente async pour les tests @MainActor : chaque suspension du test rend
+    /// le main actor aux autres jobs (boucle vocale, pipeline chat), contrairement
+    /// à la version RunLoop ci-dessus qui bloque le fil principal.
+    @MainActor
+    private func attendreAsync(_ condition: @MainActor () -> Bool, timeout: TimeInterval = 5) async {
+        let limite = Date().addingTimeInterval(timeout)
+        while !condition() && Date() < limite {
+            await Task.yield()
+            try? await Task.sleep(nanoseconds: 20_000_000)
+        }
+    }
+
     func testEnvoyerUnMessageProduitUneReponseEtAucuneErreur() {
         let fake = FakeCoachAPI()
         APIMode.override = fake
@@ -120,6 +132,114 @@ final class CoachHLPTests: XCTestCase {
         store.sessions = [SessionEntry(date: Date(), objectif: "obj", competence: "Problématique", note: 12, bilan: "bilan")]
         store.clearSessions()
         XCTAssertTrue(store.sessions.isEmpty)
+    }
+
+    // --- Conversation vocale libre (brief #38, tickets #39-#41) ---
+
+    func testDecodageDesEvenementsRealtimeAvecFixtures() {
+        // Delta de transcription (le serveur diffuse le texte au fil de la parole).
+        XCTAssertEqual(
+            RealtimeEventDecoder.decode(text: #"{"type":"transcript.text.delta","delta":"Bon"}"#),
+            .partial("Bon")
+        )
+        // Énoncé complet.
+        XCTAssertEqual(
+            RealtimeEventDecoder.decode(text: #"{"type":"transcript.text.done","text":"Bonjour coach"}"#),
+            .final("Bonjour coach")
+        )
+        XCTAssertEqual(
+            RealtimeEventDecoder.decode(text: #"{"type":"transcript.text.final","text":"Salut"}"#),
+            .final("Salut")
+        )
+        // Erreur du serveur.
+        XCTAssertEqual(
+            RealtimeEventDecoder.decode(text: #"{"type":"error","message":"quota dépassé"}"#),
+            .error("quota dépassé")
+        )
+        // Trames ignorées : JSON illisible, type inconnu, delta vide.
+        XCTAssertNil(RealtimeEventDecoder.decode(text: "pas du json"))
+        XCTAssertNil(RealtimeEventDecoder.decode(text: #"{"type":"inconnu"}"#))
+        XCTAssertNil(RealtimeEventDecoder.decode(text: #"{"type":"transcript.text.delta","delta":""}"#))
+    }
+
+    func testEndpointingDetecteLaFinDEnonceApresSilence() {
+        var detecteur = EndpointDetector()
+        // Aucune parole entendue : pas d'endpoint, même après un long silence.
+        XCTAssertFalse(detecteur.feed(rms: 0.001, duree: 2.0))
+        // Parole puis silence : un endpoint vers ~1,2 s.
+        XCTAssertFalse(detecteur.feed(rms: 0.5, duree: 0.03))
+        var endpoints = 0
+        for _ in 0..<11 {
+            if detecteur.feed(rms: 0.001, duree: 0.12) { endpoints += 1 }
+        }
+        XCTAssertEqual(endpoints, 1, "un seul endpoint après environ 1,2 s de silence")
+        // Après l'endpoint, il faut de la nouvelle parole pour en déclencher un autre.
+        XCTAssertFalse(detecteur.feed(rms: 0.001, duree: 2.0))
+        XCTAssertFalse(detecteur.feed(rms: 0.5, duree: 0.03))
+        var deuxieme = 0
+        for _ in 0..<11 {
+            if detecteur.feed(rms: 0.001, duree: 0.12) { deuxieme += 1 }
+        }
+        XCTAssertEqual(deuxieme, 1, "un nouvel énoncé peut être endpoint après une nouvelle parole")
+    }
+
+    @MainActor
+    func testBoucleVocaleAvecAPIFictiveProduitUneReponseSansErreur() async {
+        let fake = FakeCoachAPI()
+        APIMode.override = fake
+        let store = AppStore()
+        store.chat = []
+        store.settings.mode = "texte"  // pas de synthèse vocale pendant le test
+        store.voice.fabriqueSource = { _ in FakeUtteranceSource(lignes: ["Bonjour coach"]) }
+
+        store.voice.start(store)
+        await attendreAsync { store.chat.count == 2 && !store.chatSending }
+        XCTAssertEqual(store.chat.first?.role, .user)
+        XCTAssertEqual(store.chat.first?.text, "Bonjour coach", "l'énoncé simulé doit apparaître dans le log de chat")
+        XCTAssertEqual(store.chat.last?.role, .assistant)
+        XCTAssertEqual(store.chat.last?.text, fake.chatReply, "la réponse doit apparaître dans le log de chat")
+        XCTAssertEqual(store.chatError, "", "aucune erreur ne doit être affichée par la boucle vocale")
+
+        // Second tap : la conversation s'arrête proprement.
+        store.voice.stop()
+        await attendreAsync { store.voice.state == .off }
+        XCTAssertEqual(store.voice.state, .off)
+    }
+
+    @MainActor
+    func testBoucleVocaleAvecEchecAPISArreteAvecErreurVisible() async {
+        let fake = FakeCoachAPI()
+        fake.failChat = true
+        APIMode.override = fake
+        let store = AppStore()
+        store.chat = []
+        store.settings.mode = "texte"
+        store.voice.fabriqueSource = { _ in FakeUtteranceSource(lignes: ["Bonjour coach"]) }
+
+        store.voice.start(store)
+        await attendreAsync { store.voice.state == .off && !store.chatError.isEmpty }
+        XCTAssertTrue(store.chatError.contains("API 500"), "l'erreur de l'API doit rester visible dans le chat : \(store.chatError)")
+        XCTAssertEqual(store.chat.count, 1, "le message utilisateur reste, sans réponse fictive")
+    }
+
+    @MainActor
+    func testToggleConversationVocalePasseParLesEtats() async {
+        APIMode.override = FakeCoachAPI()
+        let store = AppStore()
+        store.chat = []
+        store.settings.mode = "texte"
+        // Source lente : le temps de vérifier les états intermédiaires.
+        let source = FakeUtteranceSource(lignes: ["Bonjour coach"])
+        store.voice.fabriqueSource = { _ in source }
+
+        XCTAssertEqual(store.voice.state, .off)
+        store.voice.toggle(store)
+        XCTAssertEqual(store.voice.state, .listening, "après le premier tap, la boucle écoute")
+        await attendreAsync { store.voice.state == .thinking }
+        XCTAssertEqual(store.voice.state, .thinking, "pendant l'appel au coach, l'état est « thinking »")
+        await attendreAsync { store.voice.state == .listening }
+        store.voice.toggle(store)
+        XCTAssertEqual(store.voice.state, .off, "après le second tap, la boucle est arrêtée")
     }
 
     func testChatReelAvecLaCleDuTrousseau() async throws {

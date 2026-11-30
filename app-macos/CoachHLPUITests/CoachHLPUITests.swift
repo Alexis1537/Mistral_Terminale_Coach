@@ -140,6 +140,35 @@ final class CoachHLPUITests: XCTestCase {
         XCTAssertTrue(app.links.firstMatch.waitForExistence(timeout: 5), "les liens des sources doivent être présents")
     }
 
+    func testCoachConversationVocaleToggleDemarreEtArrete() throws {
+        // Brief #38 / ticket #41 : le toggle démarre la boucle (source fictive avec
+        // COACHHLP_FAKE_API=1), un énoncé simulé part dans le chat, la réponse fictive
+        // arrive, le second tap arrête la boucle.
+        let app = lancerAvecAPIFictive()
+        allerA("Coach", app: app)
+        let toggle = app.buttons["voiceToggle"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5), "le bouton « Conversation vocale » doit exister dans l'onglet Coach")
+
+        toggle.tap()
+        let indicateur = app.descendants(matching: .any).matching(identifier: "voiceState").firstMatch
+        XCTAssertTrue(indicateur.waitForExistence(timeout: 5), "l'indicateur d'état (listening/thinking/speaking) doit apparaître après le premier tap")
+        XCTAssertTrue(
+            app.staticTexts["Bonjour coach"].firstMatch.waitForExistence(timeout: 10),
+            "l'énoncé simulé doit apparaître dans le log de chat"
+        )
+        XCTAssertTrue(
+            app.staticTexts["Réponse fictive du coach (test)."].firstMatch.waitForExistence(timeout: 10),
+            "la réponse du coach doit apparaître dans le log de chat"
+        )
+        aucuneErreur(app, "aucune bannière d'erreur ne doit apparaître pendant la conversation vocale fictive")
+
+        app.buttons["voiceToggle"].tap()
+        XCTAssertFalse(
+            indicateur.waitForExistence(timeout: 3),
+            "l'indicateur d'état doit disparaître après le second tap (boucle arrêtée)"
+        )
+    }
+
     func testReglagesVerifierLaCleRenvoieValide() throws {
         let app = lancerAvecAPIFictive()
         allerA("Réglages", app: app)

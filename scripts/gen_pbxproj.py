@@ -27,6 +27,8 @@ SOURCES = [
     "MistralAPI.swift",
     "OCRService.swift",
     "Speech.swift",
+    "VoxtralRealtime.swift",
+    "VoiceConversation.swift",
     "CatMascotView.swift",
     "CorpusClient.swift",
     "RessourcesView.swift",

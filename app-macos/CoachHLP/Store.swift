@@ -14,6 +14,7 @@ final class AppStore {
     var lastPromptForCopy = ""
 
     let speech = SpeechService()
+    let voice = VoiceConversationController()
 
     private let defaults = UserDefaults.standard
 
