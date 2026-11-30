@@ -50,6 +50,7 @@ struct ContentView: View {
     @State private var path: [Onglet] = []
     #endif
     @Environment(AppStore.self) var store: AppStore
+    @State private var hookTestApplique = false
 
     var navigate: (Onglet) -> Void {
         { onglet in
@@ -62,6 +63,29 @@ struct ContentView: View {
     }
 
     var body: some View {
+        ZStack {
+            navigation
+            if store.reward.isPresented {
+                RewardView(message: store.reward.message) {
+                    store.reward.dismiss()
+                    navigate(.session)
+                }
+            }
+        }
+        .animation(.easeOut(duration: 0.25), value: store.reward.isPresented)
+        .onAppear {
+            // Point d'entrée des tests UI : affiche la récompense au lancement,
+            // sans faire attendre 45 minutes au test. Sans cet argument, rien ne change.
+            guard !hookTestApplique else { return }
+            hookTestApplique = true
+            if ProcessInfo.processInfo.arguments.contains("UITEST_RECOMPENSE") {
+                store.reward.celebrate(blocTermine: true, animationActivee: true)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var navigation: some View {
         #if os(macOS)
         NavigationSplitView {
             List(Onglet.allCases, selection: $selection) { onglet in

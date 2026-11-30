@@ -9,13 +9,14 @@ final class AppStore {
     var checklist: [Bool]
     var settings: Settings
     var extraits: [ManuelExtrait]
+    var reward = RewardState()
     var chatSending = false
     var chatError = ""
     var lastPromptForCopy = ""
 
     let speech = SpeechService()
 
-    private let defaults = UserDefaults.standard
+    private let defaults: UserDefaults
 
     private var encoder: JSONEncoder {
         let e = JSONEncoder()
@@ -29,7 +30,8 @@ final class AppStore {
         return d
     }
 
-    init() {
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
         sessions = []
         chat = []
         planning = [:]
@@ -67,9 +69,17 @@ final class AppStore {
         saveExtraits()
     }
 
-    func addSession(objectif: String, competence: String, note: Double?, bilan: String) {
+    /// Enregistre le bilan du bloc. `blocTermine` est vrai quand le minuteur a
+    /// atteint la phase Bilan : la récompense de fin de session s'affiche alors,
+    /// sauf si l'animation est désactivée dans les réglages (accessibilité).
+    func addSession(objectif: String, competence: String, note: Double?, bilan: String, blocTermine: Bool = false) {
         sessions.append(SessionEntry(date: Date(), objectif: objectif, competence: competence, note: note, bilan: bilan))
         saveSessions()
+        reward.celebrate(
+            blocTermine: blocTermine,
+            animationActivee: settings.animationRecompense,
+            sessionsEnregistrees: sessions.count
+        )
     }
 
     func exportCarnetJSON() -> Data {
@@ -88,6 +98,7 @@ final class AppStore {
         checklist = [Bool](repeating: false, count: CHECKLIST_ITEMS.count)
         settings = Settings()
         extraits = []
+        reward = RewardState()
         ["sessions", "chat", "planning", "checklist", "settings", "extraits"].forEach {
             defaults.removeObject(forKey: "coachHLP." + $0)
         }

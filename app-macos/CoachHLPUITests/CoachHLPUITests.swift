@@ -38,4 +38,33 @@ final class CoachHLPUITests: XCTestCase {
             "le retour à la liste racine a échoué"
         )
     }
+
+    // F12 — récompense de fin de bloc (issue #14) : la vue s'ouvre avec l'argument
+    // de lancement dédié (on ne fait pas attendre 45 minutes au test).
+    func testLaRecompenseDeFinDeBlocAfficheLaMascotteEtSeFerme() throws {
+        let app = XCUIApplication()
+        app.launchArguments += ["UITEST_RECOMPENSE"]
+        app.launch()
+
+        let fermer = app.buttons["recompense.fermer"]
+        XCTAssertTrue(fermer.waitForExistence(timeout: 10), "bouton « Retour à la session » introuvable")
+        XCTAssertTrue(app.staticTexts["Bloc terminé !"].exists, "titre de la récompense absent")
+        XCTAssertTrue(
+            app.descendants(matching: .any)["recompense.mascotte"].firstMatch.exists,
+            "mascotte du chat absente de la vue récompense"
+        )
+
+        fermer.tap()
+        let disparue = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "exists == false"), object: fermer
+        )
+        XCTAssertEqual(
+            XCTWaiter().wait(for: [disparue], timeout: 5), .completed,
+            "la récompense ne se ferme pas"
+        )
+        XCTAssertTrue(
+            app.staticTexts["Bonjour, rêveuse !"].waitForExistence(timeout: 5),
+            "fermer la récompense ne ramène pas à l'onglet Session"
+        )
+    }
 }
