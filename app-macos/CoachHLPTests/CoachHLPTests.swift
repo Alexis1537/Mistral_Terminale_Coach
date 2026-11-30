@@ -494,7 +494,7 @@ final class CoachHLPTests: XCTestCase {
         store.voice.fabriqueSource = { _ in FakeUtteranceSource(lignes: ["Bonjour coach"]) }
         store.voice.start(store)
         await attendreAsync { !store.voice.voiceError.isEmpty }
-        XCTAssertTrue(store.voiceError.contains("clé API"), "sans clé, la boucle vocale doit le dire : \(store.voice.voiceError)")
+        XCTAssertTrue(store.voice.voiceError.contains("clé API"), "sans clé, la boucle vocale doit le dire : \(store.voice.voiceError)")
         XCTAssertEqual(store.chat.count, 1, "le message utilisateur reste journalisé dans le chat")
         store.voice.stop()
         await attendreAsync { store.voice.state == .off }
