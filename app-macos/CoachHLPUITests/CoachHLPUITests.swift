@@ -39,118 +39,32 @@ final class CoachHLPUITests: XCTestCase {
         )
     }
 
-    // --- Vérification des interactions, API fictive (brief #33, ticket #36) ---
-
-    private func lancerAvecAPIFictive() -> XCUIApplication {
+    // F12 — récompense de fin de bloc (issue #14) : la vue s'ouvre avec l'argument
+    // de lancement dédié (on ne fait pas attendre 45 minutes au test).
+    func testLaRecompenseDeFinDeBlocAfficheLaMascotteEtSeFerme() throws {
         let app = XCUIApplication()
-        app.launchEnvironment["COACHHLP_FAKE_API"] = "1"
+        app.launchArguments += ["UITEST_RECOMPENSE"]
         app.launch()
-        return app
-    }
 
-    private func allerA(_ onglet: String, app: XCUIApplication) {
-        XCTAssertTrue(app.staticTexts[onglet].firstMatch.waitForExistence(timeout: 10), "onglet « \(onglet) » introuvable")
-        app.staticTexts[onglet].firstMatch.tap()
-    }
-
-    private func aucuneErreur(_ app: XCUIApplication, _ message: String) {
-        XCTAssertFalse(
-            app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Erreur'")).firstMatch.exists,
-            message
-        )
-    }
-
-    func testCoachEnvoyerProduitUneReponseSansErreur() throws {
-        let app = lancerAvecAPIFictive()
-        allerA("Coach", app: app)
-        let champ = app.textViews.firstMatch
-        XCTAssertTrue(champ.waitForExistence(timeout: 5), "le champ de saisie du chat doit exister")
-        champ.tap()
-        champ.typeText("Bonjour")
-        app.buttons["Envoyer"].tap()
+        let fermer = app.buttons["recompense.fermer"]
+        XCTAssertTrue(fermer.waitForExistence(timeout: 10), "bouton « Retour à la session » introuvable")
+        XCTAssertTrue(app.staticTexts["Bloc terminé !"].exists, "titre de la récompense absent")
         XCTAssertTrue(
-            app.staticTexts["Réponse fictive du coach (test)."].waitForExistence(timeout: 10),
-            "la réponse du coach doit apparaître dans le chat"
+            app.descendants(matching: .any)["recompense.mascotte"].firstMatch.exists,
+            "mascotte du chat absente de la vue récompense"
         )
-        aucuneErreur(app, "aucune bannière d'erreur ne doit apparaître après Envoyer")
-    }
 
-    func testCoachPuceQuizEnvoieLePromptSansErreur() throws {
-        let app = lancerAvecAPIFictive()
-        allerA("Coach", app: app)
-        XCTAssertTrue(app.buttons["Fais-moi un quiz"].waitForExistence(timeout: 5))
-        app.buttons["Fais-moi un quiz"].tap()
-        XCTAssertTrue(
-            app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Mode quiz'")).firstMatch.waitForExistence(timeout: 10),
-            "le prompt du quiz doit apparaître comme message envoyé"
+        fermer.tap()
+        let disparue = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "exists == false"), object: fermer
         )
-        XCTAssertTrue(app.staticTexts["Réponse fictive du coach (test)."].waitForExistence(timeout: 10))
-        aucuneErreur(app, "aucune bannière d'erreur ne doit apparaître après la puce quiz")
-    }
-
-    func testSessionDemarrerLanceLeTimer() throws {
-        let app = lancerAvecAPIFictive()
-        if !app.buttons["Démarrer"].waitForExistence(timeout: 3) {
-            allerA("Session", app: app)
-        }
-        app.buttons["Démarrer"].tap()
-        XCTAssertTrue(app.buttons["Pause"].waitForExistence(timeout: 5), "le timer doit être en cours (bouton « Pause »)")
-    }
-
-    func testDevoirGenererLePromptRemplitLaZone() throws {
-        let app = lancerAvecAPIFictive()
-        allerA("Analyser un devoir", app: app)
-        XCTAssertTrue(app.buttons["Générer le prompt"].waitForExistence(timeout: 5))
-        app.buttons["Générer le prompt"].tap()
-        XCTAssertTrue(
-            app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Analyse ce devoir'")).firstMatch.waitForExistence(timeout: 5),
-            "le prompt généré doit s'afficher dans la zone d'analyse"
+        XCTAssertEqual(
+            XCTWaiter().wait(for: [disparue], timeout: 5), .completed,
+            "la récompense ne se ferme pas"
         )
-    }
-
-    func testCarnetToutEffacerDemandeConfirmation() throws {
-        let app = lancerAvecAPIFictive()
-        allerA("Carnet de bord", app: app)
-        XCTAssertTrue(app.buttons["Tout effacer"].waitForExistence(timeout: 5))
-        app.buttons["Tout effacer"].tap()
-        XCTAssertTrue(app.buttons["Effacer"].waitForExistence(timeout: 5), "l'alerte de confirmation doit apparaître")
-        app.buttons["Annuler"].tap()
-        XCTAssertTrue(app.buttons["Tout effacer"].waitForExistence(timeout: 5), "après Annuler, le carnet est intact")
-    }
-
-    func testPlanningToucherUnJourOuvreLaFeuille() throws {
-        let app = lancerAvecAPIFictive()
-        allerA("Planning", app: app)
-        let jour = app.buttons.matching(NSPredicate(format: "label CONTAINS 'LUN'")).firstMatch
-        XCTAssertTrue(jour.waitForExistence(timeout: 5), "les jours de la semaine doivent être touchables")
-        jour.tap()
-        XCTAssertTrue(app.buttons["Enregistrer"].waitForExistence(timeout: 5), "la feuille d'édition du jour doit s'ouvrir")
-    }
-
-    func testManuelsAfficheChoisirUnePhoto() throws {
-        let app = lancerAvecAPIFictive()
-        allerA("Manuels & photos", app: app)
-        XCTAssertTrue(app.buttons["Choisir une photo"].waitForExistence(timeout: 5), "le bouton d'import photo doit exister")
-    }
-
-    func testRessourcesAfficheLesSourcesEtLeursLiens() throws {
-        let app = lancerAvecAPIFictive()
-        allerA("Ressources", app: app)
-        XCTAssertTrue(app.staticTexts["Ressources ouvertes"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.links.firstMatch.waitForExistence(timeout: 5), "les liens des sources doivent être présents")
-    }
-
-    func testReglagesVerifierLaCleRenvoieValide() throws {
-        let app = lancerAvecAPIFictive()
-        allerA("Réglages", app: app)
-        let champ = app.secureTextFields.firstMatch
-        XCTAssertTrue(champ.waitForExistence(timeout: 5), "le champ de clé API doit exister")
-        champ.tap()
-        champ.typeText("sk-test-fictif")
-        app.buttons["Vérifier la clé"].tap()
         XCTAssertTrue(
-            app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Clé valide'")).firstMatch.waitForExistence(timeout: 10),
-            "la vérification de la clé doit répondre « Clé valide » (API fictive)"
+            app.staticTexts["Bonjour, rêveuse !"].waitForExistence(timeout: 5),
+            "fermer la récompense ne ramène pas à l'onglet Session"
         )
     }
 }

@@ -13,6 +13,9 @@ final class SessionTimer {
     var progress: Double {
         Double(phase.duree - remaining) / Double(phase.duree)
     }
+    /// Vrai quand le bloc a atteint sa dernière phase (Bilan) : c'est le moment
+    /// où la récompense de fin de session peut s'afficher (F12).
+    var blocTermine: Bool { phase == .bilan }
 
     func toggle() {
         running ? pause() : start()
@@ -183,7 +186,10 @@ struct SessionView: View {
                     .frame(width: 120)
                 Button("Enregistrer dans le carnet de bord") {
                     let parsed = Double(note.replacingOccurrences(of: ",", with: "."))
-                    store.addSession(objectif: objectif, competence: competence, note: parsed, bilan: bilan)
+                    store.addSession(
+                        objectif: objectif, competence: competence, note: parsed, bilan: bilan,
+                        blocTermine: timer.blocTermine
+                    )
                     saveMessage = "Session enregistrée. Bravo pour ce bloc !"
                     objectif = ""
                     bilan = ""
