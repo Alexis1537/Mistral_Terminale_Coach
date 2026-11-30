@@ -1,0 +1,185 @@
+import SwiftUI
+
+struct ReglagesView: View {
+    @Environment(AppStore.self) var store: AppStore
+    @State private var apiKeyInput = ""
+    @State private var keyMessage = ""
+    @State private var checking = false
+    @State private var testMessage = ""
+    @State private var showWipe = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                CatMascotView(size: 60)
+                Text("Réglages").displayFont(19, .bold)
+            }
+            .card()
+
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Confort et voix").font(.system(size: 17, weight: .bold))
+                Toggle("Confort de lecture (police adaptée, texte plus grand et plus espacé)", isOn: Binding(
+                    get: { store.settings.confort },
+                    set: { store.settings.confort = $0; store.saveSettings() }
+                ))
+                Divider()
+                Text("Moteur de voix du coach").foregroundColor(AppTheme.muted).font(.subheadline)
+                Picker("Moteur de voix", selection: Binding(
+                    get: { store.settings.tts },
+                    set: { store.settings.tts = $0; store.saveSettings() }
+                )) {
+                    Text("Voix du Mac (hors ligne, gratuit)").tag("mac")
+                    Text("Voxtral — Mistral (en ligne, voix très naturelle)").tag("voxtral")
+                }
+                .pickerStyle(.menu)
+                if store.settings.tts == "voxtral" {
+                    Picker("Voix Voxtral", selection: Binding(
+                        get: { store.settings.voxtralVoice },
+                        set: { store.settings.voxtralVoice = $0; store.saveSettings() }
+                    )) {
+                        Text("Marie").tag("voice_592")
+                        Text("Camille").tag("voice_3141")
+                        Text("Manon").tag("voice_3137")
+                        Text("Léa").tag("voice_589")
+                    }
+                    .pickerStyle(.menu)
+                } else {
+                    Picker("Voix du coach (voix françaises du Mac)", selection: Binding(
+                        get: { store.settings.voiceName },
+                        set: { store.settings.voiceName = $0; store.saveSettings() }
+                    )) {
+                        ForEach(store.speech.frenchVoices(), id: \.id) { voice in
+                            Text("\(voice.name) (\(voice.language))").tag(voice.name)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                    Text("Vitesse de la voix : \(String(format: "%.2f", store.settings.rate))")
+                        .foregroundColor(AppTheme.muted).font(.subheadline)
+                    Slider(value: Binding(
+                        get: { store.settings.rate },
+                        set: { store.settings.rate = $0; store.saveSettings() }
+                    ), in: 0.8...1.2, step: 0.05)
+                }
+                Button("Tester la voix") {
+                    testMessage = ""
+                    store.speech.speak("Bonjour ! Je suis ton coach HLP. On travaille quoi aujourd'hui ?", settings: store.settings, apiKey: KeychainHelper.load())
+                }
+                .secondaryButton()
+                if !testMessage.isEmpty {
+                    Text(testMessage).font(.footnote).foregroundColor(AppTheme.warn)
+                }
+                Text("Si Voxtral échoue (pas de clé API, ou hors ligne), l'app se replie automatiquement sur une voix du Mac.")
+                    .font(.footnote).foregroundColor(AppTheme.muted)
+                Divider()
+                Text("Mode de conversation par défaut").foregroundColor(AppTheme.muted).font(.subheadline)
+                Picker("Mode", selection: Binding(
+                    get: { store.settings.mode },
+                    set: { store.settings.mode = $0; store.saveSettings() }
+                )) {
+                    Text("Écrire").tag("texte")
+                    Text("Parler").tag("vocal")
+                }
+                .pickerStyle(.segmented)
+            }
+            .card()
+
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Connexion directe à Mistral (optionnel)").font(.system(size: 17, weight: .bold))
+                Text("Colle ici ta propre clé API Mistral (console.mistral.ai). Elle est stockée uniquement dans le trousseau de ce Mac et n'est jamais écrite dans le dépôt.")
+                    .font(.footnote).foregroundColor(AppTheme.muted)
+                SecureField("sk-…", text: $apiKeyInput)
+                    .textFieldStyle(.roundedBorder)
+                Picker("Modèle", selection: Binding(
+                    get: { store.settings.model },
+                    set: { store.settings.model = $0; store.saveSettings() }
+                )) {
+                    Text("mistral-large-4-0 — Large 4 (recommandé)").tag("mistral-large-4-0")
+                    Text("mistral-large-latest").tag("mistral-large-latest")
+                    Text("mistral-medium-latest").tag("mistral-medium-latest")
+                    Text("magistral-medium-latest (raisonnement)").tag("magistral-medium-latest")
+                }
+                .pickerStyle(.menu)
+                Text("OCR des documents (photos, scans, PDF de corrigés)").foregroundColor(AppTheme.muted).font(.subheadline)
+                Picker("OCR", selection: Binding(
+                    get: { store.settings.ocr },
+                    set: { store.settings.ocr = $0; store.saveSettings() }
+                )) {
+                    Text("Auto : Mistral OCR si clé API, sinon Vision local").tag("auto")
+                    Text("Mistral OCR (cloud, mistral-ocr-latest — showcase)").tag("mistral")
+                    Text("Vision (100 % on-device, hors ligne)").tag("vision")
+                }
+                .pickerStyle(.menu)
+                Text("Mistral OCR extrait le markdown des pages (corrigés, manuels, PDF) ; en cas d'échec ou hors ligne, repli automatique sur Vision.").font(.footnote).foregroundColor(AppTheme.muted)
+                HStack(spacing: 10) {
+                    Button("Enregistrer localement") {
+                        let key = apiKeyInput.trimmingCharacters(in: .whitespacesAndNewlines)
+                        if key.isEmpty {
+                            KeychainHelper.delete()
+                            keyMessage = "Clé supprimée — l'app repasse en mode copier-coller vers Le Chat."
+                        } else {
+                            do {
+                                try KeychainHelper.save(key)
+                                keyMessage = "Clé enregistrée dans le trousseau de ce Mac uniquement : \(maskKey(key))"
+                            } catch {
+                                keyMessage = "Erreur trousseau : \(error.localizedDescription)"
+                            }
+                        }
+                    }
+                    .primaryButton()
+                    Button(checking ? "Vérification…" : "Vérifier la clé") {
+                        let key = apiKeyInput.trimmingCharacters(in: .whitespacesAndNewlines)
+                        guard !key.isEmpty else {
+                            keyMessage = "Aucune clé à vérifier — colle-la d'abord."
+                            return
+                        }
+                        checking = true
+                        Task {
+                            do {
+                                let ok = try await MistralClient(apiKey: key, model: store.settings.model).checkKey()
+                                await MainActor.run {
+                                    checking = false
+                                    keyMessage = ok ? "Clé valide (API Mistral atteinte)." : "Clé refusée par l'API."
+                                }
+                            } catch {
+                                await MainActor.run {
+                                    checking = false
+                                    keyMessage = "Vérification impossible : \(error.localizedDescription)"
+                                }
+                            }
+                        }
+                    }
+                    .secondaryButton()
+                    .disabled(checking)
+                }
+                if !keyMessage.isEmpty {
+                    Text(keyMessage).font(.footnote).foregroundColor(AppTheme.muted)
+                }
+            }
+            .card()
+
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Données").font(.system(size: 17, weight: .bold))
+                Text("Chat, carnet de bord et réglages sont stockés uniquement sur ce Mac (UserDefaults + trousseau).")
+                    .font(.footnote).foregroundColor(AppTheme.muted)
+                Button("Tout effacer sur cet appareil") { showWipe = true }.dangerButton()
+            }
+            .card()
+        }
+        .onAppear {
+            if let key = KeychainHelper.load() {
+                apiKeyInput = key
+                keyMessage = "Clé enregistrée localement : \(maskKey(key)) (premiers/derniers caractères seulement)"
+            }
+        }
+        .alert("Tout effacer sur cet appareil ?", isPresented: $showWipe) {
+            Button("Annuler", role: .cancel) {}
+            Button("Tout effacer", role: .destructive) {
+                store.wipeAll()
+                apiKeyInput = ""
+                keyMessage = "Données effacées."
+            }
+        } message: {
+            Text("Chat, carnet, planning, checklist, réglages et clé API seront supprimés de ce Mac.")
+        }
+    }
+}

@@ -10,6 +10,12 @@ Objectif : progresser d'environ 10/20 vers 14-15/20 en travaillant la méthode.
 
 - `index.html` — l'application web (un seul fichier, aucune installation, fonctionne hors ligne)
 - `PROMPT_SYSTEME.md` — le prompt système à épingler dans le projet Le Chat
+- `app-macos/` — l'application native **Swift/SwiftUI** (macOS 14+ et iPhone 15 / iOS 17+) :
+  projet Xcode, sources multiplateformes, `SPECIFICATION.md` (direction produit de Claudia +
+  exigences testables), `README.md` (lancement zéro terminal)
+- `scripts/setup-local-macos.sh` — installe une **session locale** du projet sur un Mac
+  (dossier `~/Developer/Mistral HLP Coach` par défaut, branche `vibe/swift-macos-app-600e3a`)
+- `scripts/gen_pbxproj.py` — régénère le projet Xcode de `app-macos/` si besoin
 
 ## Utilisation
 
@@ -21,6 +27,30 @@ Objectif : progresser d'environ 10/20 vers 14-15/20 en travaillant la méthode.
    cliquer sur « Copier le prompt », puis coller ce prompt dans le projet Le Chat.
 5. Onglet « Carnet de bord » : enregistrer chaque session (objectif, compétence, note, bilan)
    pour visualiser la progression vers 14-15/20.
+
+## Application native Mac / iPhone (branche `vibe/swift-macos-app-600e3a`)
+
+En parallèle de la version web, une version **native Swift** existe dans `app-macos/` :
+mêmes fonctionnalités (session 45 min, coach texte/vocal, analyse de devoir, carnet de
+bord, planning, méthode, réglages), design kawaii v3 choisi par Claudia, une seule base de
+code pour **Mac (macOS 14+)** et **iPhone 15 (iOS 17+)**. La spécification produit/technique
+et les tickets TDD sont dans `app-macos/SPECIFICATION.md` (issues GitHub `app-native`/`tdd`).
+Lancement : ouvrir `app-macos/CoachHLP.xcodeproj` dans Xcode, bouton ▶. Voir
+[`app-macos/README.md`](app-macos/README.md).
+
+## Session locale sur Mac
+
+**Premier lancement** (le dossier `~/Developer/Mistral HLP Coach` est vide, le script n'y est pas encore) :
+
+```bash
+cd ~/Developer
+git clone --branch vibe/swift-macos-app-600e3a https://github.com/Alexis1537/Mistral_Terminale_Coach.git "Mistral HLP Coach"
+cd "Mistral HLP Coach" && vibe   # session Vibe locale, déjà sur la bonne branche
+```
+
+**Mises à jour ultérieures** : `bash scripts/setup-local-macos.sh` (depuis le dossier, ou avec le chemin en argument).
+
+Astuce : `vibe` ne prend **pas** de branche en argument (`vibe vibe/...` provoque une erreur) — on choisit la branche avec `git checkout vibe/swift-macos-app-600e3a` avant de lancer `vibe` ; un texte après `vibe` est le prompt initial (ex. `vibe "résume la spec"`).
 
 ## Confidentialité
 
