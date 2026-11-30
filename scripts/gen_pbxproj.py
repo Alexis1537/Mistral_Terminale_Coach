@@ -56,6 +56,8 @@ products_group = uid("group:Products")
 app_ref = uid("fileref:CoachHLP.app")
 tests_ref = uid("fileref:CoachHLPTests.xctest")
 uitests_ref = uid("fileref:CoachHLPUITests.xctest")
+assets_ref = uid("fileref:Assets.xcassets")
+bf_assets = uid("buildfile:Assets.xcassets")
 xctest_fw = uid("fileref:XCTest.framework")
 xcuitest_fw = uid("fileref:XCUIAutomation.framework")
 
@@ -132,6 +134,7 @@ for bf, fr, name in test_build_files:
     w(f"\t\t{bf} /* {name} in Sources */ = {{isa = PBXBuildFile; fileRef = {fr} /* {name} */; }};")
 for bf, fr, name in ui_build_files:
     w(f"\t\t{bf} /* {name} in Sources */ = {{isa = PBXBuildFile; fileRef = {fr} /* {name} */; }};")
+w(f"\t\t{bf_assets} /* Assets.xcassets in Resources */ = {{isa = PBXBuildFile; fileRef = {assets_ref} /* Assets.xcassets */; }};")
 w(f"\t\t{bf_xctest} /* XCTest.framework in Frameworks */ = {{isa = PBXBuildFile; fileRef = {xctest_fw} /* XCTest.framework */; }};")
 w(f"\t\t{bf_xcuitest} /* XCUIAutomation.framework in Frameworks */ = {{isa = PBXBuildFile; fileRef = {xcuitest_fw} /* XCUIAutomation.framework */; }};")
 w("/* End PBXBuildFile section */")
@@ -153,6 +156,7 @@ for fr, name in app_file_refs + test_file_refs + ui_file_refs:
 w(f"\t\t{app_ref} /* CoachHLP.app */ = {{isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = CoachHLP.app; sourceTree = BUILT_PRODUCTS_DIR; }};")
 w(f"\t\t{tests_ref} /* CoachHLPTests.xctest */ = {{isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = CoachHLPTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; }};")
 w(f"\t\t{uitests_ref} /* CoachHLPUITests.xctest */ = {{isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = CoachHLPUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; }};")
+w(f"\t\t{assets_ref} /* Assets.xcassets */ = {{isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = \"<group>\"; }};")
 w(f"\t\t{xctest_fw} /* XCTest.framework */ = {{isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = XCTest.framework; path = System/Library/Frameworks/XCTest.framework; sourceTree = SDKROOT; }};")
 w(f"\t\t{xcuitest_fw} /* XCUIAutomation.framework */ = {{isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = XCUIAutomation.framework; path = Developer/Library/Frameworks/XCUIAutomation.framework; sourceTree = PLATFORM_DIR; }};")
 w("/* End PBXFileReference section */")
@@ -199,6 +203,7 @@ w("\t\t\tisa = PBXGroup;")
 w("\t\t\tchildren = (")
 for fr, name in app_file_refs:
     w(f"\t\t\t\t{fr} /* {name} */,")
+w(f"\t\t\t\t{assets_ref} /* Assets.xcassets */,")
 w("\t\t\t);")
 w("\t\t\tpath = CoachHLP;")
 w("\t\t\tsourceTree = \"<group>\";")
@@ -280,11 +285,13 @@ w("\t\t};")
 w("/* End PBXProject section */")
 w("")
 w("/* Begin PBXResourcesBuildPhase section */")
-for ph in (res_app, res_tests, res_ui):
+for ph, files in ((res_app, [bf_assets]), (res_tests, []), (res_ui, [])):
     w(f"\t\t{ph} /* Resources */ = {{")
     w("\t\t\tisa = PBXResourcesBuildPhase;")
     w("\t\t\tbuildActionMask = 2147483647;")
     w("\t\t\tfiles = (")
+    for bf in files:
+        w(f"\t\t\t\t{bf} /* Assets.xcassets in Resources */,")
     w("\t\t\t);")
     w("\t\t\trunOnlyForDeploymentPostprocessing = 0;")
     w("\t\t};")
@@ -369,6 +376,7 @@ app_settings = [
     ("CURRENT_PROJECT_VERSION", "1"),
     ("DEVELOPMENT_TEAM", "\"\""),
     ("GENERATE_INFOPLIST_FILE", "YES"),
+    ("ASSETCATALOG_COMPILER_APPICON_NAME", "AppIcon"),
     ("INFOPLIST_KEY_CFBundleDisplayName", "\"Coach HLP\""),
     ("INFOPLIST_KEY_LSMinimumSystemVersion", "14.0"),
     ("INFOPLIST_KEY_NSCameraUsageDescription", CAMERA),
@@ -407,6 +415,7 @@ tests_settings = [
     ("\"BUNDLE_LOADER[sdk=macosx*]\"", "\"$(TEST_HOST)\""),
     ("CODE_SIGN_STYLE", "Automatic"),
     ("GENERATE_INFOPLIST_FILE", "YES"),
+    ("ASSETCATALOG_COMPILER_APPICON_NAME", "AppIcon"),
     ("IPHONEOS_DEPLOYMENT_TARGET", "17.0"),
     ("LD_RUNPATH_SEARCH_PATHS", "(\n\t\t\t\t\t\"$(inherited)\",\n\t\t\t\t\t\"@executable_path/../Frameworks\",\n\t\t\t\t\t\"@loader_path/../Frameworks\",\n\t\t\t\t)"),
     ("MACOSX_DEPLOYMENT_TARGET", "14.0"),
@@ -430,6 +439,7 @@ conf(tests_rel, "Release", tests_settings + [
 ui_settings = [
     ("CODE_SIGN_STYLE", "Automatic"),
     ("GENERATE_INFOPLIST_FILE", "YES"),
+    ("ASSETCATALOG_COMPILER_APPICON_NAME", "AppIcon"),
     ("IPHONEOS_DEPLOYMENT_TARGET", "17.0"),
     ("PRODUCT_BUNDLE_IDENTIFIER", "\"com.alexisarmstrong.coachhlp.uitests\""),
     ("PRODUCT_NAME", "\"$(TARGET_NAME)\""),

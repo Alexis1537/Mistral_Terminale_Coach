@@ -101,3 +101,12 @@ Voir `PARITE-WEB-NATIF.md` (méthode de suivi de sa branche + tableau web ↔ na
 ```bash
 python3 scripts/gen_pbxproj.py
 ```
+
+## Icône de l'app (macOS + iPhone)
+
+L'icône est la mascotte chat de Claudia (`design/chat-mascotte.svg`, branche PR #1),
+aplatie sur fond crème (pas de transparence — exigé par Apple). Les PNG de toutes les
+tailles vivent dans `CoachHLP/Assets.xcassets/AppIcon.appiconset/` ; pour régénérer :
+rendre le SVG en 1024×1024 (qlmanage), aplatir sur `#FFF3D6` (PIL), puis redimensionner
+chaque taille. `ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon` est posé dans le projet
+généré — sans lui, actool ne produit pas `AppIcon.icns`.

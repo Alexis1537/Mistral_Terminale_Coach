@@ -31,6 +31,7 @@
 		EF91D017C62E0D75B6BD017D /* ReglagesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 09D5065ECE50E18A7AEF7292 /* ReglagesView.swift */; };
 		42F30DBF8459BD489129AB3D /* CoachHLPTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C6C2448BD4F44070E3035C9 /* CoachHLPTests.swift */; };
 		16BC965C0FAF75B55E29AACD /* CoachHLPUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E79879420FA99C66AD77A9D /* CoachHLPUITests.swift */; };
+		F977B5866BD59AB72CA43522 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = E3FF716F6638650CCEACEBF0 /* Assets.xcassets */; };
 		6CD443A8E22F682905DAFD0E /* XCTest.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 7D5E0EBF028964753E6F6065 /* XCTest.framework */; };
 		67B37ABF6CF0C785E3B6CA29 /* XCUIAutomation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 41C71CCC8AB8B6E6178DBF58 /* XCUIAutomation.framework */; };
 /* End PBXBuildFile section */
@@ -78,6 +79,7 @@
 		094CFDE95D59FD3F22038139 /* CoachHLP.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = CoachHLP.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		5B6B3C77B5115E5706F6E2D7 /* CoachHLPTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = CoachHLPTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		1C26BABCCBFC3466144BA0E1 /* CoachHLPUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = CoachHLPUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		E3FF716F6638650CCEACEBF0 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		7D5E0EBF028964753E6F6065 /* XCTest.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = XCTest.framework; path = System/Library/Frameworks/XCTest.framework; sourceTree = SDKROOT; };
 		41C71CCC8AB8B6E6178DBF58 /* XCUIAutomation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = XCUIAutomation.framework; path = Developer/Library/Frameworks/XCUIAutomation.framework; sourceTree = PLATFORM_DIR; };
 /* End PBXFileReference section */
@@ -153,6 +155,7 @@
 				9ECBD231EFE22144C86223C9 /* PlanningView.swift */,
 				F4189885F19D9CADE35E40D2 /* PhotosManuelView.swift */,
 				09D5065ECE50E18A7AEF7292 /* ReglagesView.swift */,
+				E3FF716F6638650CCEACEBF0 /* Assets.xcassets */,
 			);
 			path = CoachHLP;
 			sourceTree = "<group>";
@@ -265,6 +268,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				F977B5866BD59AB72CA43522 /* Assets.xcassets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -392,6 +396,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = YES;
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				INFOPLIST_KEY_CFBundleDisplayName = "Coach HLP";
 				INFOPLIST_KEY_LSMinimumSystemVersion = 14.0;
 				INFOPLIST_KEY_NSCameraUsageDescription = "La caméra sert à photographier les pages du manuel ou du pré-bac ; les photos restent sur l'appareil.";
@@ -433,6 +438,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = YES;
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				INFOPLIST_KEY_CFBundleDisplayName = "Coach HLP";
 				INFOPLIST_KEY_LSMinimumSystemVersion = 14.0;
 				INFOPLIST_KEY_NSCameraUsageDescription = "La caméra sert à photographier les pages du manuel ou du pré-bac ; les photos restent sur l'appareil.";
@@ -470,6 +476,7 @@
 				"BUNDLE_LOADER[sdk=macosx*]" = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
 				GENERATE_INFOPLIST_FILE = YES;
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -496,6 +503,7 @@
 				"BUNDLE_LOADER[sdk=macosx*]" = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
 				GENERATE_INFOPLIST_FILE = YES;
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -519,6 +527,7 @@
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
 				GENERATE_INFOPLIST_FILE = YES;
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "com.alexisarmstrong.coachhlp.uitests";
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -537,6 +546,7 @@
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
 				GENERATE_INFOPLIST_FILE = YES;
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "com.alexisarmstrong.coachhlp.uitests";
 				PRODUCT_NAME = "$(TARGET_NAME)";

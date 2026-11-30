@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="200" height="200">
+  <!-- queue -->
+  <path d="M150 160 q34 6 30 -26" fill="none" stroke="#9aa0ab" stroke-width="12" stroke-linecap="round"/>
+  <!-- corps -->
+  <ellipse cx="100" cy="152" rx="52" ry="36" fill="#b7bbc4"/>
+  <!-- pattes avant -->
+  <ellipse cx="82" cy="176" rx="12" ry="9" fill="#a7abb5"/>
+  <ellipse cx="118" cy="176" rx="12" ry="9" fill="#a7abb5"/>
+  <!-- oreilles -->
+  <path d="M62 52 L54 18 L88 38 Z" fill="#b7bbc4"/>
+  <path d="M138 52 L146 18 L112 38 Z" fill="#b7bbc4"/>
+  <path d="M66 46 L61 26 L81 38 Z" fill="#f6b8c9"/>
+  <path d="M134 46 L139 26 L119 38 Z" fill="#f6b8c9"/>
+  <!-- tête -->
+  <circle cx="100" cy="86" r="50" fill="#c2c6ce"/>
+  <!-- rayures front -->
+  <path d="M88 44 q4 8 0 14" stroke="#9aa0ab" stroke-width="4" fill="none" stroke-linecap="round"/>
+  <path d="M100 40 q3 9 0 16" stroke="#9aa0ab" stroke-width="4" fill="none" stroke-linecap="round"/>
+  <path d="M112 44 q-4 8 0 14" stroke="#9aa0ab" stroke-width="4" fill="none" stroke-linecap="round"/>
+  <!-- yeux ambre (grands, kawaii) -->
+  <ellipse cx="81" cy="86" rx="10" ry="12" fill="#f2b134"/>
+  <ellipse cx="119" cy="86" rx="10" ry="12" fill="#f2b134"/>
+  <circle cx="81" cy="88" r="5" fill="#2e2a33"/>
+  <circle cx="119" cy="88" r="5" fill="#2e2a33"/>
+  <circle cx="79" cy="84" r="2.4" fill="#ffffff"/>
+  <circle cx="117" cy="84" r="2.4" fill="#ffffff"/>
+  <!-- joues roses -->
+  <ellipse cx="68" cy="102" rx="7" ry="4.5" fill="#f7a8c0" opacity="0.75"/>
+  <ellipse cx="132" cy="102" rx="7" ry="4.5" fill="#f7a8c0" opacity="0.75"/>
+  <!-- nez + bouche -->
+  <path d="M95 100 q5 -5 10 0 q-2 6 -5 6 q-3 0 -5 -6 Z" fill="#f28ba8"/>
+  <path d="M100 106 q-4 6 -9 2 M100 106 q4 6 9 2" stroke="#7a6f7d" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+  <!-- moustaches -->
+  <g stroke="#ffffff" stroke-width="2" stroke-linecap="round" opacity="0.9">
+    <line x1="58" y1="98" x2="36" y2="94"/>
+    <line x1="58" y1="104" x2="36" y2="106"/>
+    <line x1="142" y1="98" x2="164" y2="94"/>
+    <line x1="142" y1="104" x2="164" y2="106"/>
+  </g>
+  <!-- collier lilas + grelot -->
+  <path d="M72 128 q28 14 56 0 l-3 8 q-25 12 -50 0 Z" fill="#a78bfa"/>
+  <circle cx="100" cy="140" r="6" fill="#f5c542"/>
+  <circle cx="98.5" cy="138.5" r="1.8" fill="#fff3c4"/>
+</svg>
