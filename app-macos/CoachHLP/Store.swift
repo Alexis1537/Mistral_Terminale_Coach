@@ -13,6 +13,7 @@ final class AppStore {
     var chatSending = false
     var chatError = ""
     var lastPromptForCopy = ""
+    var hasCompletedOnboarding: Bool
 
     let speech = SpeechService()
 
@@ -48,6 +49,19 @@ final class AppStore {
         if ProcessInfo.processInfo.environment["COACHHLP_FAKE_API"] == "1" {
             APIMode.override = FakeCoachAPI()
         }
+    }
+
+    /// Vrai tant que l'élève n'a pas encore défini son planning et que
+    /// l'onboarding n'a pas déjà été complété.
+    var needsOnboarding: Bool {
+        planning.isEmpty && !hasCompletedOnboarding
+    }
+
+    /// À appeler quand l'élève enregistre son planning pendant l'onboarding :
+    /// pose le flag persisté pour ne plus re-proposer l'onboarding.
+    func completeOnboarding() {
+        hasCompletedOnboarding = true
+        defaults.set(true, forKey: Self.cleOnboarding)
     }
 
     private func load<T: Decodable>(_ key: String, _ type: T.Type, _ defaultValue: T) -> T {

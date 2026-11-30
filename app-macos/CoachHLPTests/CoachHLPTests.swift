@@ -200,3 +200,44 @@ final class CoachHLPTests: XCTestCase {
         XCTAssertFalse(reponse.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
     }
 }
+
+final class StoreTests: XCTestCase {
+    private var suite: UserDefaults!
+    private var suiteName: String!
+
+    override func setUp() {
+        super.setUp()
+        suiteName = "test.f11.onboarding." + UUID().uuidString
+        suite = UserDefaults(suiteName: suiteName)
+    }
+
+    override func tearDown() {
+        if let suiteName {
+            UserDefaults.standard.removePersistentDomain(forName: suiteName)
+        }
+        suite = nil
+        suiteName = nil
+        super.tearDown()
+    }
+
+    func testPremierLancementSansPlanningProposeOnboarding() {
+        let store = AppStore(defaults: suite)
+        XCTAssertTrue(store.planning.isEmpty)
+        XCTAssertTrue(store.needsOnboarding)
+    }
+
+    func testApresChoixDuPlanningPlusDeProposition() {
+        let store = AppStore(defaults: suite)
+        store.planning[2] = DayPlan(heure: "18:00", type: "methode")
+        store.completeOnboarding()
+        XCTAssertFalse(store.needsOnboarding)
+    }
+
+    func testLeChoixDuPlanningPersisteApresUneRelance() {
+        let store = AppStore(defaults: suite)
+        store.completeOnboarding()
+        let relance = AppStore(defaults: suite)
+        XCTAssertTrue(relance.hasCompletedOnboarding)
+        XCTAssertFalse(relance.needsOnboarding)
+    }
+}
