@@ -9,27 +9,48 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		EF65BD66D184740CE2E551B3 /* CoachHLPApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6ACC9768D16662A0DEF6D51F /* CoachHLPApp.swift */; };
-		A57BCB3EB617357CE09303AA /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A046BABBCF89C62ECA07CCD /* Theme.swift */; };
-		F85445705FF5E563425FA0BF /* Utils.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8460AF968333B70F462D05E6 /* Utils.swift */; };
-		5C08F01D32334452489A4EA9 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7E191DB5FF872C7BCF3058C /* Models.swift */; };
-		A4A55154B52159C9FCF82AA1 /* Store.swift in Sources */ = {isa = PBXBuildFile; fileRef = B43C6AEFD0FF1E4809AEA98A /* Store.swift */; };
-		5DD6FE62FFB0B070FFA5FF7B /* KeychainHelper.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3FCDEE457E73977E3BE9477F /* KeychainHelper.swift */; };
-		151D18B92AEC539C9474E621 /* MistralAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC8FE0C213230177D213F510 /* MistralAPI.swift */; };
-		25A8F0F4463A12E1D305547A /* OCRService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 562939E9211131A2748BFB37 /* OCRService.swift */; };
-		0A6314D72DF82A4349628CC1 /* Speech.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8047F58BFE0B80B67FF347E5 /* Speech.swift */; };
-		D74D1EE3527DCEAA850A3191 /* CatMascotView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6726E26B57A66B4BA11DA4A8 /* CatMascotView.swift */; };
-		5C92414C3FF3D2A4ADECF069 /* CorpusClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9A5734EBF29D27AA5105B81 /* CorpusClient.swift */; };
-		28F171A8AD1556391CB6BA75 /* RessourcesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C36B9AE1D37228E4FF833614 /* RessourcesView.swift */; };
-		7BFD392C9EEC08AE8E927ADB /* SessionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95EDB7F7FD9B62ED2C50B937 /* SessionView.swift */; };
-		F76933971972BE8CE0E3A5C0 /* CoachView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D273357821FABD02FE47D11 /* CoachView.swift */; };
-		C102983AAFCB681D77D9C8D8 /* DevoirView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 55EE1AAED15A6CBB205836FE /* DevoirView.swift */; };
-		9014DE65D504507D62CA78B0 /* CarnetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 018EFB764E2B2677AB3D5D57 /* CarnetView.swift */; };
-		5B2C80A8F5E7F0684718764F /* MethodeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 36E03B905ABF629556F68CBB /* MethodeView.swift */; };
-		576F3357D216E61C07F83301 /* PlanningView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9ECBD231EFE22144C86223C9 /* PlanningView.swift */; };
-		07C27E9F5779502B13870A85 /* PhotosManuelView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F4189885F19D9CADE35E40D2 /* PhotosManuelView.swift */; };
-		D70542534CEA094DD1948964 /* ReglagesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 09D5065ECE50E18A7AEF7292 /* ReglagesView.swift */; };
+		087A14EFEDAF01DD7056F985 /* CoachHLPApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6ACC9768D16662A0DEF6D51F /* CoachHLPApp.swift */; };
+		591574CA06A53A51C481D537 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A046BABBCF89C62ECA07CCD /* Theme.swift */; };
+		A602C6FAD1D8F396716D842C /* Utils.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8460AF968333B70F462D05E6 /* Utils.swift */; };
+		4E2F61BD1F2C337FD126C68E /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7E191DB5FF872C7BCF3058C /* Models.swift */; };
+		6E37D778218B6762399C0E5D /* Store.swift in Sources */ = {isa = PBXBuildFile; fileRef = B43C6AEFD0FF1E4809AEA98A /* Store.swift */; };
+		30E4E0EF14F65664F68F0736 /* KeychainHelper.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3FCDEE457E73977E3BE9477F /* KeychainHelper.swift */; };
+		21143AC7637ABF76449C0728 /* MistralAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC8FE0C213230177D213F510 /* MistralAPI.swift */; };
+		DD8978A9B0172059E3E09640 /* OCRService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 562939E9211131A2748BFB37 /* OCRService.swift */; };
+		0CDB53CD44EB1D02A957677A /* Speech.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8047F58BFE0B80B67FF347E5 /* Speech.swift */; };
+		F81035D62BDDF8720CA8CAE6 /* CatMascotView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6726E26B57A66B4BA11DA4A8 /* CatMascotView.swift */; };
+		0B0ACFD3F01359E8F4F123D8 /* CorpusClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9A5734EBF29D27AA5105B81 /* CorpusClient.swift */; };
+		A88E34D60338065D33AC3DF0 /* RessourcesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C36B9AE1D37228E4FF833614 /* RessourcesView.swift */; };
+		9AE755AD18A819EEBB5D138B /* SessionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95EDB7F7FD9B62ED2C50B937 /* SessionView.swift */; };
+		2E41143753D7F84D8663DDFB /* CoachView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D273357821FABD02FE47D11 /* CoachView.swift */; };
+		4B58B0E0D8535CB6A180152C /* DevoirView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 55EE1AAED15A6CBB205836FE /* DevoirView.swift */; };
+		0D2C86784B77A7352574ABCC /* CarnetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 018EFB764E2B2677AB3D5D57 /* CarnetView.swift */; };
+		F5F94E07718C330CE2E79EE8 /* MethodeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 36E03B905ABF629556F68CBB /* MethodeView.swift */; };
+		98E0F7427CADB72BF77FFE69 /* PlanningView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9ECBD231EFE22144C86223C9 /* PlanningView.swift */; };
+		BCEEEEEB22578B10951A4DD9 /* PhotosManuelView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F4189885F19D9CADE35E40D2 /* PhotosManuelView.swift */; };
+		EF91D017C62E0D75B6BD017D /* ReglagesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 09D5065ECE50E18A7AEF7292 /* ReglagesView.swift */; };
+		42F30DBF8459BD489129AB3D /* CoachHLPTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C6C2448BD4F44070E3035C9 /* CoachHLPTests.swift */; };
+		16BC965C0FAF75B55E29AACD /* CoachHLPUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E79879420FA99C66AD77A9D /* CoachHLPUITests.swift */; };
+		6CD443A8E22F682905DAFD0E /* XCTest.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 7D5E0EBF028964753E6F6065 /* XCTest.framework */; };
+		67B37ABF6CF0C785E3B6CA29 /* XCUIAutomation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 41C71CCC8AB8B6E6178DBF58 /* XCUIAutomation.framework */; };
 /* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		C76BA6F1A679F88AD18139B0 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = DCCE22AFCB67C715BCBDFF1B /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 16CE23F5686F9D3E1EA5AB53;
+			remoteInfo = CoachHLP;
+		};
+		3577908D97CB9B86C32E5766 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = DCCE22AFCB67C715BCBDFF1B /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 16CE23F5686F9D3E1EA5AB53;
+			remoteInfo = CoachHLP;
+		};
+/* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
 		6ACC9768D16662A0DEF6D51F /* CoachHLPApp.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = CoachHLPApp.swift; sourceTree = "<group>"; };
@@ -52,14 +73,37 @@
 		9ECBD231EFE22144C86223C9 /* PlanningView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = PlanningView.swift; sourceTree = "<group>"; };
 		F4189885F19D9CADE35E40D2 /* PhotosManuelView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = PhotosManuelView.swift; sourceTree = "<group>"; };
 		09D5065ECE50E18A7AEF7292 /* ReglagesView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = ReglagesView.swift; sourceTree = "<group>"; };
+		0C6C2448BD4F44070E3035C9 /* CoachHLPTests.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = CoachHLPTests.swift; sourceTree = "<group>"; };
+		8E79879420FA99C66AD77A9D /* CoachHLPUITests.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = CoachHLPUITests.swift; sourceTree = "<group>"; };
 		094CFDE95D59FD3F22038139 /* CoachHLP.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = CoachHLP.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		5B6B3C77B5115E5706F6E2D7 /* CoachHLPTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = CoachHLPTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		1C26BABCCBFC3466144BA0E1 /* CoachHLPUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = CoachHLPUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		7D5E0EBF028964753E6F6065 /* XCTest.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = XCTest.framework; path = System/Library/Frameworks/XCTest.framework; sourceTree = SDKROOT; };
+		41C71CCC8AB8B6E6178DBF58 /* XCUIAutomation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = XCUIAutomation.framework; path = Developer/Library/Frameworks/XCUIAutomation.framework; sourceTree = PLATFORM_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
-		B437B7E80B66EFFC16CE6A15 /* Frameworks */ = {
+		454458F0AE89338174AEDE09 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C8B26F7F819418B469D0C630 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				6CD443A8E22F682905DAFD0E /* XCTest.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C3A4185084AE6B0CB30F3D20 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				6CD443A8E22F682905DAFD0E /* XCTest.framework in Frameworks */,
+				67B37ABF6CF0C785E3B6CA29 /* XCUIAutomation.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -70,6 +114,8 @@
 			isa = PBXGroup;
 			children = (
 				FF2420614C0148378CBE79CE /* CoachHLP */,
+				C09F4394AC2A8B24594C5A26 /* CoachHLPTests */,
+				BE9F0D2698E794D6F1C14980 /* CoachHLPUITests */,
 				622FA0FCCBE25BC992280E36 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -78,6 +124,8 @@
 			isa = PBXGroup;
 			children = (
 				094CFDE95D59FD3F22038139 /* CoachHLP.app */,
+				5B6B3C77B5115E5706F6E2D7 /* CoachHLPTests.xctest */,
+				1C26BABCCBFC3466144BA0E1 /* CoachHLPUITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -109,16 +157,32 @@
 			path = CoachHLP;
 			sourceTree = "<group>";
 		};
+		C09F4394AC2A8B24594C5A26 /* CoachHLPTests */ = {
+			isa = PBXGroup;
+			children = (
+				0C6C2448BD4F44070E3035C9 /* CoachHLPTests.swift */,
+			);
+			path = CoachHLPTests;
+			sourceTree = "<group>";
+		};
+		BE9F0D2698E794D6F1C14980 /* CoachHLPUITests */ = {
+			isa = PBXGroup;
+			children = (
+				8E79879420FA99C66AD77A9D /* CoachHLPUITests.swift */,
+			);
+			path = CoachHLPUITests;
+			sourceTree = "<group>";
+		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
 		16CE23F5686F9D3E1EA5AB53 /* CoachHLP */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = 4C6F3518869C5EC8C2D1BEE8 /* Build configuration list for PBXNativeTarget "CoachHLP" */;
+			buildConfigurationList = 1F3BCDA113C559EFEAE818F8 /* Build configuration list for PBXNativeTarget "CoachHLP" */;
 			buildPhases = (
-				268F52036F0960E465BFBFA7 /* Sources */,
-				B437B7E80B66EFFC16CE6A15 /* Frameworks */,
-				C8B7BF19C9BD2DF7B8528C96 /* Resources */,
+				B7054772D258CFF577F40271 /* Sources */,
+				454458F0AE89338174AEDE09 /* Frameworks */,
+				FFEC2E277F2B66C832C467FD /* Resources */,
 			);
 			buildRules = (
 			);
@@ -128,6 +192,42 @@
 			productName = CoachHLP;
 			productReference = 094CFDE95D59FD3F22038139 /* CoachHLP.app */;
 			productType = "com.apple.product-type.application";
+		};
+		181F9E84E5D103FCF18CD9FC /* CoachHLPTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 268F10CC568CDABBD29F2515 /* Build configuration list for PBXNativeTarget "CoachHLPTests" */;
+			buildPhases = (
+				73ABE0B06159CD6E5CD022DD /* Sources */,
+				C8B26F7F819418B469D0C630 /* Frameworks */,
+				47C1BADDE2309AEF8D46D39E /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				12E36FB4C008B0F5AF936EAC,
+			);
+			name = CoachHLPTests;
+			productName = CoachHLPTests;
+			productReference = 5B6B3C77B5115E5706F6E2D7 /* CoachHLPTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		661B39BB3CDED455CCA29678 /* CoachHLPUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 646E18C09AD461AB01AF86C8 /* Build configuration list for PBXNativeTarget "CoachHLPUITests" */;
+			buildPhases = (
+				E531CC5FC04AB20E0B34C8CF /* Sources */,
+				C3A4185084AE6B0CB30F3D20 /* Frameworks */,
+				9A4D41A54DD608C7C32771D5 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				E900729585379957543D72ED,
+			);
+			name = CoachHLPUITests;
+			productName = CoachHLPUITests;
+			productReference = 1C26BABCCBFC3466144BA0E1 /* CoachHLPUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
 		};
 /* End PBXNativeTarget section */
 
@@ -154,12 +254,28 @@
 			projectRoot = "";
 			targets = (
 				16CE23F5686F9D3E1EA5AB53 /* CoachHLP */,
+				181F9E84E5D103FCF18CD9FC /* CoachHLPTests */,
+				661B39BB3CDED455CCA29678 /* CoachHLPUITests */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
-		C8B7BF19C9BD2DF7B8528C96 /* Resources */ = {
+		FFEC2E277F2B66C832C467FD /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		47C1BADDE2309AEF8D46D39E /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		9A4D41A54DD608C7C32771D5 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -169,34 +285,61 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
-		268F52036F0960E465BFBFA7 /* Sources */ = {
+		B7054772D258CFF577F40271 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				EF65BD66D184740CE2E551B3 /* CoachHLPApp.swift in Sources */,
-				A57BCB3EB617357CE09303AA /* Theme.swift in Sources */,
-				F85445705FF5E563425FA0BF /* Utils.swift in Sources */,
-				5C08F01D32334452489A4EA9 /* Models.swift in Sources */,
-				A4A55154B52159C9FCF82AA1 /* Store.swift in Sources */,
-				5DD6FE62FFB0B070FFA5FF7B /* KeychainHelper.swift in Sources */,
-				151D18B92AEC539C9474E621 /* MistralAPI.swift in Sources */,
-				25A8F0F4463A12E1D305547A /* OCRService.swift in Sources */,
-				0A6314D72DF82A4349628CC1 /* Speech.swift in Sources */,
-				D74D1EE3527DCEAA850A3191 /* CatMascotView.swift in Sources */,
-				5C92414C3FF3D2A4ADECF069 /* CorpusClient.swift in Sources */,
-				28F171A8AD1556391CB6BA75 /* RessourcesView.swift in Sources */,
-				7BFD392C9EEC08AE8E927ADB /* SessionView.swift in Sources */,
-				F76933971972BE8CE0E3A5C0 /* CoachView.swift in Sources */,
-				C102983AAFCB681D77D9C8D8 /* DevoirView.swift in Sources */,
-				9014DE65D504507D62CA78B0 /* CarnetView.swift in Sources */,
-				5B2C80A8F5E7F0684718764F /* MethodeView.swift in Sources */,
-				576F3357D216E61C07F83301 /* PlanningView.swift in Sources */,
-				07C27E9F5779502B13870A85 /* PhotosManuelView.swift in Sources */,
-				D70542534CEA094DD1948964 /* ReglagesView.swift in Sources */,
+				087A14EFEDAF01DD7056F985 /* CoachHLPApp.swift in Sources */,
+				591574CA06A53A51C481D537 /* Theme.swift in Sources */,
+				A602C6FAD1D8F396716D842C /* Utils.swift in Sources */,
+				4E2F61BD1F2C337FD126C68E /* Models.swift in Sources */,
+				6E37D778218B6762399C0E5D /* Store.swift in Sources */,
+				30E4E0EF14F65664F68F0736 /* KeychainHelper.swift in Sources */,
+				21143AC7637ABF76449C0728 /* MistralAPI.swift in Sources */,
+				DD8978A9B0172059E3E09640 /* OCRService.swift in Sources */,
+				0CDB53CD44EB1D02A957677A /* Speech.swift in Sources */,
+				F81035D62BDDF8720CA8CAE6 /* CatMascotView.swift in Sources */,
+				0B0ACFD3F01359E8F4F123D8 /* CorpusClient.swift in Sources */,
+				A88E34D60338065D33AC3DF0 /* RessourcesView.swift in Sources */,
+				9AE755AD18A819EEBB5D138B /* SessionView.swift in Sources */,
+				2E41143753D7F84D8663DDFB /* CoachView.swift in Sources */,
+				4B58B0E0D8535CB6A180152C /* DevoirView.swift in Sources */,
+				0D2C86784B77A7352574ABCC /* CarnetView.swift in Sources */,
+				F5F94E07718C330CE2E79EE8 /* MethodeView.swift in Sources */,
+				98E0F7427CADB72BF77FFE69 /* PlanningView.swift in Sources */,
+				BCEEEEEB22578B10951A4DD9 /* PhotosManuelView.swift in Sources */,
+				EF91D017C62E0D75B6BD017D /* ReglagesView.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		73ABE0B06159CD6E5CD022DD /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				42F30DBF8459BD489129AB3D /* CoachHLPTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		E531CC5FC04AB20E0B34C8CF /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				16BC965C0FAF75B55E29AACD /* CoachHLPUITests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		12E36FB4C008B0F5AF936EAC /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			targetProxy = C76BA6F1A679F88AD18139B0 /* PBXContainerItemProxy */;
+		};
+		E900729585379957543D72ED /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			targetProxy = 3577908D97CB9B86C32E5766 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		2C35B61B652422092A36585F /* Debug */ = {
@@ -240,7 +383,7 @@
 			};
 			name = Release;
 		};
-		A490732898B4B7841102986C /* Debug */ = {
+		70C1154C62F4AC835E638256 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
@@ -251,23 +394,37 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = "Coach HLP";
 				INFOPLIST_KEY_LSMinimumSystemVersion = 14.0;
+				INFOPLIST_KEY_NSCameraUsageDescription = "La caméra sert à photographier les pages du manuel ou du pré-bac ; les photos restent sur l'appareil.";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026. Tous droits réservés.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Le micro sert uniquement quand tu appuies sur « Parler » pour dicter ton message au coach.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "La reconnaissance vocale transcrit ta voix en texte quand tu appuies sur « Parler ».";
-				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026. Tous droits réservés.";
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
+					"@executable_path/Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "com.alexisarmstrong.coachhlp";
+				"PRODUCT_BUNDLE_IDENTIFIER[sdk=iphoneos*]" = "com.alexisarmstrong.coachhlp.ios";
+				"PRODUCT_BUNDLE_IDENTIFIER[sdk=iphonesimulator*]" = "com.alexisarmstrong.coachhlp.ios";
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "macosx iphoneos iphonesimulator";
 				SWIFT_EMIT_LOC_STRINGS = NO;
 				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_TESTABILITY = YES;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 			};
 			name = Debug;
 		};
-		04BBC840E6B37872974575BD /* Release */ = {
+		BB71EA4F4FAC20673750F144 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
@@ -278,20 +435,117 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = "Coach HLP";
 				INFOPLIST_KEY_LSMinimumSystemVersion = 14.0;
+				INFOPLIST_KEY_NSCameraUsageDescription = "La caméra sert à photographier les pages du manuel ou du pré-bac ; les photos restent sur l'appareil.";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026. Tous droits réservés.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Le micro sert uniquement quand tu appuies sur « Parler » pour dicter ton message au coach.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "La reconnaissance vocale transcrit ta voix en texte quand tu appuies sur « Parler ».";
-				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026. Tous droits réservés.";
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
+					"@executable_path/Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "com.alexisarmstrong.coachhlp";
+				"PRODUCT_BUNDLE_IDENTIFIER[sdk=iphoneos*]" = "com.alexisarmstrong.coachhlp.ios";
+				"PRODUCT_BUNDLE_IDENTIFIER[sdk=iphonesimulator*]" = "com.alexisarmstrong.coachhlp.ios";
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "macosx iphoneos iphonesimulator";
 				SWIFT_EMIT_LOC_STRINGS = NO;
 				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				COPY_PHASE_STRIP = YES;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
 				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		CD606FD730A6B8ACB5F99021 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				"BUNDLE_LOADER[sdk=iphonesimulator*]" = "$(TEST_HOST)";
+				"BUNDLE_LOADER[sdk=macosx*]" = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@loader_path/../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "com.alexisarmstrong.coachhlp.tests";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "macosx iphonesimulator";
+				SWIFT_VERSION = 5.0;
+				"TEST_HOST[sdk=iphonesimulator*]" = "$(BUILT_PRODUCTS_DIR)/CoachHLP.app/CoachHLP";
+				"TEST_HOST[sdk=macosx*]" = "$(BUILT_PRODUCTS_DIR)/CoachHLP.app/Contents/MacOS/CoachHLP";
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_TESTABILITY = YES;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		92194463F415B9B1EC68D287 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				"BUNDLE_LOADER[sdk=iphonesimulator*]" = "$(TEST_HOST)";
+				"BUNDLE_LOADER[sdk=macosx*]" = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@loader_path/../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "com.alexisarmstrong.coachhlp.tests";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "macosx iphonesimulator";
+				SWIFT_VERSION = 5.0;
+				"TEST_HOST[sdk=iphonesimulator*]" = "$(BUILT_PRODUCTS_DIR)/CoachHLP.app/CoachHLP";
+				"TEST_HOST[sdk=macosx*]" = "$(BUILT_PRODUCTS_DIR)/CoachHLP.app/Contents/MacOS/CoachHLP";
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+			};
+			name = Release;
+		};
+		4AD378B98CC811A1D23B0CE0 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "com.alexisarmstrong.coachhlp.uitests";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphonesimulator iphoneos";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = "CoachHLP";
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_TESTABILITY = YES;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		67FE5413D54B660D348AE3DA /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "com.alexisarmstrong.coachhlp.uitests";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphonesimulator iphoneos";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = "CoachHLP";
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
 			};
 			name = Release;
 		};
@@ -307,11 +561,29 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		4C6F3518869C5EC8C2D1BEE8 /* Build configuration list for PBXNativeTarget "CoachHLP" */ = {
+		1F3BCDA113C559EFEAE818F8 /* Build configuration list for PBXNativeTarget "CoachHLP" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
-				A490732898B4B7841102986C /* Debug */,
-				04BBC840E6B37872974575BD /* Release */,
+				70C1154C62F4AC835E638256 /* Debug */,
+				BB71EA4F4FAC20673750F144 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		268F10CC568CDABBD29F2515 /* Build configuration list for PBXNativeTarget "CoachHLPTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				CD606FD730A6B8ACB5F99021 /* Debug */,
+				92194463F415B9B1EC68D287 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		646E18C09AD461AB01AF86C8 /* Build configuration list for PBXNativeTarget "CoachHLPUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				4AD378B98CC811A1D23B0CE0 /* Debug */,
+				67FE5413D54B660D348AE3DA /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
