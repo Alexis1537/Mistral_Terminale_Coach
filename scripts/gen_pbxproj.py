@@ -24,7 +24,9 @@ SOURCES = [
     "Models.swift",
     "Store.swift",
     "KeychainHelper.swift",
+    "UpdateController.swift",
     "MistralAPI.swift",
+    "EvidenceLookup.swift",
     "OCRService.swift",
     "Speech.swift",
     "SpeechText.swift",
@@ -64,6 +66,9 @@ assets_ref = uid("fileref:Assets.xcassets")
 bf_assets = uid("buildfile:Assets.xcassets")
 xctest_fw = uid("fileref:XCTest.framework")
 xcuitest_fw = uid("fileref:XCUIAutomation.framework")
+sparkle_pkg = uid("pkg:sparkle")
+sparkle_prod = uid("pkgprod:sparkle")
+bf_sparkle = uid("buildfile:Sparkle")
 
 target = uid("target:CoachHLP")
 target_tests = uid("target:CoachHLPTests")
@@ -141,6 +146,7 @@ for bf, fr, name in ui_build_files:
 w(f"\t\t{bf_assets} /* Assets.xcassets in Resources */ = {{isa = PBXBuildFile; fileRef = {assets_ref} /* Assets.xcassets */; }};")
 w(f"\t\t{bf_xctest} /* XCTest.framework in Frameworks */ = {{isa = PBXBuildFile; fileRef = {xctest_fw} /* XCTest.framework */; }};")
 w(f"\t\t{bf_xcuitest} /* XCUIAutomation.framework in Frameworks */ = {{isa = PBXBuildFile; fileRef = {xcuitest_fw} /* XCUIAutomation.framework */; }};")
+w(f"\t\t{bf_sparkle} /* Sparkle in Frameworks */ = {{isa = PBXBuildFile; platformFilter = macos; productRef = {sparkle_prod} /* Sparkle */; }};")
 w("/* End PBXBuildFile section */")
 w("")
 w("/* Begin PBXContainerItemProxy section */")
@@ -176,7 +182,7 @@ def fw_phase(ph, files):
     w("\t\t\t);")
     w("\t\t\trunOnlyForDeploymentPostprocessing = 0;")
     w("\t\t};")
-fw_phase(fw_app, [])
+fw_phase(fw_app, [bf_sparkle + " /* Sparkle in Frameworks */"])
 fw_phase(fw_tests, [bf_xctest + " /* XCTest.framework in Frameworks */"])
 fw_phase(fw_ui, [bf_xctest + " /* XCTest.framework in Frameworks */", bf_xcuitest + " /* XCUIAutomation.framework in Frameworks */"])
 w("/* End PBXFrameworksBuildPhase section */")
@@ -233,7 +239,7 @@ w("\t\t};")
 w("/* End PBXGroup section */")
 w("")
 w("/* Begin PBXNativeTarget section */")
-def native_target(t, conf_list, phases_tuple, deps, name, product_ref, product_type):
+def native_target(t, conf_list, phases_tuple, deps, name, product_ref, product_type, pkg_deps=None):
     sp, fp, rp = phases_tuple
     w(f"\t\t{t} /* {name} */ = {{")
     w("\t\t\tisa = PBXNativeTarget;")
@@ -250,11 +256,16 @@ def native_target(t, conf_list, phases_tuple, deps, name, product_ref, product_t
         w(f"\t\t\t\t{d},")
     w("\t\t\t);")
     w(f"\t\t\tname = {name};")
+    if pkg_deps:
+        w("\t\t\tpackageProductDependencies = (")
+        for p in pkg_deps:
+            w(f"\t\t\t\t{p},")
+        w("\t\t\t);")
     w(f"\t\t\tproductName = {name};")
     w(f"\t\t\tproductReference = {product_ref};")
     w(f"\t\t\tproductType = \"{product_type}\";")
     w("\t\t};")
-native_target(target, app_conf_list, (src_app, fw_app, res_app), [], "CoachHLP", f"{app_ref} /* CoachHLP.app */", "com.apple.product-type.application")
+native_target(target, app_conf_list, (src_app, fw_app, res_app), [], "CoachHLP", f"{app_ref} /* CoachHLP.app */", "com.apple.product-type.application", pkg_deps=[f"{sparkle_prod} /* Sparkle */"])
 native_target(target_tests, tests_conf_list, (src_tests, fw_tests, res_tests), [dep_tests], "CoachHLPTests", f"{tests_ref} /* CoachHLPTests.xctest */", "com.apple.product-type.bundle.unit-test")
 native_target(target_uitests, ui_conf_list, (src_ui, fw_ui, res_ui), [dep_ui], "CoachHLPUITests", f"{uitests_ref} /* CoachHLPUITests.xctest */", "com.apple.product-type.bundle.ui-testing")
 w("/* End PBXNativeTarget section */")
@@ -277,6 +288,9 @@ w("\t\t\t\ten,")
 w("\t\t\t\tBase,")
 w("\t\t\t);")
 w(f"\t\t\tmainGroup = {main_group};")
+w("\t\t\tpackageReferences = (")
+w(f"\t\t\t\t{sparkle_pkg} /* XCRemoteSwiftPackageReference \"Sparkle\" */,")
+w("\t\t\t);")
 w(f"\t\t\tproductRefGroup = {products_group} /* Products */;")
 w("\t\t\tprojectDirPath = \"\";")
 w("\t\t\tprojectRoot = \"\";")
@@ -387,6 +401,10 @@ app_settings = [
     ("INFOPLIST_KEY_NSHumanReadableCopyright", COPYR),
     ("INFOPLIST_KEY_NSMicrophoneUsageDescription", MICRO),
     ("INFOPLIST_KEY_NSSpeechRecognitionUsageDescription", SPEECH),
+    ("INFOPLIST_KEY_SUEnableAutomaticChecks", "YES"),
+    ("INFOPLIST_KEY_SUFeedURL", "\"https://github.com/Alexis1537/Mistral_Terminale_Coach/releases/latest/download/appcast.xml\""),
+    ("INFOPLIST_KEY_SUPublicEDKey", "\"0z4fx2/EY48dYO90ULum4xP+YbTC8bvq6ukr0yXcBos=\""),
+    ("INFOPLIST_KEY_SUScheduledCheckInterval", "86400"),
     ("IPHONEOS_DEPLOYMENT_TARGET", "17.0"),
     ("LD_RUNPATH_SEARCH_PATHS", "(\n\t\t\t\t\t\"$(inherited)\",\n\t\t\t\t\t\"@executable_path/../Frameworks\",\n\t\t\t\t\t\"@executable_path/Frameworks\",\n\t\t\t\t)"),
     ("MACOSX_DEPLOYMENT_TARGET", "14.0"),
@@ -479,6 +497,25 @@ conf_list(app_conf_list, "Build configuration list for PBXNativeTarget \"CoachHL
 conf_list(tests_conf_list, "Build configuration list for PBXNativeTarget \"CoachHLPTests\"", [(tests_dbg, "Debug"), (tests_rel, "Release")])
 conf_list(ui_conf_list, "Build configuration list for PBXNativeTarget \"CoachHLPUITests\"", [(ui_dbg, "Debug"), (ui_rel, "Release")])
 w("/* End XCConfigurationList section */")
+w("")
+w("/* Begin XCRemoteSwiftPackageReference section */")
+w(f"\t\t{sparkle_pkg} /* XCRemoteSwiftPackageReference \"Sparkle\" */ = {{")
+w("\t\t\tisa = XCRemoteSwiftPackageReference;")
+w("\t\t\trepositoryURL = \"https://github.com/sparkle-project/Sparkle\";")
+w("\t\t\trequirement = {")
+w("\t\t\t\tkind = upToNextMajorVersion;")
+w("\t\t\t\tminimumVersion = 2.6.0;")
+w("\t\t\t};")
+w("\t\t};")
+w("/* End XCRemoteSwiftPackageReference section */")
+w("")
+w("/* Begin XCSwiftPackageProductDependency section */")
+w(f"\t\t{sparkle_prod} /* Sparkle */ = {{")
+w("\t\t\tisa = XCSwiftPackageProductDependency;")
+w(f"\t\t\tpackage = {sparkle_pkg} /* XCRemoteSwiftPackageReference \"Sparkle\" */;")
+w("\t\t\tproductName = Sparkle;")
+w("\t\t};")
+w("/* End XCSwiftPackageProductDependency section */")
 w("\t};")
 w(f"\trootObject = {project} /* Project object */;")
 w("}")

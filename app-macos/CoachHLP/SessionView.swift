@@ -105,7 +105,7 @@ struct SessionView: View {
                         navigate(.coach)
                     } label: {
                         Label("Discuter avec mon coach", systemImage: "mic.fill")
-                            .displayFont(18, .bold)
+                            .displayFont(16, .bold)
                     }
                     .primaryButton()
                     .padding(.top, 10)

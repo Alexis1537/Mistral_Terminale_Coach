@@ -13,6 +13,12 @@ final class AppStore {
     var chatSending = false
     var chatError = ""
     var lastPromptForCopy = ""
+    /// Mesures distinctes (Spécification §4) : délai avant une éventuelle phrase d'attente
+    /// et délai avant le premier conseil utile.
+    var lastAckLatencyMs: Int?
+    var lastFirstAdviceLatencyMs: Int?
+    var lastEvidenceBundle: EvidenceBundle?
+    private var dernierePhraseAttente: String?
     var hasCompletedOnboarding: Bool
     static let cleOnboarding = "coachHLP.hasCompletedOnboarding"
 
@@ -49,10 +55,12 @@ final class AppStore {
         checklist = load("checklist", [Bool].self, [Bool](repeating: false, count: CHECKLIST_ITEMS.count))
         settings = load("settings", Settings.self, Settings())
         extraits = load("extraits", [ManuelExtrait].self, [])
+        #if DEBUG
         // Tests UI : lancer l'app avec COACHHLP_FAKE_API=1 pour remplacer l'API Mistral par un fake.
         if ProcessInfo.processInfo.environment["COACHHLP_FAKE_API"] == "1" {
             APIMode.override = FakeCoachAPI()
         }
+        #endif
     }
 
     /// Vrai tant que l'élève n'a pas encore défini son planning et que
@@ -130,7 +138,7 @@ final class AppStore {
         chatError = ""
     }
 
-    func sendChat(_ text: String, pieceJointe: (nom: String, texte: String)? = nil, instructionSysteme: Bool = false) {
+    func sendChat(_ text: String, pieceJointe: (nom: String, texte: String)? = nil, instructionSysteme: Bool = false, shouldSpeak: @escaping () -> Bool = { true }) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         var apiText = trimmed
         var display = trimmed
@@ -152,27 +160,130 @@ final class AppStore {
             return
         }
         chatSending = true
+        lastAckLatencyMs = nil
+        lastFirstAdviceLatencyMs = nil
+        lastEvidenceBundle = nil
+        let tourDebut = Date()
         Task {
+            @MainActor final class EtatFlux {
+                var decoupeur = DecoupeurFluxParole()
+                var paroleDemarree = false
+                var premierConseilEnregistre = false
+                var messageIndex: Int?
+            }
+            let etat = await MainActor.run { EtatFlux() }
+            var tacheAttente: Task<Void, Never>?
             do {
                 let client = APIMode.client(apiKey: key, model: settings.model)
                 var history = chat.dropLast().map { ChatMessage(role: $0.role, text: $0.text, estInstruction: $0.estInstruction) }
+
+                // Vérification documentaire F13 si la question porte sur une règle, session ou corrigé.
+                let autoriseRecherche = APIMode.override == nil || EvidenceLookupMode.overrideFetcher != nil
+                if autoriseRecherche && EvidenceLookupService.needsLookup(for: apiText) {
+                    await MainActor.run {
+                        if self.settings.mode == "vocal", shouldSpeak() {
+                            let phrase = EvidenceLookupService.phraseAttente(pour: apiText, dernierePhrase: self.dernierePhraseAttente)
+                            self.dernierePhraseAttente = phrase
+                            self.speech.beginStreamingSpeak(settings: self.settings, apiKey: key)
+                            self.speech.enqueueStreamingSegment(phrase)
+                            etat.paroleDemarree = true
+                            self.lastAckLatencyMs = Int(Date().timeIntervalSince(tourDebut) * 1000)
+                        }
+                    }
+                    let bundle = await EvidenceLookupService.lookup(for: apiText)
+                    await MainActor.run { self.lastEvidenceBundle = bundle }
+                    history.append(ChatMessage(role: .user, text: bundle.formatForCoachPrompt()))
+                } else if settings.mode == "vocal" {
+                    // Pour les questions sans recherche documentaire mais un peu lentes (> 1,5 s),
+                    // prononce une brève phrase d'attente en français sans avancer de fait incertain.
+                    tacheAttente = Task { @MainActor in
+                        try? await Task.sleep(nanoseconds: 1_500_000_000)
+                        guard !Task.isCancelled, !etat.premierConseilEnregistre, !etat.paroleDemarree,
+                              self.settings.mode == "vocal", shouldSpeak() else { return }
+                        let phrase = EvidenceLookupService.phraseReflexion(dernierePhrase: self.dernierePhraseAttente)
+                        self.dernierePhraseAttente = phrase
+                        self.speech.beginStreamingSpeak(settings: self.settings, apiKey: key)
+                        self.speech.enqueueStreamingSegment(phrase)
+                        etat.paroleDemarree = true
+                        self.lastAckLatencyMs = Int(Date().timeIntervalSince(tourDebut) * 1000)
+                    }
+                }
+
                 // Grounding contextuel : le bloc méthode n'est injecté que quand le
                 // message porte sur la méthode/quiz/épreuve — jamais systématiquement.
                 if let contexte = contexteCoach(pour: apiText) {
                     history.append(ChatMessage(role: .user, text: "[Contexte de travail — méthode du bac HLP]\n\(contexte)"))
                 }
                 history.append(ChatMessage(role: .user, text: apiText, estInstruction: instructionSysteme))
-                let reply = try await client.chat(messages: history)
+
+                let reply = try await client.chatStream(messages: history) { delta in
+                    await MainActor.run {
+                        if let idx = etat.messageIndex, idx < self.chat.count {
+                            self.chat[idx].text += delta
+                        } else {
+                            self.chat.append(ChatMessage(role: .assistant, text: delta))
+                            etat.messageIndex = self.chat.count - 1
+                        }
+                        if self.settings.mode == "vocal", shouldSpeak() {
+                            let phrases = etat.decoupeur.ajouter(delta)
+                            if !phrases.isEmpty {
+                                tacheAttente?.cancel()
+                                if !etat.premierConseilEnregistre {
+                                    etat.premierConseilEnregistre = true
+                                    self.lastFirstAdviceLatencyMs = Int(Date().timeIntervalSince(tourDebut) * 1000)
+                                }
+                                if !etat.paroleDemarree {
+                                    self.speech.beginStreamingSpeak(settings: self.settings, apiKey: key)
+                                    etat.paroleDemarree = true
+                                }
+                                for phrase in phrases {
+                                    self.speech.enqueueStreamingSegment(phrase)
+                                }
+                            }
+                        } else if etat.paroleDemarree {
+                            tacheAttente?.cancel()
+                            self.speech.stop()
+                            etat.paroleDemarree = false
+                        }
+                    }
+                }
+                tacheAttente?.cancel()
                 await MainActor.run {
-                    chat.append(ChatMessage(role: .assistant, text: reply))
+                    let refs = self.lastEvidenceBundle?.references ?? []
+                    if let idx = etat.messageIndex, idx < self.chat.count {
+                        self.chat[idx].text = reply
+                        self.chat[idx].sources = refs
+                    } else {
+                        self.chat.append(ChatMessage(role: .assistant, text: reply, sources: refs))
+                    }
                     saveChat()
                     chatSending = false
-                    if settings.mode == "vocal" {
-                        speech.speak(reply, settings: settings, apiKey: key)
+                    if !etat.premierConseilEnregistre && !reply.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        etat.premierConseilEnregistre = true
+                        self.lastFirstAdviceLatencyMs = Int(Date().timeIntervalSince(tourDebut) * 1000)
+                    }
+                    if settings.mode == "vocal", shouldSpeak() {
+                        let fin = etat.decoupeur.terminer()
+                        if !fin.isEmpty {
+                            if !etat.paroleDemarree {
+                                speech.beginStreamingSpeak(settings: settings, apiKey: key)
+                                etat.paroleDemarree = true
+                            }
+                            for phrase in fin {
+                                speech.enqueueStreamingSegment(phrase)
+                            }
+                        }
+                        if etat.paroleDemarree {
+                            speech.finishStreamingSpeak()
+                        }
+                    } else if etat.paroleDemarree {
+                        speech.stop()
                     }
                 }
             } catch {
+                tacheAttente?.cancel()
                 await MainActor.run {
+                    speech.finishStreamingSpeak()
                     chatSending = false
                     chatError = "Erreur : \(error.localizedDescription) — vérifie ta clé API dans Réglages, ou copie-colle dans Le Chat."
                 }

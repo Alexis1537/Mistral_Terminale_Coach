@@ -15,7 +15,9 @@
 		4E2F61BD1F2C337FD126C68E /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7E191DB5FF872C7BCF3058C /* Models.swift */; };
 		6E37D778218B6762399C0E5D /* Store.swift in Sources */ = {isa = PBXBuildFile; fileRef = B43C6AEFD0FF1E4809AEA98A /* Store.swift */; };
 		30E4E0EF14F65664F68F0736 /* KeychainHelper.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3FCDEE457E73977E3BE9477F /* KeychainHelper.swift */; };
+		F31ED5006E19783167BF172A /* UpdateController.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2081195B2B50F8978A8F7FC /* UpdateController.swift */; };
 		21143AC7637ABF76449C0728 /* MistralAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC8FE0C213230177D213F510 /* MistralAPI.swift */; };
+		54DAC00AF75604C71FC1B67C /* EvidenceLookup.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8DA3C55433700E279BD0C0FF /* EvidenceLookup.swift */; };
 		DD8978A9B0172059E3E09640 /* OCRService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 562939E9211131A2748BFB37 /* OCRService.swift */; };
 		0CDB53CD44EB1D02A957677A /* Speech.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8047F58BFE0B80B67FF347E5 /* Speech.swift */; };
 		4D437141130986F86B9BCA2F /* SpeechText.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD1C419F4C79C15F3E0F11DF /* SpeechText.swift */; };
@@ -38,6 +40,7 @@
 		F977B5866BD59AB72CA43522 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = E3FF716F6638650CCEACEBF0 /* Assets.xcassets */; };
 		6CD443A8E22F682905DAFD0E /* XCTest.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 7D5E0EBF028964753E6F6065 /* XCTest.framework */; };
 		67B37ABF6CF0C785E3B6CA29 /* XCUIAutomation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 41C71CCC8AB8B6E6178DBF58 /* XCUIAutomation.framework */; };
+		C2B2EFB1ED0A89B5E7864419 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; platformFilter = macos; productRef = 45115B471B39380707127D0D /* Sparkle */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -64,7 +67,9 @@
 		A7E191DB5FF872C7BCF3058C /* Models.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = Models.swift; sourceTree = "<group>"; };
 		B43C6AEFD0FF1E4809AEA98A /* Store.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = Store.swift; sourceTree = "<group>"; };
 		3FCDEE457E73977E3BE9477F /* KeychainHelper.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = KeychainHelper.swift; sourceTree = "<group>"; };
+		C2081195B2B50F8978A8F7FC /* UpdateController.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = UpdateController.swift; sourceTree = "<group>"; };
 		DC8FE0C213230177D213F510 /* MistralAPI.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = MistralAPI.swift; sourceTree = "<group>"; };
+		8DA3C55433700E279BD0C0FF /* EvidenceLookup.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = EvidenceLookup.swift; sourceTree = "<group>"; };
 		562939E9211131A2748BFB37 /* OCRService.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = OCRService.swift; sourceTree = "<group>"; };
 		8047F58BFE0B80B67FF347E5 /* Speech.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = Speech.swift; sourceTree = "<group>"; };
 		BD1C419F4C79C15F3E0F11DF /* SpeechText.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = SpeechText.swift; sourceTree = "<group>"; };
@@ -97,6 +102,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				C2B2EFB1ED0A89B5E7864419 /* Sparkle in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -149,7 +155,9 @@
 				A7E191DB5FF872C7BCF3058C /* Models.swift */,
 				B43C6AEFD0FF1E4809AEA98A /* Store.swift */,
 				3FCDEE457E73977E3BE9477F /* KeychainHelper.swift */,
+				C2081195B2B50F8978A8F7FC /* UpdateController.swift */,
 				DC8FE0C213230177D213F510 /* MistralAPI.swift */,
+				8DA3C55433700E279BD0C0FF /* EvidenceLookup.swift */,
 				562939E9211131A2748BFB37 /* OCRService.swift */,
 				8047F58BFE0B80B67FF347E5 /* Speech.swift */,
 				BD1C419F4C79C15F3E0F11DF /* SpeechText.swift */,
@@ -204,6 +212,9 @@
 			dependencies = (
 			);
 			name = CoachHLP;
+			packageProductDependencies = (
+				45115B471B39380707127D0D /* Sparkle */,
+			);
 			productName = CoachHLP;
 			productReference = 094CFDE95D59FD3F22038139 /* CoachHLP.app */;
 			productType = "com.apple.product-type.application";
@@ -264,6 +275,9 @@
 				Base,
 			);
 			mainGroup = 1150A028F31E89F4CE7D95DB;
+			packageReferences = (
+				63BF54789093DA6A7A9473B6 /* XCRemoteSwiftPackageReference "Sparkle" */,
+			);
 			productRefGroup = 622FA0FCCBE25BC992280E36 /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
@@ -311,7 +325,9 @@
 				4E2F61BD1F2C337FD126C68E /* Models.swift in Sources */,
 				6E37D778218B6762399C0E5D /* Store.swift in Sources */,
 				30E4E0EF14F65664F68F0736 /* KeychainHelper.swift in Sources */,
+				F31ED5006E19783167BF172A /* UpdateController.swift in Sources */,
 				21143AC7637ABF76449C0728 /* MistralAPI.swift in Sources */,
+				54DAC00AF75604C71FC1B67C /* EvidenceLookup.swift in Sources */,
 				DD8978A9B0172059E3E09640 /* OCRService.swift in Sources */,
 				0CDB53CD44EB1D02A957677A /* Speech.swift in Sources */,
 				4D437141130986F86B9BCA2F /* SpeechText.swift in Sources */,
@@ -419,6 +435,10 @@
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026. Tous droits réservés.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Le micro sert uniquement quand tu appuies sur « Parler » pour dicter ton message au coach.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "La reconnaissance vocale transcrit ta voix en texte quand tu appuies sur « Parler ».";
+				INFOPLIST_KEY_SUEnableAutomaticChecks = YES;
+				INFOPLIST_KEY_SUFeedURL = "https://github.com/Alexis1537/Mistral_Terminale_Coach/releases/latest/download/appcast.xml";
+				INFOPLIST_KEY_SUPublicEDKey = "0z4fx2/EY48dYO90ULum4xP+YbTC8bvq6ukr0yXcBos=";
+				INFOPLIST_KEY_SUScheduledCheckInterval = 86400;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -461,6 +481,10 @@
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026. Tous droits réservés.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Le micro sert uniquement quand tu appuies sur « Parler » pour dicter ton message au coach.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "La reconnaissance vocale transcrit ta voix en texte quand tu appuies sur « Parler ».";
+				INFOPLIST_KEY_SUEnableAutomaticChecks = YES;
+				INFOPLIST_KEY_SUFeedURL = "https://github.com/Alexis1537/Mistral_Terminale_Coach/releases/latest/download/appcast.xml";
+				INFOPLIST_KEY_SUPublicEDKey = "0z4fx2/EY48dYO90ULum4xP+YbTC8bvq6ukr0yXcBos=";
+				INFOPLIST_KEY_SUScheduledCheckInterval = 86400;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -615,6 +639,25 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		63BF54789093DA6A7A9473B6 /* XCRemoteSwiftPackageReference "Sparkle" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/sparkle-project/Sparkle";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 2.6.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		45115B471B39380707127D0D /* Sparkle */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 63BF54789093DA6A7A9473B6 /* XCRemoteSwiftPackageReference "Sparkle" */;
+			productName = Sparkle;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = DCCE22AFCB67C715BCBDFF1B /* Project object */;
 }

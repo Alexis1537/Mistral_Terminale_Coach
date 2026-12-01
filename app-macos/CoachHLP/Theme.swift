@@ -99,43 +99,66 @@ extension View {
 struct PrimaryButtonStyle: ButtonStyle {
     var color: Color = AppTheme.accent
     var dark: Color = AppTheme.accentDark
+    @Environment(\.isEnabled) private var isEnabled
+
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .displayFont(16, .semibold)
+            .displayFont(15, .semibold)
+            .lineLimit(1)
+            .minimumScaleFactor(0.85)
+            .multilineTextAlignment(.center)
+            .lineSpacing(0)
             .foregroundColor(.white)
-            .padding(.horizontal, 22)
-            .frame(minHeight: 50)
-            .background(color)
-            .cornerRadius(999)
-            .shadow(color: dark.opacity(0.35), radius: 6, y: configuration.isPressed ? 1 : 5)
-            .offset(y: configuration.isPressed ? 4 : 0)
+            .padding(.horizontal, 20)
+            .padding(.vertical, 10)
+            .frame(minHeight: 46)
+            .background(Capsule().fill(color))
+            .opacity(isEnabled ? 1.0 : 0.45)
+            .shadow(color: dark.opacity(isEnabled ? 0.32 : 0.0), radius: 5, y: configuration.isPressed ? 1 : 4)
+            .offset(y: configuration.isPressed ? 3 : 0)
     }
 }
 
 struct SecondaryButtonStyle: ButtonStyle {
     var color: Color = AppTheme.accent
+    @Environment(\.isEnabled) private var isEnabled
+
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: 15, weight: .semibold))
+            .font(.system(size: 14, weight: .semibold))
+            .lineLimit(1)
+            .minimumScaleFactor(0.82)
+            .multilineTextAlignment(.center)
+            .lineSpacing(0)
             .foregroundColor(color)
-            .padding(.horizontal, 18)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 9)
             .frame(minHeight: 44)
-            .background(Color.white)
-            .cornerRadius(999)
-            .overlay(RoundedRectangle(cornerRadius: 999).stroke(color, lineWidth: 2))
+            .background(Capsule().fill(Color.white))
+            .overlay(Capsule().stroke(color, lineWidth: 1.75))
+            .opacity(isEnabled ? 1.0 : 0.45)
+            .scaleEffect(configuration.isPressed ? 0.98 : 1.0)
     }
 }
 
 struct DangerButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: 15, weight: .semibold))
+            .font(.system(size: 14, weight: .semibold))
+            .lineLimit(1)
+            .minimumScaleFactor(0.82)
+            .multilineTextAlignment(.center)
+            .lineSpacing(0)
             .foregroundColor(AppTheme.warn)
-            .padding(.horizontal, 18)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 9)
             .frame(minHeight: 44)
-            .background(Color.white)
-            .cornerRadius(999)
-            .overlay(RoundedRectangle(cornerRadius: 999).stroke(AppTheme.warn, lineWidth: 2))
+            .background(Capsule().fill(Color.white))
+            .overlay(Capsule().stroke(AppTheme.warn, lineWidth: 1.75))
+            .opacity(isEnabled ? 1.0 : 0.45)
+            .scaleEffect(configuration.isPressed ? 0.98 : 1.0)
     }
 }
 

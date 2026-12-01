@@ -1,4 +1,5 @@
 import XCTest
+import AVFoundation
 @testable import CoachHLP
 
 final class CoachHLPTests: XCTestCase {
@@ -418,6 +419,18 @@ final class CoachHLPTests: XCTestCase {
 
     func testDecodeurRealtimeTolerantAuxNomsOfficiels() {
         XCTAssertEqual(
+            RealtimeEventDecoder.decode(text: #"{"type":"transcription.text.delta","text":"Bonjour"}"#),
+            .partial("Bonjour")
+        )
+        XCTAssertEqual(
+            RealtimeEventDecoder.decode(text: #"{"type":"transcription.done","text":"Bonjour coach"}"#),
+            .final("Bonjour coach")
+        )
+        XCTAssertEqual(
+            RealtimeEventDecoder.decode(text: #"{"type":"transcription.done","text":""}"#),
+            .final("")
+        )
+        XCTAssertEqual(
             RealtimeEventDecoder.decode(text: #"{"type":"conversation.item.input_audio_transcription.completed","transcript":"Salut coach"}"#),
             .final("Salut coach")
         )
@@ -427,7 +440,7 @@ final class CoachHLPTests: XCTestCase {
         )
         XCTAssertNil(RealtimeEventDecoder.decode(text: #"{"type":"session.created"}"#))
         XCTAssertEqual(
-            RealtimeEventDecoder.decode(text: #"{"type":"error","error":{"message":"quota"}"#),
+            RealtimeEventDecoder.decode(text: #"{"type":"error","error":{"message":"quota"}}"#),
             .error("quota")
         )
     }
@@ -482,6 +495,30 @@ final class CoachHLPTests: XCTestCase {
     }
 
     @MainActor
+    func testLaPrecisionGardeLaQuestionInitialeEtLaDemandeDuCoach() async {
+        let fake = FakeCoachAPI()
+        let questionInitiale = "Comment j’améliore le deuxième ?"
+        let demandeDePrecision = "Tu parles du deuxième argument ou du deuxième exemple ?"
+        let precision = "Le deuxième argument."
+        fake.chatReply = demandeDePrecision
+        APIMode.override = fake
+        let defaults = UserDefaults(suiteName: "coachhlp.tests.precision." + UUID().uuidString)!
+        let store = AppStore(defaults: defaults)
+        store.settings.mode = "texte"
+
+        store.sendChat(questionInitiale)
+        await attendreAsync { !store.chatSending }
+        XCTAssertEqual(store.chat.last?.text, demandeDePrecision)
+
+        fake.chatReply = "Cherche un élément du texte qui étaye ton deuxième argument."
+        store.sendChat(precision)
+        await attendreAsync { !store.chatSending }
+        let messages = MistralClient.buildMessages(history: fake.derniersMessages ?? [])
+        XCTAssertEqual(messages.map(\.role), ["system", "user", "assistant", "user"])
+        XCTAssertEqual(messages.dropFirst().map(\.content), [questionInitiale, demandeDePrecision, precision])
+    }
+
+    @MainActor
     func testBoucleVocaleSansCleAPISignaleClairementAuLieuDeResterMuette() async throws {
         // Chemin « sans clé » : uniquement sur une machine sans clé dans le trousseau.
         guard KeychainHelper.load()?.isEmpty ?? true else {
@@ -494,7 +531,7 @@ final class CoachHLPTests: XCTestCase {
         store.voice.fabriqueSource = { _ in FakeUtteranceSource(lignes: ["Bonjour coach"]) }
         store.voice.start(store)
         await attendreAsync { !store.voice.voiceError.isEmpty }
-        XCTAssertTrue(store.voiceError.contains("clé API"), "sans clé, la boucle vocale doit le dire : \(store.voice.voiceError)")
+        XCTAssertTrue(store.voice.voiceError.contains("clé API"), "sans clé, la boucle vocale doit le dire : \(store.voice.voiceError)")
         XCTAssertEqual(store.chat.count, 1, "le message utilisateur reste journalisé dans le chat")
         store.voice.stop()
         await attendreAsync { store.voice.state == .off }
@@ -509,6 +546,33 @@ final class CoachHLPTests: XCTestCase {
         XCTAssertFalse(propre.contains("source :"), "pas de parenthèse de source : \(propre)")
         XCTAssertFalse(propre.contains("Sources"), "pas de section Sources : \(propre)")
         XCTAssertFalse(propre.contains("BO n°"), "pas de référence réglementaire lue : \(propre)")
+    }
+
+    @MainActor
+    func testArreterLaLectureAnnuleLesSegmentsEnAttente() async {
+        let fake = FakeCoachAPI()
+        var appels = 0
+        var terminer: CheckedContinuation<Data, Never>?
+        fake.speechResponse = {
+            appels += 1
+            if appels > 1 { return Data() }
+            return await withCheckedContinuation { terminer = $0 }
+        }
+        APIMode.override = fake
+        let speech = SpeechService()
+        var settings = Settings()
+        settings.tts = "voxtral"
+        let texte = String(repeating: "Voici comment justifier une interprétation du texte. ", count: 40)
+        XCTAssertGreaterThan(texteParlable(texte).count, 1)
+        speech.speak(texte, settings: settings, apiKey: "test")
+        await attendreAsync { terminer != nil }
+        XCTAssertNotNil(terminer)
+        XCTAssertTrue(speech.isSpeaking)
+        speech.stop()
+        terminer?.resume(returning: Data())
+        try? await Task.sleep(nanoseconds: 100_000_000)
+        XCTAssertEqual(appels, 1)
+        XCTAssertFalse(speech.isSpeaking)
     }
 
     @MainActor
@@ -530,6 +594,305 @@ final class CoachHLPTests: XCTestCase {
         store.voice.stop()
         await attendreAsync { store.voice.state == .off }
         XCTAssertEqual(store.voice.state, .off)
+    }
+
+    func testCaptureMicroMulticanalEmetRMSCalculEtPCM16k() throws {
+        // Simule une interface audio 4 entrées @ 48 kHz avec le micro uniquement sur l'entrée 3 (canal 2).
+        let layout = AVAudioChannelLayout(layoutTag: kAudioChannelLayoutTag_DiscreteInOrder | 4)!
+        let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 48000, interleaved: false, channelLayout: layout)
+        let frameCount: AVAudioFrameCount = 4800 // 100 ms
+        let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frameCount)!
+        buffer.frameLength = frameCount
+        let canaux = buffer.floatChannelData!
+        for c in 0..<4 {
+            for i in 0..<Int(frameCount) {
+                canaux[c][i] = (c == 2) ? Float(sin(2.0 * .pi * 440.0 * Double(i) / 48000.0)) * 0.5 : 0
+            }
+        }
+
+        let capture = MicrophoneCapture()
+        try capture.preparerConversion(sampleRate: 48000)
+
+        var recuRMS: Float = 0
+        var recuDuree: TimeInterval = 0
+        var recuPCM = Data()
+        capture.onLevel = { rms, duree in
+            recuRMS = rms
+            recuDuree = duree
+        }
+        capture.onChunk = { data in
+            recuPCM.append(data)
+        }
+
+        capture.traiter(buffer)
+
+        XCTAssertGreaterThan(recuRMS, 0.3, "la parole sur l'entrée 3 doit déclencher le détecteur de niveau")
+        XCTAssertEqual(recuDuree, 0.1, accuracy: 0.005)
+        XCTAssertGreaterThan(recuPCM.count, 2000, "100 ms à 16 kHz Int16 doit produire ~3200 octets")
+        let nonZero = recuPCM.contains { $0 != 0 }
+        XCTAssertTrue(nonZero, "les octets PCM envoyés à Voxtral doivent contenir le signal du canal actif")
+    }
+
+    func testNettoyerPourLaVoixPrononceLesRatiosAvecSurSansToucherAuxDates() {
+        let brut = "Question 2/8 : comment viser 14/20 ou 14-15/20 pour l'épreuve du 14/06/2027 ?"
+        let propre = nettoyerPourLaVoix(brut)
+        XCTAssertTrue(propre.contains("Question 2 sur 8"), "2/8 doit devenir 2 sur 8 : \(propre)")
+        XCTAssertTrue(propre.contains("14 sur 20"), "14/20 doit devenir 14 sur 20 : \(propre)")
+        XCTAssertTrue(propre.contains("14-15 sur 20"), "14-15/20 doit devenir 14-15 sur 20 : \(propre)")
+        XCTAssertTrue(propre.contains("14/06/2027"), "les dates ne doivent pas être modifiées : \(propre)")
+    }
+
+    func testParseStreamDeltaSSE() {
+        let line = #"data: {"choices":[{"delta":{"content":"Question 2/8"}}]}"#
+        XCTAssertEqual(MistralClient.parseStreamDelta(line: line), "Question 2/8")
+        XCTAssertNil(MistralClient.parseStreamDelta(line: "data: [DONE]"))
+        XCTAssertNil(MistralClient.parseStreamDelta(line: ""))
+        XCTAssertNil(MistralClient.parseStreamDelta(line: ": keep-alive"))
+    }
+
+    func testDecoupeurFluxParoleEmetDesLaPremierePhraseEtIgnoreLesSources() {
+        var decoupeur = DecoupeurFluxParole()
+        let p1 = decoupeur.ajouter("Question 2/8 : commence par dégager l'idée centrale. ")
+        XCTAssertEqual(p1, ["Question 2 sur 8 : commence par dégager l'idée centrale."])
+        let p2 = decoupeur.ajouter("Ensuite, cite un passage précis.\n\nSources :\n- BO 2027 : https://example.com")
+        XCTAssertEqual(p2, ["Ensuite, cite un passage précis."])
+        let fin = decoupeur.terminer()
+        XCTAssertTrue(fin.isEmpty, "rien après la section Sources ne doit être lu à voix haute")
+    }
+
+    // MARK: - Phase 3 : Recherche documentaire F13 & délais séparés
+
+    private struct FakeEvidenceFetcher: EvidenceFetcher {
+        let pages: [URL: String]
+        let delayNanoseconds: UInt64
+
+        init(pages: [URL: String], delayNanoseconds: UInt64 = 0) {
+            self.pages = pages
+            self.delayNanoseconds = delayNanoseconds
+        }
+
+        func fetchText(from url: URL) async throws -> String {
+            if delayNanoseconds > 0 {
+                try? await Task.sleep(nanoseconds: delayNanoseconds)
+            }
+            guard let text = pages[url] else { throw URLError(.cannotFindHost) }
+            return text
+        }
+    }
+
+    func testEvidenceSanitizeQueryRetireDonneesPersonnellesEtCopie() {
+        let raw = """
+        Je m'appelle Claudia, mon mail est claudia@example.com, j'ai eu 9/20. « Voici un très long extrait de ma copie personnelle sur Rousseau qui ne doit jamais sortir dans une recherche publique. » Est-ce que cette règle est encore celle de ma session du bac 2027 ?
+        [Pièce jointe : copie.pdf — texte extrait par OCR on-device : texte privé]
+        """
+        let sanitized = EvidenceLookupService.sanitizeQuery(from: raw)
+        XCTAssertFalse(sanitized.lowercased().contains("claudia"))
+        XCTAssertFalse(sanitized.contains("@"))
+        XCTAssertFalse(sanitized.contains("9/20"))
+        XCTAssertFalse(sanitized.contains("copie personnelle"))
+        XCTAssertFalse(sanitized.contains("Pièce jointe"))
+        XCTAssertTrue(sanitized.contains("session du bac 2027"))
+    }
+
+    func testEvidenceRule2027EcarteAncienneVersionEtDedupliqueCopies() async {
+        let boURL = URL(string: "https://www.education.gouv.fr/bo/2026/Hebdo4/MENE2622659N")!
+        let hubURL = URL(string: "https://eduscol.education.gouv.fr/5805/programmes-et-ressources-en-humanites-litterature-et-philosophie-voie-g")!
+        let attendusURL = URL(string: "https://eduscol.education.gouv.fr/sites/default/files/document/ra19lyceeg1-thlpattendus-epreuveselements-evaluation1205353pdf-83928.pdf")!
+        let fetcher = FakeEvidenceFetcher(pages: [
+            boURL: "Note de service applicable à partir de la session 2027 : l'épreuve HLP comporte une question d'interprétation et un essai évalués selon la nouvelle échelle.",
+            hubURL: "Ressources HLP éduscol : la note de service applicable à la session 2027 remplace l'ancienne définition de l'épreuve.",
+            attendusURL: "Attendus des épreuves HLP : l'essai demande un raisonnement organisé, sans plan en trois parties imposé."
+        ])
+
+        let bundle = await EvidenceLookupService.lookup(
+            for: "Est-ce que cette règle est encore celle de ma session du bac 2027 ?",
+            fetcher: fetcher
+        )
+        if case .verified(let count) = bundle.status {
+            XCTAssertGreaterThanOrEqual(count, 2)
+        } else {
+            XCTFail("Attendu .verified avec >= 2 sources indépendantes, reçu : \(bundle.status)")
+        }
+        XCTAssertTrue(bundle.discardedSuperseded.contains { $0.id == "old-definition-superseded" },
+                      "l'ancienne définition doit être explicitement écartée")
+        XCTAssertFalse(bundle.supportingPassages.contains { $0.source.id == "old-definition-superseded" })
+
+        // Deux copies du même texte canonique ne doivent compter que pour UNE seule source.
+        let duplicateRegistry = [
+            OfficialSourceDescriptor(
+                id: "copy-1", canonicalDocumentID: "MENE2622659N", title: "Copie 1",
+                url: boURL, kind: .officialRule, status: .active(fromSession: 2027),
+                sessionLabel: "2027", topics: ["règle", "2027"]
+            ),
+            OfficialSourceDescriptor(
+                id: "copy-2", canonicalDocumentID: "MENE2622659N", title: "Copie 2 du même BO",
+                url: hubURL, kind: .officialRule, status: .active(fromSession: 2027),
+                sessionLabel: "2027", topics: ["règle", "2027"]
+            )
+        ]
+        let dupBundle = await EvidenceLookupService.lookup(
+            for: "Règle 2027 ?",
+            registry: duplicateRegistry,
+            fetcher: fetcher
+        )
+        if case .partial(let count, _) = dupBundle.status {
+            XCTAssertEqual(count, 1, "deux copies du même document ne doivent compter que pour 1 source")
+        } else {
+            XCTFail("Attendu .partial(1) pour deux copies du même texte, reçu : \(dupBundle.status)")
+        }
+    }
+
+    func testEvidenceDistingueSujetZeroCommenteDeCorrigeOfficiel() async {
+        let sujetZeroURL = URL(string: "https://eduscol.education.gouv.fr/document/24361/download")!
+        let fetcher = FakeEvidenceFetcher(pages: [
+            sujetZeroURL: "Sujet zéro n°2 commenté : les éléments d'évaluation valorisent la précision des citations du texte et la problématisation."
+        ])
+        let bundle = await EvidenceLookupService.lookup(
+            for: "Le corrigé valorisait quoi sur le sujet zéro n°2 ?",
+            fetcher: fetcher
+        )
+        XCTAssertEqual(bundle.supportingPassages.first?.source.kind, .practicePaperWithCommentary)
+        XCTAssertTrue(bundle.supportingPassages.first?.excerpt.contains("éléments d'évaluation") ?? false)
+        XCTAssertTrue(bundle.notice?.contains("sujet d'entraînement") ?? false)
+        XCTAssertTrue(bundle.formatForCoachPrompt().contains("sujet zéro d'entraînement commenté"))
+    }
+
+    func testEvidenceNonVerifiableSignaleClairementSansInventer() async {
+        let emptyFetcher = FakeEvidenceFetcher(pages: [:])
+        let bundle = await EvidenceLookupService.lookup(
+            for: "Est-ce que cette règle est encore celle de ma session du bac 2027 ?",
+            fetcher: emptyFetcher
+        )
+        if case .unverifiable = bundle.status {
+            XCTAssertTrue(bundle.formatForCoachPrompt().contains("Je n'ai pas pu vérifier ce point"))
+        } else {
+            XCTFail("Attendu .unverifiable quand aucune source n'est joignable, reçu : \(bundle.status)")
+        }
+    }
+
+    @MainActor
+    func testSendChatVocalAvecRechercheMesureAttenteEtPremierConseilSeparement() async {
+        let boURL = URL(string: "https://www.education.gouv.fr/bo/2026/Hebdo4/MENE2622659N")!
+        let hubURL = URL(string: "https://eduscol.education.gouv.fr/5805/programmes-et-ressources-en-humanites-litterature-et-philosophie-voie-g")!
+        let fakeFetcher = FakeEvidenceFetcher(
+            pages: [
+                boURL: "Note de service 2027 : l'épreuve HLP évalue la maîtrise de l'interprétation et de l'essai.",
+                hubURL: "Ressources HLP éduscol : référence officielle vers la note 2027."
+            ],
+            delayNanoseconds: 60_000_000
+        )
+        let fakeAPI = FakeCoachAPI()
+        fakeAPI.chatReply = "La règle applicable à ta session 2027 est celle de la note de service récente. Essaie d'abord de dégager l'enjeu du texte."
+        APIMode.override = fakeAPI
+        EvidenceLookupMode.overrideFetcher = fakeFetcher
+        defer {
+            APIMode.override = nil
+            EvidenceLookupMode.overrideFetcher = nil
+        }
+
+        let defaults = UserDefaults(suiteName: "coachhlp.tests.evidence.latency." + UUID().uuidString)!
+        let store = AppStore(defaults: defaults)
+        store.settings.mode = "vocal"
+        store.settings.tts = "mac"
+
+        store.sendChat("Est-ce que cette règle est encore celle de ma session du bac 2027 ?")
+        await attendreAsync { !store.chatSending }
+        store.speech.stop()
+
+        XCTAssertNotNil(store.lastEvidenceBundle)
+        XCTAssertNotNil(store.lastAckLatencyMs, "le délai avant la phrase d'attente doit être mesuré")
+        XCTAssertNotNil(store.lastFirstAdviceLatencyMs, "le délai avant le premier conseil utile doit être mesuré")
+        if let ack = store.lastAckLatencyMs, let first = store.lastFirstAdviceLatencyMs {
+            XCTAssertLessThanOrEqual(ack, first, "la phrase d'attente doit précéder le premier conseil utile")
+        }
+        let envoye = fakeAPI.derniersMessages ?? []
+        XCTAssertTrue(envoye.contains { $0.text.contains("Vérification documentaire") },
+                      "le bloc de vérification documentaire doit être injecté dans l'historique envoyé au modèle")
+    }
+
+    func testEndpointingAdapteLeBruitDeFondDInterfaceAudio() {
+        var detecteur = EndpointDetector()
+        // Bruit ambiant modéré (~0,018) avant parole : ne doit pas empêcher l'endpointing rapide.
+        for _ in 0..<20 {
+            XCTAssertFalse(detecteur.feed(rms: 0.018, duree: 0.05))
+        }
+        // Parole nette (0,35) puis retour au bruit ambiant (0,022) : doit déclencher en ~0,55 s.
+        XCTAssertFalse(detecteur.feed(rms: 0.35, duree: 0.05))
+        var declenche = false
+        for _ in 0..<12 {
+            if detecteur.feed(rms: 0.022, duree: 0.05) {
+                declenche = true
+                break
+            }
+        }
+        XCTAssertTrue(declenche, "le retour au bruit de fond de l'interface audio doit déclencher la fin d'énoncé rapidement")
+    }
+
+    func testPhrasesDAttenteVarientSansRepetitionImmediate() {
+        XCTAssertGreaterThanOrEqual(EvidenceLookupService.phrasesAttenteReflexion.count, 4)
+        XCTAssertGreaterThanOrEqual(EvidenceLookupService.phrasesAttenteRegle.count, 4)
+        XCTAssertGreaterThanOrEqual(EvidenceLookupService.phrasesAttenteSujet.count, 4)
+        var precedente: String?
+        for _ in 0..<8 {
+            let suivante = EvidenceLookupService.phraseReflexion(dernierePhrase: precedente)
+            XCTAssertNotEqual(suivante, precedente, "deux phrases d'attente consécutives ne doivent pas être identiques")
+            precedente = suivante
+        }
+    }
+
+    func testEvidenceWebFallbackEtDetectionContradiction() async {
+        let query = "Qui a écrit les Essais de Montaigne ?"
+        let wikiURL = EvidenceLookupService.wikipediaSearchURL(for: EvidenceLookupService.sanitizeQuery(from: query))!
+        let wikiJSON = """
+        {"query":{"search":[
+            {"title":"Essais (Montaigne)","snippet":"Les <span class=\\"searchmatch\\">Essais</span> sont l'œuvre majeure de Michel de Montaigne publiée en 1580."},
+            {"title":"Michel de Montaigne","snippet":"Michel de Montaigne est un philosophe humaniste français du XVIe siècle, auteur des Essais."}
+        ]}}
+        """
+        let fetcher = FakeEvidenceFetcher(pages: [wikiURL: wikiJSON])
+        let bundle = await EvidenceLookupService.lookup(for: query, fetcher: fetcher)
+        if case .verified(let count) = bundle.status {
+            XCTAssertEqual(count, 2)
+        } else {
+            XCTFail("Attendu .verified(2) via le repli Wikipédia FR, reçu : \(bundle.status)")
+        }
+        XCTAssertEqual(bundle.references.count, 2)
+
+        // Détection de contradiction entre deux sources actives.
+        let urlA = URL(string: "https://example.org/a")!
+        let urlB = URL(string: "https://example.org/b")!
+        let reg = [
+            OfficialSourceDescriptor(id: "a", canonicalDocumentID: "doc-a", title: "Source A", url: urlA, kind: .officialRule, status: .active(fromSession: 2027), sessionLabel: "2027", topics: ["essai"]),
+            OfficialSourceDescriptor(id: "b", canonicalDocumentID: "doc-b", title: "Source B", url: urlB, kind: .officialGuidance, status: .active(fromSession: 2027), sessionLabel: "2027", topics: ["essai"])
+        ]
+        let conflictingFetcher = FakeEvidenceFetcher(pages: [
+            urlA: "L'essai HLP suit un plan en trois parties obligatoire.",
+            urlB: "L'essai HLP ne demande pas obligatoire un plan en trois parties, sans plan imposé."
+        ])
+        let conflictBundle = await EvidenceLookupService.lookup(for: "L'essai HLP ?", registry: reg, fetcher: conflictingFetcher, allowWebFallback: false)
+        if case .contradictory = conflictBundle.status {
+            XCTAssertTrue(conflictBundle.formatForCoachPrompt().contains("CONTRADICTOIRE"))
+        } else {
+            XCTFail("Attendu .contradictory, reçu : \(conflictBundle.status)")
+        }
+    }
+
+    func testChatMessageDecodeTolereAbsenceDeSourcesEtPersisteReferences() throws {
+        let ancienJSON = #"{"id":"00000000-0000-0000-0000-000000000001","role":"assistant","text":"Bonjour"}"#
+        let ancien = try JSONDecoder().decode(ChatMessage.self, from: Data(ancienJSON.utf8))
+        XCTAssertTrue(ancien.sources.isEmpty)
+
+        let ref = VerifiedReference(title: "Note 2027", url: "https://www.education.gouv.fr/bo/2026/Hebdo4/MENE2622659N", kindLabel: "règle", sessionLabel: "2027", excerpt: "Extrait vérifié.")
+        let nouveau = ChatMessage(role: .assistant, text: "Réponse", sources: [ref])
+        let data = try JSONEncoder().encode(nouveau)
+        let relu = try JSONDecoder().decode(ChatMessage.self, from: data)
+        XCTAssertEqual(relu.sources, [ref])
+    }
+
+    func testUpdateControllerExposeVersionEtFeedURL() {
+        XCTAssertFalse(UpdateController.appVersionLabel.isEmpty)
+        let controller = UpdateController()
+        XCTAssertFalse(controller.canCheckForUpdates, "en test XCTest, Sparkle ne démarre pas")
     }
 }
 

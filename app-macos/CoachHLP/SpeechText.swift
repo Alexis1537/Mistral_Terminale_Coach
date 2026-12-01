@@ -29,8 +29,88 @@ func nettoyerPourLaVoix(_ texte: String) -> String {
         return l
     }
     t = lignes.joined(separator: " ")
+    // Ratios et notes : « Question 2/8 », « 14/20 » → « 2 sur 8 », « 14 sur 20 » (sans toucher aux dates).
+    t = t.replacingOccurrences(of: #"(?<![/\d])(\d{1,3})\s*/\s*(\d{1,3})(?![/\d])"#, with: "$1 sur $2", options: .regularExpression)
     t = t.replacingOccurrences(of: #"\s{2,}"#, with: " ", options: .regularExpression)
     return t.trimmingCharacters(in: .whitespacesAndNewlines)
+}
+
+/// Découpe un flux de texte généré en temps réel en phrases parlables dès qu'une
+/// fin de phrase arrive, pour lancer la synthèse vocale sans attendre la fin
+/// complète de la réponse. Ignore automatiquement la section « Sources : ».
+struct DecoupeurFluxParole {
+    private var tampon = ""
+    private var dansLesSources = false
+
+    mutating func ajouter(_ delta: String) -> [String] {
+        guard !dansLesSources, !delta.isEmpty else { return [] }
+        tampon += delta
+        return extraire(final: false)
+    }
+
+    mutating func terminer() -> [String] {
+        guard !dansLesSources else {
+            tampon = ""
+            return []
+        }
+        return extraire(final: true)
+    }
+
+    private mutating func extraire(final: Bool) -> [String] {
+        // Coupe dès qu'un titre de section Sources apparaît.
+        if let plage = tampon.range(of: #"(?:^|\n)\s*(?:#{1,6}\s*)?(?:sources|références|bibliographie|voir aussi)\s*:"#,
+                                    options: [.regularExpression, .caseInsensitive]) {
+            let avant = String(tampon[..<plage.lowerBound])
+            tampon = ""
+            dansLesSources = true
+            let propre = nettoyerPourLaVoix(avant)
+            return propre.isEmpty ? [] : texteParlable(propre)
+        }
+        if final {
+            let reste = tampon
+            tampon = ""
+            let propre = nettoyerPourLaVoix(reste)
+            return propre.isEmpty ? [] : texteParlable(propre)
+        }
+        var prets: [String] = []
+        while let fin = trouverCoupure(dans: tampon) {
+            let morceau = String(tampon[..<fin])
+            tampon = String(tampon[fin...]).trimmingCharacters(in: .whitespaces)
+            let propre = nettoyerPourLaVoix(morceau)
+            if !propre.isEmpty {
+                prets.append(contentsOf: texteParlable(propre))
+            }
+        }
+        return prets
+    }
+
+    private func trouverCoupure(dans texte: String) -> String.Index? {
+        // Ne pas couper à l'intérieur d'une parenthèse de source ou d'un lien markdown incomplet.
+        let ouverts = texte.filter { $0 == "(" }.count
+        let fermes = texte.filter { $0 == ")" }.count
+        if ouverts > fermes { return nil }
+
+        // Fin de phrase (. ! ? …) suivie d'un espace ou retour ligne, après au moins 24 caractères.
+        var idx = texte.startIndex
+        var count = 0
+        while idx < texte.endIndex {
+            let ch = texte[idx]
+            let next = texte.index(after: idx)
+            count += 1
+            if count >= 24, ".!?…".contains(ch), next < texte.endIndex {
+                let apres = texte[next]
+                if apres == " " || apres == "\n" || apres == "\r" {
+                    return next
+                }
+            }
+            idx = next
+        }
+        // Saut de paragraphe (\n\n) même sans ponctuation finale.
+        if let para = texte.range(of: "\n\n"), texte.distance(from: texte.startIndex, to: para.lowerBound) >= 12 {
+            return para.upperBound
+        }
+        return nil
+    }
 }
 
 /// Découpe un texte en segments parlables (≤ tailleMax caractères), en priorité

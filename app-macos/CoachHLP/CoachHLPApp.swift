@@ -3,12 +3,10 @@ import SwiftUI
 @main
 struct CoachHLPApp: App {
     @State private var store = AppStore()
+    @State private var updater = UpdateController()
 
     init() {
-        // Précharge la clé API en arrière-plan au lancement : la lecture du trousseau
-        // (une seule fois par lancement grâce au cache de KeychainHelper) peut afficher
-        // la fenêtre de déverrouillage — mieux vaut au lancement qu'au milieu d'une
-        // conversation. Sans clé enregistrée (ou API fictive en test), aucun effet.
+        // Précharge la clé sans afficher de dialogue système.
         if APIMode.override == nil {
             DispatchQueue.global(qos: .userInitiated).async { _ = KeychainHelper.load() }
         }
@@ -18,10 +16,21 @@ struct CoachHLPApp: App {
         WindowGroup {
             ContentView(ongletInitial: store.needsOnboarding ? .planning : .session)
                 .environment(store)
+                .environment(updater)
                 #if os(macOS)
                 .frame(minWidth: 920, minHeight: 620)
                 #endif
         }
+        #if os(macOS)
+        .commands {
+            CommandGroup(after: .appInfo) {
+                Button("Vérifier les mises à jour…") {
+                    updater.checkForUpdates()
+                }
+                .disabled(!updater.canCheckForUpdates && UpdateController.hasPublicEdKey)
+            }
+        }
+        #endif
     }
 }
 

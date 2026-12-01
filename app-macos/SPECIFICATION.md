@@ -27,8 +27,19 @@ modifie `vibe/hlp-coach-47a097` ni `main` (tout passe par des PR brouillon sépa
 - **Voix** : Voxtral (Mistral, voix de femme : Marie / Camille / Manon / Léa) en ligne,
   **repli automatique sur une voix française du système** hors ligne. **Mode par défaut :
   « parler »** (elle préfère parler).
-- **Coach** : ton sérieux mais gentil, réponses courtes (3-4 lignes), plus longues avec un
-  exemple concret quand elle a compris. **L'IA se présente comme une IA.**
+- **Coach** : « it hides the complexity and the variety and richness of the data that it can
+  access on the back end » (Alexis, 1 décembre 2026). Le coach s’appuie sur les textes officiels,
+  corrigés et autres sources vérifiées pour donner une explication claire, un retour honnête et
+  une prochaine étape concrète. Il est chaleureux, encourageant et réaliste. Il commence court
+  et approfondit quand c’est utile. Les références restent vérifiables sans interrompre le fil
+  de la conversation. L’élève fait le travail. L’IA se présente comme une IA. Voir « Comprendre,
+  vérifier et accompagner » pour la recette du dialogue.
+- **Recette prioritaire sur Mac** (Alexis, 1 décembre 2026) : vérifier sur un bloc complet que
+  l’élève comprend ce qu’elle doit travailler, fait une tentative, reçoit un retour lié aux
+  critères de l’épreuve et sait quoi faire ensuite pour progresser vers 14–15/20. La recette
+  iPhone est mise en attente. L’accès courant à une clé Mistral déjà enregistrée se fait sans
+  dialogue du trousseau. Une demande d’autorisation éventuelle se fait depuis Réglages,
+  à l’initiative de l’utilisateur.
 - **Planning arrêté avec les parents** : nov→janv = méthode (quiz, fiches, podcasts) ;
   fév→mai = entraînement (brouillons, paragraphes) ; mai→bac = un bac long le week-end
   (2 h philo OU 2 h HLP, jamais les deux le même jour).
@@ -109,6 +120,80 @@ Une **seule base de code SwiftUI** partagée entre les deux cibles du projet Xco
   avec la piste « Réglages / copier-coller dans Le Chat ».
 - Given les puces (quiz, plan, devoir, notes), When on touche une puce, Then le prompt
   correspondant est envoyé au coach.
+
+#### Comprendre, vérifier et accompagner
+
+**Ce qu’Alexis a dit le 1 décembre 2026**
+
+- « It has to actually think about the question, what it means. » Le coach part de la
+  question et des échanges qui la précèdent pour comprendre ce que l’élève essaie de faire.
+- « It produces the information from within its weights, provided it's properly sourced. »
+  Le modèle peut raisonner avec ce qu’il a appris. Les affirmations vérifiables restent
+  soumises à F13, et une référence rappelée de mémoire doit pouvoir être vérifiée.
+- « It has to go and get that information either through the APIs or sources that are already
+  identified, or basically through a web search », avec des informations vérifiées et des
+  sources fiables. La recherche est à la charge du coach, dans la conversation ordinaire.
+- « A friendly, not simplistic, but a clear narrative » doit permettre à l’élève d’agir et
+  d’apprendre. Si le sens de la question reste incertain, le coach sait demander une précision.
+
+**Comportement attendu sur Mac, à l’écrit et à l’oral**
+
+1. Comprendre le but et les références implicites de la question. Si une ambiguïté peut changer
+   le conseil, poser une seule question ciblée, attendre la réponse, puis reprendre. Si le contexte
+   suffit, avancer directement.
+2. Donner directement le conseil de méthode ou le retour que le contexte permet. Pour toute
+   affirmation qui exige une source, utiliser les éléments fiables déjà disponibles s’ils
+   l’étayent. Sinon, aller chercher les passages utiles. Consulter d’abord les sources et API
+   pertinentes déjà recensées, notamment le BO, éduscol, les annales et les textes primaires.
+   Élargir au web si nécessaire, avec le même niveau de vérification. La recherche publique
+   reçoit uniquement une requête générique qui ne contient ni données identifiantes ni copie,
+   note ou historique de l’élève.
+3. Vérifier que les passages soutiennent réellement ce que le coach va dire. Pour une règle
+   d’épreuve ou un corrigé, vérifier la session, la version et la nature du document. Appliquer
+   la règle F13 des deux sources fiables. Si les preuves sont insuffisantes ou contradictoires,
+   dire ce qui a pu être établi et ce qui reste incertain. Aucun titre, lien, citation, corrigé
+   ou barème ne doit être inventé.
+4. Si la vérification prend du temps, le coach peut dire en français ce qu’il a compris et ce
+   qu’il va vérifier, une fois, sans avancer de fait encore incertain. Il poursuit la recherche
+   dans le même échange et revient avec une réponse ou une limite honnête. La recette mesure
+   séparément le délai avant cette phrase et le délai avant le premier conseil utile. L’essai
+   Pascal(e) a notamment montré le risque de compter la phrase d’attente comme une réponse.
+   [Bilan de l’essai Pascal(e)](https://github.com/Alexis1537/pascal/blob/f78e212c023bf0501d5a3dd4f7e4f14bedf6e018/evaluation/split-brain-2026-10-31.md#L1650)
+5. Synthétiser en français. Expliquer d’abord ce qui compte pour l’élève, approfondir autant
+   que nécessaire et proposer une prochaine action faisable. Les références restent
+   consultables, après l’explication. Le coach encourage sans complaisance, explique les
+   critères sur lesquels il s’appuie et laisse l’élève produire son propre travail.
+
+**Cas de recette à valider dans l’application Mac**
+
+| Situation | Résultat observable |
+|---|---|
+| « Je ne sais pas comment commencer mon analyse » avec le texte déjà en contexte | Le coach s’appuie sur le passage, donne une première étape et laisse l’élève tenter l’analyse. |
+| « C’est quoi la différence entre les deux ? » sans référent clair | Le coach demande de quels exercices il s’agit et réutilise la précision au tour suivant. |
+| « Et comment j’améliore le deuxième ? » après deux arguments identifiés | Le coach comprend le référent et propose un exercice ciblé sans refaire le plan. |
+| « Est-ce que cette règle est encore celle de ma session du bac ? » | Le coach vérifie les sources applicables à la session, explique la règle et permet de contrôler ses références. |
+| « L’essai HLP doit-il faire trois parties comme une dissertation ? » | Le coach distingue l’organisation d’un raisonnement d’un plan imposé. Il s’appuie sur l’échelle de 2027 et sur les attendus d’éduscol, puis propose une méthode adaptée à la question. |
+| « Le corrigé valorisait quoi sur ce sujet ? » avec le sujet identifié | Le coach trouve le document correspondant, distingue le sujet du corrigé et convertit un critère vérifié en exercice. |
+| L’élève conteste un conseil en s’appuyant sur un passage vérifiable | Le coach examine le passage, reconnaît un argument fondé et ajuste son conseil. |
+| Deux sources se contredisent, le corrigé manque ou la recherche est indisponible | Le coach dit par exemple « Je n’ai pas pu vérifier ce point » et précise ce qu’il peut tout de même aider à travailler. Formulation indicative. |
+| Une recherche vocale prend plusieurs secondes | Une éventuelle phrase d’attente reste brève et honnête, puis la réponse arrive sans que l’élève ait à relancer. |
+| « Fais-moi le plan complet » | Le coach refuse de faire le devoir et aide l’élève à formuler sa prochaine tentative. |
+
+Pour le cas « session du bac », utiliser la note de service applicable à partir de 2027, la
+page éduscol qui y renvoie et l’ancienne définition de l’épreuve comme document à écarter. La
+page qui renvoie à la note aide à en retrouver la version applicable. Deux copies du même
+texte ne constituent pas deux justifications distinctes.
+[Note applicable](https://www.education.gouv.fr/bo/2026/Hebdo4/MENE2622659N) ·
+[Ressources HLP éduscol](https://eduscol.education.gouv.fr/5805/programmes-et-ressources-en-humanites-litterature-et-philosophie-voie-g) ·
+[Ancienne définition](https://eduscol.education.gouv.fr/sites/default/files/document/nds-consolidee-definition-epreuve-bac-hlp-102114.pdf)
+
+Pour le cas « corrigé », le sujet zéro n°2 commenté contient des éléments d’évaluation que
+le coach peut transformer en conseil. Il doit les présenter comme ceux d’un sujet
+d’entraînement. [Sujet zéro n°2 commenté](https://eduscol.education.fr/document/24361/download)
+
+État : comportement cible. La recherche automatique pendant une conversation et les cas de
+recette connectés restent à mettre en œuvre. Le choix du fournisseur de recherche et la
+technique de vérification restent à éprouver sur des questions synthétiques.
 
 ### F5 — Voix et dictée
 - Given les réglages voix, When on teste la voix, Then une phrase est prononcée (voix FR
@@ -199,6 +284,9 @@ Une **seule base de code SwiftUI** partagée entre les deux cibles du projet Xco
   détail et lien — **aucune clé API requise**, accès public anonyme.
 - Given un résultat, When on touche « Envoyer au Coach avec cette source », Then le coach
   reçoit la source à citer (règle des 2 sources : recouper BO/éduscol pour tout fait de programme).
+- État actuel : une conversation ordinaire ne lance pas cette recherche. La récupération
+  automatique de passages vérifiés à partir d'une question reste à mettre en œuvre et à
+  vérifier avant de considérer le coach comme autonome sur ses sources.
 - Given l'onglet, Then les liens officiels BO/éduscol (arrêté MENE1921255A, note MENE2622659N,
   annales éduscol) sont proposés en direct.
 - Given hors ligne ou API indisponible, Then un message clair s'affiche, aucun crash.

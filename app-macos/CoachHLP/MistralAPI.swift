@@ -45,6 +45,7 @@ struct MistralClient {
         let model: String
         let temperature: Double
         let messages: [Msg]
+        let stream: Bool?
     }
 
     // Le champ "content" de la réponse peut être une chaîne, une liste de
@@ -89,14 +90,37 @@ struct MistralClient {
         let choices: [Choice]
     }
 
+    struct ChatStreamChunk: Decodable {
+        struct Choice: Decodable {
+            struct Delta: Decodable {
+                let content: MessageContent?
+            }
+            let delta: Delta
+        }
+        let choices: [Choice]
+    }
+
     static func parseReply(data: Data) throws -> String {
         let decoded = try JSONDecoder().decode(ChatResponse.self, from: data)
         return decoded.choices.first?.message.content.text ?? ""
     }
 
+    static func parseStreamDelta(line: String) -> String? {
+        let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.hasPrefix("data:") else { return nil }
+        let payload = trimmed.dropFirst(5).trimmingCharacters(in: .whitespaces)
+        guard !payload.isEmpty, payload != "[DONE]",
+              let data = payload.data(using: .utf8),
+              let decoded = try? JSONDecoder().decode(ChatStreamChunk.self, from: data) else {
+            return nil
+        }
+        let text = decoded.choices.first?.delta.content?.text ?? ""
+        return text.isEmpty ? nil : text
+    }
+
     func chat(messages: [ChatMessage]) async throws -> String {
         let all = Self.buildMessages(history: messages)
-        let body = ChatRequest(model: model, temperature: 0.7, messages: all)
+        let body = ChatRequest(model: model, temperature: 0.7, messages: all, stream: nil)
         var request = URLRequest(url: URL(string: "https://api.mistral.ai/v1/chat/completions")!)
         request.httpMethod = "POST"
         request.timeoutInterval = 60
@@ -117,6 +141,39 @@ struct MistralClient {
             let extrait = String(data: data, encoding: .utf8) ?? "<\(data.count) octets non UTF-8>"
             throw MistralError.decoding(String(extrait.prefix(200)))
         }
+    }
+
+    func chatStream(messages: [ChatMessage], onDelta: @escaping @Sendable (String) async -> Void) async throws -> String {
+        let all = Self.buildMessages(history: messages)
+        let body = ChatRequest(model: model, temperature: 0.7, messages: all, stream: true)
+        var request = URLRequest(url: URL(string: "https://api.mistral.ai/v1/chat/completions")!)
+        request.httpMethod = "POST"
+        request.timeoutInterval = 60
+        request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
+        request.httpBody = try JSONEncoder().encode(body)
+        let (bytes, response) = try await URLSession.shared.bytes(for: request)
+        guard let http = response as? HTTPURLResponse else {
+            throw MistralError.http(-1, "réponse invalide")
+        }
+        guard http.statusCode == 200 else {
+            var errorData = Data()
+            for try await byte in bytes {
+                errorData.append(byte)
+                if errorData.count >= 180 { break }
+            }
+            let text = String(data: errorData, encoding: .utf8) ?? ""
+            throw MistralError.http(http.statusCode, text)
+        }
+        var full = ""
+        for try await line in bytes.lines {
+            if let delta = Self.parseStreamDelta(line: line) {
+                full += delta
+                await onDelta(delta)
+            }
+        }
+        return full
     }
 
     func checkKey() async throws -> Bool {
@@ -206,10 +263,19 @@ struct MistralClient {
 // injectent un fake via APIMode.override (aucune clé ni donnée ne sort en test).
 protocol CoachAPI {
     func chat(messages: [ChatMessage]) async throws -> String
+    func chatStream(messages: [ChatMessage], onDelta: @escaping @Sendable (String) async -> Void) async throws -> String
     func checkKey() async throws -> Bool
     func ocrDocument(data: Data) async throws -> String
     func ocrDocumentURL(_ url: String) async throws -> String
     func voxtralSpeech(text: String, voiceId: String) async throws -> Data
+}
+
+extension CoachAPI {
+    func chatStream(messages: [ChatMessage], onDelta: @escaping @Sendable (String) async -> Void) async throws -> String {
+        let reply = try await chat(messages: messages)
+        if !reply.isEmpty { await onDelta(reply) }
+        return reply
+    }
 }
 
 extension MistralClient: CoachAPI {}
@@ -227,6 +293,7 @@ final class FakeCoachAPI: CoachAPI {
     var chatReply = "Réponse fictive du coach (test)."
     var failChat = false
     var failOCR = false
+    var speechResponse: (() async -> Data)?
     var derniersMessages: [ChatMessage]?
 
     func chat(messages: [ChatMessage]) async throws -> String {
@@ -242,6 +309,8 @@ final class FakeCoachAPI: CoachAPI {
     func ocrDocumentURL(_ url: String) async throws -> String {
         try await ocrDocument(data: Data())
     }
-    func voxtralSpeech(text: String, voiceId: String) async throws -> Data { Data() }
+    func voxtralSpeech(text: String, voiceId: String) async throws -> Data {
+        await speechResponse?() ?? Data()
+    }
 }
 #endif

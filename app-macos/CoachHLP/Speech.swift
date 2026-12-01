@@ -22,12 +22,14 @@ final class SpeechService {
     private let synth = AVSpeechSynthesizer()
     #endif
     private let fileLecture = FileLectureAudio()
+    private var speechTask: Task<Void, Never>?
+    private var streamContinuation: AsyncStream<String>.Continuation?
     let recognizer = SpeechRecognizerController()
 
     /// Vrai tant que la synthèse (voix du Mac ou audio TTS) joue — la boucle
     /// vocale attend la fin avant de réécouter, pour ne pas capter sa propre voix.
     var isSpeaking: Bool {
-        synth.isSpeaking || fileLecture.enCours
+        synth.isSpeaking || speechTask != nil || fileLecture.enCours
     }
 
     func frenchVoices() -> [VoiceInfo] {
@@ -55,20 +57,23 @@ final class SpeechService {
         guard !segments.isEmpty else { return }
         arreterLaParole()
         if settings.tts == "voxtral", let key = apiKey, !key.isEmpty {
-            Task {
+            speechTask = Task { @MainActor in
+                defer {
+                    if !Task.isCancelled { speechTask = nil }
+                }
                 do {
                     for segment in segments {
                         let data = try await APIMode.client(apiKey: key, model: settings.model)
                             .voxtralSpeech(text: segment, voiceId: settings.voxtralVoice)
-                        await MainActor.run { fileLecture.ajouter(data) }
+                        guard !Task.isCancelled else { return }
+                        fileLecture.ajouter(data)
                     }
                 } catch {
-                    await MainActor.run {
-                        if fileLecture.enCours {
-                            fileLecture.arreter()
-                        } else {
-                            speakMac(segments.joined(separator: " "), settings: settings)
-                        }
+                    guard !Task.isCancelled else { return }
+                    if fileLecture.enCours {
+                        fileLecture.arreter()
+                    } else {
+                        speakMac(segments.joined(separator: " "), settings: settings)
                     }
                 }
             }
@@ -105,11 +110,71 @@ final class SpeechService {
         #endif
     }
 
+    /// Démarre une file de synthèse progressive alimentée au fil du streaming LLM :
+    /// la première phrase part en TTS dès qu'elle est reçue, sans attendre la fin du texte.
+    @MainActor
+    func beginStreamingSpeak(settings: Settings, apiKey: String?) {
+        arreterLaParole()
+        var continuation: AsyncStream<String>.Continuation?
+        let flux = AsyncStream<String> { continuation = $0 }
+        self.streamContinuation = continuation
+        let useVoxtral = settings.tts == "voxtral" && !(apiKey ?? "").isEmpty
+        speechTask = Task { @MainActor in
+            defer {
+                if !Task.isCancelled {
+                    speechTask = nil
+                    streamContinuation = nil
+                }
+            }
+            for await segment in flux {
+                guard !Task.isCancelled else { return }
+                if useVoxtral, let key = apiKey {
+                    do {
+                        let data = try await APIMode.client(apiKey: key, model: settings.model)
+                            .voxtralSpeech(text: segment, voiceId: settings.voxtralVoice)
+                        guard !Task.isCancelled else { return }
+                        fileLecture.ajouter(data)
+                    } catch {
+                        guard !Task.isCancelled else { return }
+                        if fileLecture.enCours {
+                            fileLecture.arreter()
+                        } else {
+                            speakMac(segment, settings: settings)
+                        }
+                    }
+                } else {
+                    while synth.isSpeaking && !Task.isCancelled {
+                        try? await Task.sleep(nanoseconds: 50_000_000)
+                    }
+                    guard !Task.isCancelled else { return }
+                    speakMac(segment, settings: settings)
+                }
+            }
+        }
+    }
+
+    @MainActor
+    func enqueueStreamingSegment(_ segment: String) {
+        let trimmed = segment.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        streamContinuation?.yield(trimmed)
+    }
+
+    @MainActor
+    func finishStreamingSpeak() {
+        streamContinuation?.finish()
+        streamContinuation = nil
+    }
+
     func stop() {
         arreterLaParole()
     }
 
     private func arreterLaParole() {
+        streamContinuation?.finish()
+        streamContinuation = nil
+        speechTask?.cancel()
+        speechTask = nil
         #if canImport(AppKit)
         synth.stopSpeaking()
         #else
@@ -174,42 +239,58 @@ final class SpeechRecognizerController {
     }
 
     @MainActor
-    func start() async {
+    func start(requiresLocalRecognition: Bool = false) async {
         guard !isRecording else { return }
         errorMessage = ""
         let granted = await requestAuthorization()
+        guard !Task.isCancelled, !isRecording else { return }
         guard granted,
               let recognizer = SFSpeechRecognizer(locale: Locale(identifier: "fr-FR")),
               recognizer.isAvailable else {
             errorMessage = "La reconnaissance vocale n'est pas disponible sur ce Mac (autorisation ou langue fr-FR)."
             return
         }
+        guard !requiresLocalRecognition || recognizer.supportsOnDeviceRecognition else {
+            errorMessage = "La reconnaissance vocale française hors ligne n’est pas disponible sur cet appareil."
+            return
+        }
         self.recognizer = recognizer
         let request = SFSpeechAudioBufferRecognitionRequest()
         request.shouldReportPartialResults = true
+        request.requiresOnDeviceRecognition = requiresLocalRecognition
         self.request = request
         let node = audioEngine.inputNode
         let format = node.outputFormat(forBus: 0)
+        guard format.sampleRate > 0, format.channelCount > 0 else {
+            self.request = nil
+            errorMessage = "Format d'entrée du micro indisponible."
+            return
+        }
         node.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in
-            request.append(buffer)
+            if let mono = MicrophoneCapture.downmixMono(buffer) {
+                request.append(mono)
+            } else {
+                request.append(buffer)
+            }
         }
         audioEngine.prepare()
         do {
             try audioEngine.start()
         } catch {
+            node.removeTap(onBus: 0)
+            self.request = nil
             errorMessage = "Micro indisponible : \(error.localizedDescription)"
             return
         }
         transcript = ""
-        task = recognizer.recognitionTask(with: request) { [weak self] result, error in
-            guard let self = self else { return }
-            if let result = result {
-                Task { @MainActor in
+        task = recognizer.recognitionTask(with: request) { [weak self, weak request] result, error in
+            Task { @MainActor in
+                // Une réponse tardive peut arriver après l'arrêt de ce tour.
+                guard let self, let request, self.request === request else { return }
+                if let result {
                     self.transcript = result.bestTranscription.formattedString
                 }
-            }
-            if error != nil || (result?.isFinal ?? false) {
-                Task { @MainActor in
+                if error != nil || (result?.isFinal ?? false) {
                     self.stop()
                 }
             }
@@ -219,6 +300,7 @@ final class SpeechRecognizerController {
 
     @MainActor
     func stop() {
+        guard isRecording else { return }
         audioEngine.stop()
         audioEngine.inputNode.removeTap(onBus: 0)
         request?.endAudio()

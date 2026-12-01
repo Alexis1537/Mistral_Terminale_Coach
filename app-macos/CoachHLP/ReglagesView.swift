@@ -2,6 +2,7 @@ import SwiftUI
 
 struct ReglagesView: View {
     @Environment(AppStore.self) var store: AppStore
+    @Environment(UpdateController.self) var updater: UpdateController
     @State private var apiKeyInput = ""
     @State private var keyMessage = ""
     @State private var checking = false
@@ -119,27 +120,31 @@ struct ReglagesView: View {
                 HStack(spacing: 10) {
                     Button("Enregistrer localement") {
                         let key = apiKeyInput.trimmingCharacters(in: .whitespacesAndNewlines)
-                        if key.isEmpty {
-                            KeychainHelper.delete()
-                            keyMessage = "Clé supprimée — l'app repasse en mode copier-coller vers Le Chat."
-                        } else {
-                            do {
-                                try KeychainHelper.save(key)
-                                keyMessage = "Clé enregistrée dans le trousseau de ce Mac uniquement : \(maskKey(key))"
-                            } catch {
-                                keyMessage = "Erreur trousseau : \(error.localizedDescription)"
-                            }
+                        guard !key.isEmpty else { return }
+                        do {
+                            try KeychainHelper.save(key)
+                            keyMessage = "Clé enregistrée dans le trousseau de ce Mac uniquement : \(maskKey(key))"
+                        } catch {
+                            keyMessage = "Erreur trousseau : \(error.localizedDescription)"
                         }
                     }
                     .primaryButton()
+                    .disabled(checking || apiKeyInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     Button(checking ? "Vérification…" : "Vérifier la clé") {
-                        let key = apiKeyInput.trimmingCharacters(in: .whitespacesAndNewlines)
-                        guard !key.isEmpty else {
-                            keyMessage = "Aucune clé à vérifier — colle-la d'abord."
-                            return
-                        }
+                        let input = apiKeyInput.trimmingCharacters(in: .whitespacesAndNewlines)
                         checking = true
                         Task {
+                            let key: String? = input.isEmpty
+                                ? await Task.detached { KeychainHelper.load(allowInteraction: true) }.value
+                                : input
+                            guard let key else {
+                                checking = false
+                                keyMessage = KeychainHelper.accessFailed
+                                    ? "Le Mac n’a pas donné accès à la clé enregistrée dans le trousseau."
+                                    : "Aucune clé à vérifier — colle-la d’abord."
+                                return
+                            }
+                            if input.isEmpty { apiKeyInput = key }
                             do {
                                 let ok = try await APIMode.client(apiKey: key, model: store.settings.model).checkKey()
                                 await MainActor.run {
@@ -163,6 +168,32 @@ struct ReglagesView: View {
             }
             .card()
 
+            #if os(macOS)
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Mises à jour").font(.system(size: 17, weight: .bold))
+                Text("Version installée : \(UpdateController.appVersionLabel)")
+                    .font(.footnote)
+                    .foregroundColor(AppTheme.muted)
+                Toggle(
+                    "Vérifier automatiquement les mises à jour",
+                    isOn: Binding(
+                        get: { updater.automaticallyChecksForUpdates },
+                        set: { updater.setAutomaticallyChecks($0) }
+                    )
+                )
+                Button("Vérifier les mises à jour") {
+                    updater.checkForUpdates()
+                }
+                .secondaryButton()
+                if !updater.statusMessage.isEmpty {
+                    Text(updater.statusMessage)
+                        .font(.footnote)
+                        .foregroundColor(AppTheme.muted)
+                }
+            }
+            .card()
+            #endif
+
             VStack(alignment: .leading, spacing: 12) {
                 Text("Données").font(.system(size: 17, weight: .bold))
                 Text("Chat, carnet de bord et réglages sont stockés uniquement sur ce Mac (UserDefaults + trousseau).")
@@ -175,6 +206,8 @@ struct ReglagesView: View {
             if let key = KeychainHelper.load() {
                 apiKeyInput = key
                 keyMessage = "Clé enregistrée localement : \(maskKey(key)) (premiers/derniers caractères seulement)"
+            } else if KeychainHelper.accessFailed {
+                keyMessage = "Pour autoriser ce Mac à lire la clé enregistrée, clique sur « Vérifier la clé »."
             }
         }
         .alert("Tout effacer sur cet appareil ?", isPresented: $showWipe) {

@@ -62,13 +62,16 @@ struct CoachView: View {
                 }
                 .frame(minHeight: 200, maxHeight: 400)
 
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 150))], spacing: 8) {
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
                     ForEach(CHIPS, id: \.0) { label, text in
-                        Button(label == "quiz" ? "Fais-moi un quiz"
-                               : label == "plan" ? "Vérifie mon plan"
-                               : label == "devoir" ? "Analyse mon dernier devoir"
-                               : "Où j'en suis dans mes notes ?") {
+                        Button {
                             store.sendChat(text, instructionSysteme: true)
+                        } label: {
+                            Text(label == "quiz" ? "Fais-moi un quiz"
+                                 : label == "plan" ? "Vérifie mon plan"
+                                 : label == "devoir" ? "Analyse mon dernier devoir"
+                                 : "Où j'en suis dans mes notes ?")
+                                .frame(maxWidth: .infinity)
                         }
                         .secondaryButton()
                     }
@@ -100,7 +103,7 @@ struct CoachView: View {
                     Text(ocrStatus).font(.footnote).foregroundColor(AppTheme.muted)
                 }
 
-                HStack(alignment: .bottom, spacing: 8) {
+                HStack(alignment: .center, spacing: 10) {
                     TextEditor(text: $input)
                         .frame(minHeight: 44, maxHeight: 120)
                         .overlay(RoundedRectangle(cornerRadius: 10).stroke(AppTheme.line, lineWidth: 1))
@@ -108,6 +111,7 @@ struct CoachView: View {
                         Image(systemName: "plus.circle.fill")
                             .font(.title2)
                             .foregroundColor(AppTheme.accent)
+                            .frame(width: 36, height: 44)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Ajouter une photo ou un scan")
@@ -118,6 +122,7 @@ struct CoachView: View {
                         Image(systemName: "camera.fill")
                             .font(.title3)
                             .foregroundColor(AppTheme.accent)
+                            .frame(width: 36, height: 44)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Prendre une photo")
@@ -129,6 +134,7 @@ struct CoachView: View {
                         Image(systemName: "doc.viewfinder.fill")
                             .font(.title3)
                             .foregroundColor(AppTheme.accent)
+                            .frame(width: 36, height: 44)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Importer un scan")
@@ -153,6 +159,7 @@ struct CoachView: View {
                         Image(systemName: store.speech.recognizer.isRecording ? "stop.circle.fill" : "mic.fill")
                             .font(.title2)
                             .foregroundColor(store.speech.recognizer.isRecording ? AppTheme.warn : AppTheme.accent)
+                            .frame(width: 36, height: 44)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Parler")
@@ -164,6 +171,7 @@ struct CoachView: View {
                         ocrStatus = ""
                     }
                     .primaryButton()
+                    .fixedSize(horizontal: true, vertical: false)
                     .disabled(input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && pieceJointe == nil && !store.chatSending)
                 }
                 // Conversation vocale libre (brief #38) : un tap écoute en continu,
@@ -194,6 +202,13 @@ struct CoachView: View {
                             .foregroundColor(AppTheme.muted)
                             .accessibilityIdentifier("voiceState")
                     }
+                }
+                if !store.voice.liveTranscript.isEmpty {
+                    Text("« \(store.voice.liveTranscript) »")
+                        .font(.footnote)
+                        .italic()
+                        .foregroundColor(AppTheme.muted)
+                        .accessibilityIdentifier("voiceLiveTranscript")
                 }
                 if !store.voice.voiceError.isEmpty {
                     Text(store.voice.voiceError).font(.footnote).foregroundColor(AppTheme.warn)
@@ -313,6 +328,34 @@ struct CoachView: View {
                     .cornerRadius(14)
                     .frame(maxWidth: 520, alignment: message.role == .user ? .trailing : .leading)
                 if message.role == .assistant {
+                    if !message.sources.isEmpty {
+                        DisclosureGroup("Sources vérifiées (\(message.sources.count))") {
+                            VStack(alignment: .leading, spacing: 8) {
+                                ForEach(message.sources) { ref in
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text("\(ref.title) — \(ref.sessionLabel)")
+                                            .font(.caption.weight(.semibold))
+                                            .foregroundColor(AppTheme.ink)
+                                        Text("« \(ref.excerpt) »")
+                                            .font(.caption)
+                                            .foregroundColor(AppTheme.muted)
+                                        if let url = URL(string: ref.url) {
+                                            Link(ref.url, destination: url)
+                                                .font(.caption2)
+                                        }
+                                    }
+                                    .padding(8)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .background(AppTheme.accentSoft.opacity(0.6))
+                                    .cornerRadius(10)
+                                }
+                            }
+                            .padding(.top, 4)
+                        }
+                        .font(.footnote.weight(.medium))
+                        .foregroundColor(AppTheme.accentDark)
+                        .frame(maxWidth: 520, alignment: .leading)
+                    }
                     Button(store.speech.isSpeaking ? "Arrêter la lecture" : "Lire à voix haute") {
                         if store.speech.isSpeaking {
                             store.speech.stop()
@@ -320,7 +363,6 @@ struct CoachView: View {
                             store.speech.speak(message.text, settings: store.settings, apiKey: KeychainHelper.load())
                         }
                     }
-                    .font(.footnote)
                     .secondaryButton()
                 }
             }
