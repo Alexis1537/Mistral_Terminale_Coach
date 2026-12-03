@@ -18,6 +18,7 @@ struct HomeBentoView: View {
     @State private var showCarnetSheet = false
     @State private var notifStatus = ""
     @State private var row2Order: [HomeWidgetID] = [.coach, .observation, .progression]
+    @State private var dropTargetWidget: HomeWidgetID? = nil
 
     // État local de la séance 45 min dans le widget Bloc 45 min étendu
     @State private var sessionObjectif = ""
@@ -136,26 +137,10 @@ struct HomeBentoView: View {
 
             Spacer()
 
-            // Badge unique de transparence IA (UE) — sans répétition dans chaque carte
-            HStack(spacing: 5) {
-                Image(systemName: "sparkles")
-                    .font(.system(size: 11, weight: .bold))
-                Text("Assistant IA")
-                    .font(.caption.weight(.semibold))
-            }
-            .padding(.horizontal, 11)
-            .padding(.vertical, 6)
-            .background(AppTheme.accentSoft)
-            .foregroundColor(AppTheme.accentDark)
-            .overlay(Capsule().stroke(AppTheme.accent.opacity(0.3), lineWidth: 1))
-            .clipShape(Capsule())
-            .accessibilityLabel("Assistant IA")
-
-            if store.expandedWidget != nil || row2Order != [.coach, .observation, .progression] {
+            if store.expandedWidget != nil {
                 Button {
                     withAnimation(.spring(response: 0.36, dampingFraction: 0.85)) {
                         store.expandedWidget = nil
-                        row2Order = [.coach, .observation, .progression]
                     }
                 } label: {
                     Label("Vue widgets", systemImage: "square.grid.2x2")
@@ -163,11 +148,28 @@ struct HomeBentoView: View {
                         .padding(.horizontal, 11)
                         .padding(.vertical, 6)
                         .background(AppTheme.card)
-                        .foregroundColor(AppTheme.ink)
+                        .foregroundColor(AppTheme.accentDark)
+                        .overlay(Capsule().stroke(AppTheme.accent.opacity(0.4), lineWidth: 1.2))
+                        .clipShape(Capsule())
+                }
+                .buttonStyle(.plain)
+            } else if row2Order != [.coach, .observation, .progression] {
+                Button {
+                    withAnimation(.spring(response: 0.36, dampingFraction: 0.85)) {
+                        row2Order = [.coach, .observation, .progression]
+                    }
+                } label: {
+                    Label("Réinitialiser l'ordre", systemImage: "arrow.counterclockwise")
+                        .font(.caption.weight(.semibold))
+                        .padding(.horizontal, 11)
+                        .padding(.vertical, 6)
+                        .background(AppTheme.card)
+                        .foregroundColor(AppTheme.muted)
                         .overlay(Capsule().stroke(AppTheme.line, lineWidth: 1.2))
                         .clipShape(Capsule())
                 }
                 .buttonStyle(.plain)
+                .help("Remettre les 3 widgets dans leur ordre d'origine")
             }
         }
     }
@@ -267,33 +269,42 @@ struct HomeBentoView: View {
                 .frame(width: 310)
             }
         } else {
-            // 3 widgets modulaires côte à côte (4 + 4 + 4 = 12) via LazyVGrid à 3 colonnes flexibles
-            // (ne bascule JAMAIS en pile verticale uniforme sur macOS) + glisser-déposer Swapy !
-            LazyVGrid(
-                columns: [
-                    GridItem(.flexible(minimum: 220), spacing: 14, alignment: .top),
-                    GridItem(.flexible(minimum: 220), spacing: 14, alignment: .top),
-                    GridItem(.flexible(minimum: 220), spacing: 14, alignment: .top)
-                ],
-                spacing: 14
-            ) {
+            // 3 widgets modulaires côte à côte (4 + 4 + 4 = 12) strictement alignés en hauteur
+            // grâce à HStack + fixedSize(vertical: true) + maxHeight: .infinity sur chaque carte !
+            HStack(alignment: .top, spacing: 14) {
                 ForEach(row2Order) { widgetID in
                     row2CardView(for: widgetID)
-                        .frame(maxWidth: .infinity, minHeight: 375, maxHeight: 375, alignment: .top)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                                .stroke(
+                                    AppTheme.accent,
+                                    style: StrokeStyle(lineWidth: 2.5, dash: [7, 5])
+                                )
+                                .opacity(dropTargetWidget == widgetID ? 1 : 0)
+                                .scaleEffect(dropTargetWidget == widgetID ? 1.015 : 1.0)
+                                .animation(.spring(response: 0.25, dampingFraction: 0.72), value: dropTargetWidget)
+                        )
                         .draggable(widgetID.rawValue)
                         .dropDestination(for: String.self) { items, _ in
+                            dropTargetWidget = nil
                             guard let draggedRaw = items.first,
                                   let dragged = HomeWidgetID(rawValue: draggedRaw),
                                   let fromIdx = row2Order.firstIndex(of: dragged),
                                   let toIdx = row2Order.firstIndex(of: widgetID),
                                   fromIdx != toIdx else { return false }
-                            withAnimation(.spring(response: 0.34, dampingFraction: 0.82)) {
+                            withAnimation(.spring(response: 0.36, dampingFraction: 0.76)) {
                                 row2Order.swapAt(fromIdx, toIdx)
                             }
                             return true
+                        } isTargeted: { targeted in
+                            withAnimation(.easeInOut(duration: 0.16)) {
+                                dropTargetWidget = targeted ? widgetID : (dropTargetWidget == widgetID ? nil : dropTargetWidget)
+                            }
                         }
                 }
             }
+            .fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -394,17 +405,18 @@ struct HomeBentoView: View {
         .padding(16)
         .background(
             LinearGradient(
-                colors: [Color(hex: 0x2d2244), Color(hex: 0x4c2d8a)],
+                colors: [Color(hex: 0x2b1a4a), Color(hex: 0x5b21b6)],
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
             )
         )
         .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .shadow(color: Color(hex: 0x2d2244).opacity(0.22), radius: 12, y: 5)
+        .shadow(color: Color(hex: 0x2b1a4a).opacity(0.24), radius: 12, y: 5)
+        .modifier(MagneticWidgetModifier(enabled: !isExpanded, glowColor: Color(hex: 0xf472b6)))
         .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         .onTapGesture {
             if !isExpanded {
-                withAnimation(.spring(response: 0.36, dampingFraction: 0.85)) { store.expandedWidget = .bac }
+                withAnimation(.spring(response: 0.36, dampingFraction: 0.82)) { store.expandedWidget = .bac }
             }
         }
     }
@@ -457,12 +469,12 @@ struct HomeBentoView: View {
                         .frame(height: isExpanded ? 66 : 56)
                         .background(
                             isToday
-                                ? AppTheme.accent
-                                : (plan != nil ? AppTheme.accentSoft.opacity(0.75) : Color.white)
+                                ? AnyShapeStyle(LinearGradient(colors: [Color(hex: 0x8b5cf6), Color(hex: 0xec4899)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                                : AnyShapeStyle(plan != nil ? Color(hex: 0xfbe5f3) : Color.white.opacity(0.92))
                         )
                         .overlay(
                             RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(
-                                isToday ? AppTheme.accentDark : (plan != nil ? AppTheme.accent.opacity(0.35) : AppTheme.line),
+                                isToday ? Color(hex: 0xbe185d).opacity(0.35) : (plan != nil ? Color(hex: 0xec4899).opacity(0.4) : Color(hex: 0xf3d1e4)),
                                 lineWidth: 1.2
                             )
                         )
@@ -530,10 +542,17 @@ struct HomeBentoView: View {
             }
         }
         .padding(16)
-        .background(AppTheme.card)
+        .background(
+            LinearGradient(
+                colors: [Color(hex: 0xfff5fa), Color(hex: 0xfde8f3)],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+        )
         .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(AppTheme.line, lineWidth: 1.3))
-        .shadow(color: AppTheme.accentDark.opacity(0.06), radius: 12, y: 5)
+        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(Color(hex: 0xf5cde2), lineWidth: 1.3))
+        .shadow(color: Color(hex: 0xec4899).opacity(0.09), radius: 12, y: 5)
+        .modifier(MagneticWidgetModifier(enabled: !isExpanded, glowColor: Color(hex: 0xec4899)))
     }
 
     // MARK: - WIDGET 3 : Bloc 45 min (Contexte clair + studio guidé in situ !)
@@ -740,18 +759,19 @@ struct HomeBentoView: View {
         .padding(16)
         .background(
             LinearGradient(
-                colors: [Color(hex: 0xefe7ff), Color(hex: 0xe4d6ff)],
+                colors: [Color(hex: 0xede3ff), Color(hex: 0xdcc9ff)],
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
             )
         )
         .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(AppTheme.accent.opacity(0.25), lineWidth: 1.2))
-        .shadow(color: AppTheme.accentDark.opacity(0.08), radius: 12, y: 5)
+        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(AppTheme.accent.opacity(0.32), lineWidth: 1.3))
+        .shadow(color: AppTheme.accentDark.opacity(0.10), radius: 12, y: 5)
+        .modifier(MagneticWidgetModifier(enabled: !isExpanded, glowColor: AppTheme.accent))
         .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         .onTapGesture {
             if !isExpanded {
-                withAnimation(.spring(response: 0.36, dampingFraction: 0.85)) { store.expandedWidget = .session }
+                withAnimation(.spring(response: 0.36, dampingFraction: 0.82)) { store.expandedWidget = .session }
             }
         }
     }
@@ -760,7 +780,36 @@ struct HomeBentoView: View {
 
     private var coachWidget: some View {
         VStack(alignment: .leading, spacing: 12) {
-            widgetHeader(title: "Coach HLP", icon: "bubble.left.and.bubble.right.fill", widget: .coach)
+            HStack(spacing: 8) {
+                Image(systemName: "bubble.left.and.bubble.right.fill")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundColor(AppTheme.accent)
+                HStack(spacing: 4) {
+                    Text("Coach HLP")
+                        .displayFont(15, .bold)
+                        .foregroundColor(AppTheme.ink)
+                        .lineLimit(1)
+                    Image(systemName: "sparkles")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(LinearGradient(colors: [AppTheme.accent, Color(hex: 0xec4899)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                        .accessibilityLabel("Intelligence artificielle")
+                }
+                Spacer()
+                Button {
+                    openCoachExpanded()
+                } label: {
+                    Image(systemName: "arrow.up.left.and.arrow.down.right")
+                        .font(.system(size: 10.5, weight: .bold))
+                        .foregroundColor(AppTheme.accentDark)
+                        .frame(width: 28, height: 28)
+                        .background(AppTheme.accentSoft.opacity(0.85))
+                        .overlay(Circle().stroke(AppTheme.line, lineWidth: 1))
+                        .clipShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .help("Ouvrir le Coach en plein écran")
+                .accessibilityIdentifier("widgetToggle_coach")
+            }
 
             VStack(alignment: .leading, spacing: 12) {
                 Text("Importe les photos d'un devoir corrigé, dicte une question ou lance un quiz vocal.")
@@ -855,18 +904,20 @@ struct HomeBentoView: View {
             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
         .padding(18)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(AppTheme.card)
         .overlay(alignment: .top) {
             LinearGradient(
-                colors: [AppTheme.accent, Color(hex: 0x6366f1)],
+                colors: [AppTheme.accent, Color(hex: 0xec4899)],
                 startPoint: .leading,
                 endPoint: .trailing
             )
-            .frame(height: 3.5)
+            .frame(height: 4)
         }
         .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(AppTheme.accent.opacity(0.28), lineWidth: 1.3))
-        .shadow(color: AppTheme.accentDark.opacity(0.08), radius: 12, y: 5)
+        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(AppTheme.accent.opacity(0.32), lineWidth: 1.3))
+        .shadow(color: AppTheme.accentDark.opacity(0.09), radius: 12, y: 5)
+        .modifier(MagneticWidgetModifier(enabled: true, glowColor: AppTheme.accent))
         .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         .onTapGesture { openCoachExpanded() }
     }
@@ -1020,9 +1071,10 @@ struct HomeBentoView: View {
             }
         }
         .padding(18)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(
             LinearGradient(
-                colors: [Color(hex: 0xfff8f2), Color(hex: 0xfdf1f7)],
+                colors: [Color(hex: 0xfff0f7), Color(hex: 0xfce4f1)],
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
             )
@@ -1033,15 +1085,16 @@ struct HomeBentoView: View {
                 startPoint: .leading,
                 endPoint: .trailing
             )
-            .frame(height: 3.5)
+            .frame(height: 4)
         }
         .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(Color(hex: 0xf3d1e4), lineWidth: 1.3))
-        .shadow(color: Color(hex: 0xbe185d).opacity(0.07), radius: 12, y: 5)
+        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(Color(hex: 0xf4c2de), lineWidth: 1.3))
+        .shadow(color: Color(hex: 0xec4899).opacity(0.10), radius: 12, y: 5)
+        .modifier(MagneticWidgetModifier(enabled: !isExpanded, glowColor: Color(hex: 0xec4899)))
         .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         .onTapGesture {
             if !isExpanded {
-                withAnimation(.spring(response: 0.36, dampingFraction: 0.85)) { store.expandedWidget = .observation }
+                withAnimation(.spring(response: 0.36, dampingFraction: 0.82)) { store.expandedWidget = .observation }
             }
         }
     }
@@ -1208,9 +1261,10 @@ struct HomeBentoView: View {
             }
         }
         .padding(18)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(
             LinearGradient(
-                colors: [Color(hex: 0xf0fdf8), Color(hex: 0xecf6ff)],
+                colors: [Color(hex: 0xf2efff), Color(hex: 0xe8faf5)],
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
             )
@@ -1221,15 +1275,16 @@ struct HomeBentoView: View {
                 startPoint: .leading,
                 endPoint: .trailing
             )
-            .frame(height: 3.5)
+            .frame(height: 4)
         }
         .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(Color(hex: 0xbfe7dc), lineWidth: 1.3))
-        .shadow(color: Color(hex: 0x0d9488).opacity(0.08), radius: 12, y: 5)
+        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(Color(hex: 0xc9d7f5), lineWidth: 1.3))
+        .shadow(color: Color(hex: 0x7c3aed).opacity(0.09), radius: 12, y: 5)
+        .modifier(MagneticWidgetModifier(enabled: !isExpanded, glowColor: Color(hex: 0x0d9488)))
         .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         .onTapGesture {
             if !isExpanded {
-                withAnimation(.spring(response: 0.36, dampingFraction: 0.85)) { store.expandedWidget = .progression }
+                withAnimation(.spring(response: 0.36, dampingFraction: 0.82)) { store.expandedWidget = .progression }
             }
         }
     }
@@ -1313,20 +1368,20 @@ private struct DualGradeSparklineView: View {
             let targetY = h * (1.0 - 14.0 / 20.0)
 
             ZStack {
-                // Repère objectif 14/20
-                Path { p in
-                    p.move(to: CGPoint(x: 0, y: targetY))
-                    p.addLine(to: CGPoint(x: w, y: targetY))
-                }
-                .stroke(Color(hex: 0xd97706).opacity(0.6), style: StrokeStyle(lineWidth: 1.2, dash: [4, 4]))
-
                 if schoolGrades.isEmpty && practiceGrades.isEmpty {
                     Text("Tes courbes Lycée et Quiz apparaîtront ici dès ta première copie ou session notée.")
-                        .font(.caption2)
-                        .foregroundColor(AppTheme.muted.opacity(0.8))
+                        .font(.caption)
+                        .foregroundColor(AppTheme.muted.opacity(0.85))
                         .multilineTextAlignment(.center)
-                        .padding(.horizontal, 8)
+                        .padding(.horizontal, 10)
                 } else {
+                    // Repère objectif 14/20 (uniquement quand des notes existent pour ne jamais barrer le texte vide)
+                    Path { p in
+                        p.move(to: CGPoint(x: 0, y: targetY))
+                        p.addLine(to: CGPoint(x: w, y: targetY))
+                    }
+                    .stroke(Color(hex: 0xd97706).opacity(0.6), style: StrokeStyle(lineWidth: 1.2, dash: [4, 4]))
+
                     curveLayer(grades: practiceGrades, width: w, height: h, color: Color(hex: 0x0d9488), dashed: true)
                     curveLayer(grades: schoolGrades, width: w, height: h, color: Color(hex: 0x7c3aed), dashed: false)
                 }
@@ -1451,6 +1506,79 @@ struct RessourcesHubView: View {
                 RessourcesView(navigate: navigate)
             }
         }
+    }
+}
+
+/// Effet d'interaction magnétique et dynamique sur les widgets (#62) :
+/// suit doucement le pointeur (légère élévation, inclinaison 3D ±2° et halo lumineux subtil).
+private struct MagneticWidgetModifier: ViewModifier {
+    let enabled: Bool
+    let glowColor: Color
+
+    @State private var isHovered = false
+    @State private var hoverPoint: CGPoint = .zero
+    @State private var cardSize: CGSize = CGSize(width: 300, height: 240)
+
+    private var tiltX: Double {
+        guard enabled && isHovered, cardSize.height > 1 else { return 0 }
+        let ny = (hoverPoint.y / cardSize.height - 0.5) * 2.0
+        return Double(-ny * 2.2)
+    }
+
+    private var tiltY: Double {
+        guard enabled && isHovered, cardSize.width > 1 else { return 0 }
+        let nx = (hoverPoint.x / cardSize.width - 0.5) * 2.0
+        return Double(nx * 2.2)
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .overlay {
+                if enabled && isHovered {
+                    GeometryReader { geo in
+                        RadialGradient(
+                            colors: [glowColor.opacity(0.14), Color.clear],
+                            center: UnitPoint(
+                                x: max(0, min(1, hoverPoint.x / max(1, geo.size.width))),
+                                y: max(0, min(1, hoverPoint.y / max(1, geo.size.height)))
+                            ),
+                            startRadius: 4,
+                            endRadius: 170
+                        )
+                        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                        .allowsHitTesting(false)
+                    }
+                }
+            }
+            .background(
+                GeometryReader { geo in
+                    Color.clear
+                        .onAppear { cardSize = geo.size }
+                        .onChange(of: geo.size) { _, newSize in cardSize = newSize }
+                }
+            )
+            .scaleEffect(enabled && isHovered ? 1.016 : 1.0)
+            .offset(y: enabled && isHovered ? -3 : 0)
+            .rotation3DEffect(.degrees(tiltX), axis: (x: 1, y: 0, z: 0), perspective: 0.55)
+            .rotation3DEffect(.degrees(tiltY), axis: (x: 0, y: 1, z: 0), perspective: 0.55)
+            .shadow(
+                color: enabled && isHovered ? glowColor.opacity(0.20) : .clear,
+                radius: enabled && isHovered ? 18 : 0,
+                y: enabled && isHovered ? 8 : 0
+            )
+            .animation(.spring(response: 0.26, dampingFraction: 0.72), value: isHovered)
+            .animation(.interactiveSpring(response: 0.18, dampingFraction: 0.8), value: hoverPoint)
+            #if os(macOS)
+            .onContinuousHover { phase in
+                switch phase {
+                case .active(let location):
+                    hoverPoint = location
+                    if !isHovered { isHovered = true }
+                case .ended:
+                    isHovered = false
+                }
+            }
+            #endif
     }
 }
 

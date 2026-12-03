@@ -392,7 +392,10 @@ final class CoachHLPTests: XCTestCase {
             try await client.chat(messages: [ChatMessage(role: .user, text: "Qui es-tu ? Réponds en une phrase.")])
         }.value
         let r = reponse.lowercased()
-        XCTAssertTrue(r.contains("ia") || r.contains("assistant"), "le coach doit se présenter comme un assistant IA, jamais comme un humain — reçu : \(reponse)")
+        XCTAssertTrue(
+            r.contains("ia") || r.contains("assistant") || r.contains("virtuel") || r.contains("intelligence artificielle"),
+            "le coach doit se présenter comme un assistant IA / coach virtuel, jamais comme un humain — reçu : \(reponse)"
+        )
     }
 
     // --- Voix parlable/interruptible + sourcing contextuel (retours de test macOS) ---

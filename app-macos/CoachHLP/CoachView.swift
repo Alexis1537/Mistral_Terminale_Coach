@@ -466,22 +466,16 @@ struct CoachView: View {
     private var slimHeaderBar: some View {
         HStack(spacing: 10) {
             CatMascotView(size: 34)
-            Text("Coach HLP")
-                .displayFont(17, .bold)
-                .foregroundColor(AppTheme.ink)
-            HStack(spacing: 4) {
+            HStack(spacing: 5) {
+                Text("Coach HLP")
+                    .displayFont(17, .bold)
+                    .foregroundColor(AppTheme.ink)
                 Image(systemName: "sparkles")
-                    .font(.system(size: 10.5, weight: .bold))
-                Text("Assistant IA")
-                    .font(.caption2.weight(.semibold))
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundStyle(LinearGradient(colors: [AppTheme.accent, Color(hex: 0xec4899)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                    .help("Propulsé par intelligence artificielle")
+                    .accessibilityLabel("Assistant IA")
             }
-            .padding(.horizontal, 9)
-            .padding(.vertical, 3.5)
-            .background(AppTheme.accentSoft)
-            .foregroundColor(AppTheme.accentDark)
-            .overlay(Capsule().stroke(AppTheme.accent.opacity(0.28), lineWidth: 0.8))
-            .clipShape(Capsule())
-            .accessibilityLabel("Assistant IA")
 
             Spacer()
 

@@ -17,6 +17,7 @@ struct CoachHLPApp: App {
             ContentView(ongletInitial: .accueil)
                 .environment(store)
                 .environment(updater)
+                .preferredColorScheme(.light)
                 #if os(macOS)
                 .frame(minWidth: 920, minHeight: 620)
                 #endif
@@ -102,6 +103,23 @@ struct ContentView: View {
         }
         .animation(.easeOut(duration: 0.25), value: store.reward.isPresented)
         .toolbar {
+            ToolbarItem(placement: .navigation) {
+                HStack(spacing: 5) {
+                    Text("Coach HLP")
+                        .font(.headline.weight(.bold))
+                        .foregroundColor(AppTheme.ink)
+                    Image(systemName: "sparkles")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(
+                            LinearGradient(
+                                colors: [AppTheme.accent, Color(hex: 0xec4899)],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
+                        .accessibilityLabel("Intelligence artificielle")
+                }
+            }
             if let version = updater.availableUpdateVersion {
                 ToolbarItem(placement: .automatic) {
                     Button {
@@ -201,6 +219,7 @@ struct ContentView: View {
             .navigationTitle("Coach HLP — Terminale")
         } detail: {
             content(for: selection ?? .accueil)
+                .navigationTitle("")
         }
         #else
         NavigationStack(path: $path) {
