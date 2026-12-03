@@ -287,9 +287,11 @@ struct EvidenceLookupService {
     /// adresse mail, citation longue ou donnée personnelle avant toute recherche publique.
     static func sanitizeQuery(from rawMessage: String) -> String {
         var s = rawMessage
-        // Supprime tout bloc de pièce jointe OCR éventuellement attaché.
-        if let range = s.range(of: "[Pièce jointe :") {
-            s = String(s[..<range.lowerBound])
+        // Supprime tout bloc de pièce jointe OCR / copie de devoir éventuellement attaché.
+        for marker in ["[Pièce jointe :", "[Devoir corrigé", "[Texte extrait des ", "[Annotations manuscrites"] {
+            if let range = s.range(of: marker) {
+                s = String(s[..<range.lowerBound])
+            }
         }
         // Supprime adresses e-mail et numéros longs.
         s = s.replacingOccurrences(of: #"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}"#, with: "", options: .regularExpression)

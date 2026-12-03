@@ -19,6 +19,7 @@
 		4D134CC3AECC49A9AF1FEE08 /* FeedbackService.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA20B3EED8749DFD4120F39C /* FeedbackService.swift */; };
 		21143AC7637ABF76449C0728 /* MistralAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC8FE0C213230177D213F510 /* MistralAPI.swift */; };
 		54DAC00AF75604C71FC1B67C /* EvidenceLookup.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8DA3C55433700E279BD0C0FF /* EvidenceLookup.swift */; };
+		EA0D6509ABB2E1D84CBE34E0 /* DocumentPackager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B6FFD8F0867D6B1EEF29DDE /* DocumentPackager.swift */; };
 		DD8978A9B0172059E3E09640 /* OCRService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 562939E9211131A2748BFB37 /* OCRService.swift */; };
 		0CDB53CD44EB1D02A957677A /* Speech.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8047F58BFE0B80B67FF347E5 /* Speech.swift */; };
 		4D437141130986F86B9BCA2F /* SpeechText.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD1C419F4C79C15F3E0F11DF /* SpeechText.swift */; };
@@ -29,8 +30,8 @@
 		0B0ACFD3F01359E8F4F123D8 /* CorpusClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9A5734EBF29D27AA5105B81 /* CorpusClient.swift */; };
 		A88E34D60338065D33AC3DF0 /* RessourcesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C36B9AE1D37228E4FF833614 /* RessourcesView.swift */; };
 		9AE755AD18A819EEBB5D138B /* SessionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95EDB7F7FD9B62ED2C50B937 /* SessionView.swift */; };
+		CF2ED6B1681C86B93953BCE0 /* CoachPromptBox.swift in Sources */ = {isa = PBXBuildFile; fileRef = 38D35FFF726021F66D031A70 /* CoachPromptBox.swift */; };
 		2E41143753D7F84D8663DDFB /* CoachView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D273357821FABD02FE47D11 /* CoachView.swift */; };
-		4B58B0E0D8535CB6A180152C /* DevoirView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 55EE1AAED15A6CBB205836FE /* DevoirView.swift */; };
 		0D2C86784B77A7352574ABCC /* CarnetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 018EFB764E2B2677AB3D5D57 /* CarnetView.swift */; };
 		F5F94E07718C330CE2E79EE8 /* MethodeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 36E03B905ABF629556F68CBB /* MethodeView.swift */; };
 		98E0F7427CADB72BF77FFE69 /* PlanningView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9ECBD231EFE22144C86223C9 /* PlanningView.swift */; };
@@ -72,6 +73,7 @@
 		EA20B3EED8749DFD4120F39C /* FeedbackService.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = FeedbackService.swift; sourceTree = "<group>"; };
 		DC8FE0C213230177D213F510 /* MistralAPI.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = MistralAPI.swift; sourceTree = "<group>"; };
 		8DA3C55433700E279BD0C0FF /* EvidenceLookup.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = EvidenceLookup.swift; sourceTree = "<group>"; };
+		1B6FFD8F0867D6B1EEF29DDE /* DocumentPackager.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = DocumentPackager.swift; sourceTree = "<group>"; };
 		562939E9211131A2748BFB37 /* OCRService.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = OCRService.swift; sourceTree = "<group>"; };
 		8047F58BFE0B80B67FF347E5 /* Speech.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = Speech.swift; sourceTree = "<group>"; };
 		BD1C419F4C79C15F3E0F11DF /* SpeechText.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = SpeechText.swift; sourceTree = "<group>"; };
@@ -82,8 +84,8 @@
 		B9A5734EBF29D27AA5105B81 /* CorpusClient.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = CorpusClient.swift; sourceTree = "<group>"; };
 		C36B9AE1D37228E4FF833614 /* RessourcesView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = RessourcesView.swift; sourceTree = "<group>"; };
 		95EDB7F7FD9B62ED2C50B937 /* SessionView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = SessionView.swift; sourceTree = "<group>"; };
+		38D35FFF726021F66D031A70 /* CoachPromptBox.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = CoachPromptBox.swift; sourceTree = "<group>"; };
 		8D273357821FABD02FE47D11 /* CoachView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = CoachView.swift; sourceTree = "<group>"; };
-		55EE1AAED15A6CBB205836FE /* DevoirView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = DevoirView.swift; sourceTree = "<group>"; };
 		018EFB764E2B2677AB3D5D57 /* CarnetView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = CarnetView.swift; sourceTree = "<group>"; };
 		36E03B905ABF629556F68CBB /* MethodeView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = MethodeView.swift; sourceTree = "<group>"; };
 		9ECBD231EFE22144C86223C9 /* PlanningView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = PlanningView.swift; sourceTree = "<group>"; };
@@ -161,6 +163,7 @@
 				EA20B3EED8749DFD4120F39C /* FeedbackService.swift */,
 				DC8FE0C213230177D213F510 /* MistralAPI.swift */,
 				8DA3C55433700E279BD0C0FF /* EvidenceLookup.swift */,
+				1B6FFD8F0867D6B1EEF29DDE /* DocumentPackager.swift */,
 				562939E9211131A2748BFB37 /* OCRService.swift */,
 				8047F58BFE0B80B67FF347E5 /* Speech.swift */,
 				BD1C419F4C79C15F3E0F11DF /* SpeechText.swift */,
@@ -171,8 +174,8 @@
 				B9A5734EBF29D27AA5105B81 /* CorpusClient.swift */,
 				C36B9AE1D37228E4FF833614 /* RessourcesView.swift */,
 				95EDB7F7FD9B62ED2C50B937 /* SessionView.swift */,
+				38D35FFF726021F66D031A70 /* CoachPromptBox.swift */,
 				8D273357821FABD02FE47D11 /* CoachView.swift */,
-				55EE1AAED15A6CBB205836FE /* DevoirView.swift */,
 				018EFB764E2B2677AB3D5D57 /* CarnetView.swift */,
 				36E03B905ABF629556F68CBB /* MethodeView.swift */,
 				9ECBD231EFE22144C86223C9 /* PlanningView.swift */,
@@ -332,6 +335,7 @@
 				4D134CC3AECC49A9AF1FEE08 /* FeedbackService.swift in Sources */,
 				21143AC7637ABF76449C0728 /* MistralAPI.swift in Sources */,
 				54DAC00AF75604C71FC1B67C /* EvidenceLookup.swift in Sources */,
+				EA0D6509ABB2E1D84CBE34E0 /* DocumentPackager.swift in Sources */,
 				DD8978A9B0172059E3E09640 /* OCRService.swift in Sources */,
 				0CDB53CD44EB1D02A957677A /* Speech.swift in Sources */,
 				4D437141130986F86B9BCA2F /* SpeechText.swift in Sources */,
@@ -342,8 +346,8 @@
 				0B0ACFD3F01359E8F4F123D8 /* CorpusClient.swift in Sources */,
 				A88E34D60338065D33AC3DF0 /* RessourcesView.swift in Sources */,
 				9AE755AD18A819EEBB5D138B /* SessionView.swift in Sources */,
+				CF2ED6B1681C86B93953BCE0 /* CoachPromptBox.swift in Sources */,
 				2E41143753D7F84D8663DDFB /* CoachView.swift in Sources */,
-				4B58B0E0D8535CB6A180152C /* DevoirView.swift in Sources */,
 				0D2C86784B77A7352574ABCC /* CarnetView.swift in Sources */,
 				F5F94E07718C330CE2E79EE8 /* MethodeView.swift in Sources */,
 				98E0F7427CADB72BF77FFE69 /* PlanningView.swift in Sources */,
@@ -432,8 +436,10 @@
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "CoachHLP/Info.plist";
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				INFOPLIST_KEY_CFBundleDisplayName = "Coach HLP";
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.education";
 				INFOPLIST_KEY_LSMinimumSystemVersion = 14.0;
 				INFOPLIST_KEY_NSCameraUsageDescription = "La caméra sert à photographier les pages du manuel ou du pré-bac ; les photos restent sur l'appareil.";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026. Tous droits réservés.";
@@ -441,7 +447,7 @@
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "La reconnaissance vocale transcrit ta voix en texte quand tu appuies sur « Parler ».";
 				INFOPLIST_KEY_SUEnableAutomaticChecks = YES;
 				INFOPLIST_KEY_SUFeedURL = "https://github.com/Alexis1537/Mistral_Terminale_Coach/releases/latest/download/appcast.xml";
-				INFOPLIST_KEY_SUPublicEDKey = "0z4fx2/EY48dYO90ULum4xP+YbTC8bvq6ukr0yXcBos=";
+				INFOPLIST_KEY_SUPublicEDKey = "v8HWlxu2qxiFggRn1lbK8WGYb/G+NaefLmph7KVG5lc=";
 				INFOPLIST_KEY_SUScheduledCheckInterval = 86400;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -478,8 +484,10 @@
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "CoachHLP/Info.plist";
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				INFOPLIST_KEY_CFBundleDisplayName = "Coach HLP";
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.education";
 				INFOPLIST_KEY_LSMinimumSystemVersion = 14.0;
 				INFOPLIST_KEY_NSCameraUsageDescription = "La caméra sert à photographier les pages du manuel ou du pré-bac ; les photos restent sur l'appareil.";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026. Tous droits réservés.";
@@ -487,7 +495,7 @@
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "La reconnaissance vocale transcrit ta voix en texte quand tu appuies sur « Parler ».";
 				INFOPLIST_KEY_SUEnableAutomaticChecks = YES;
 				INFOPLIST_KEY_SUFeedURL = "https://github.com/Alexis1537/Mistral_Terminale_Coach/releases/latest/download/appcast.xml";
-				INFOPLIST_KEY_SUPublicEDKey = "0z4fx2/EY48dYO90ULum4xP+YbTC8bvq6ukr0yXcBos=";
+				INFOPLIST_KEY_SUPublicEDKey = "v8HWlxu2qxiFggRn1lbK8WGYb/G+NaefLmph7KVG5lc=";
 				INFOPLIST_KEY_SUScheduledCheckInterval = 86400;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -505,8 +513,11 @@
 				SWIFT_EMIT_LOC_STRINGS = NO;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
+				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = "CoachHLP/CoachHLP.entitlements";
+				CODE_SIGN_INJECT_BASE_ENTITLEMENTS = NO;
 				COPY_PHASE_STRIP = YES;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_NS_ASSERTIONS = NO;
 				SWIFT_OPTIMIZATION_LEVEL = "-O";
 				VALIDATE_PRODUCT = YES;

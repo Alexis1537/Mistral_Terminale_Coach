@@ -1,11 +1,15 @@
 import XCTest
 import AVFoundation
+import CoreGraphics
+import ImageIO
+import PDFKit
+import UniformTypeIdentifiers
 @testable import CoachHLP
 
 final class CoachHLPTests: XCTestCase {
 
-    func testLesNeufOngletsSontDefinisSansDoublon() {
-        XCTAssertEqual(Onglet.allCases.count, 9)
+    func testLesHuitOngletsSontDefinisSansDoublon() {
+        XCTAssertEqual(Onglet.allCases.count, 8)
         XCTAssertEqual(Set(Onglet.allCases.map(\.rawValue)).count, Onglet.allCases.count)
     }
 
@@ -1051,6 +1055,140 @@ final class CoachHLPTests: XCTestCase {
         let issueURL = FeedbackService.githubIssueURL(for: entry)
         XCTAssertNotNil(issueURL)
         XCTAssertTrue(issueURL?.absoluteString.contains("github.com/Alexis1537/Mistral_Terminale_Coach/issues/new") ?? false)
+    }
+
+    // MARK: - Import multi-pages, empaquetage PDF et déchiffrage manuscrit Mistral
+
+    private func makeSyntheticPNG(width: Int, height: Int, red: CGFloat) -> Data {
+        let cs = CGColorSpaceCreateDeviceRGB()
+        let ctx = CGContext(
+            data: nil,
+            width: width,
+            height: height,
+            bitsPerComponent: 8,
+            bytesPerRow: 0,
+            space: cs,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        )!
+        ctx.setFillColor(CGColor(red: red, green: 0.9, blue: 0.85, alpha: 1))
+        ctx.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        let img = ctx.makeImage()!
+        let out = NSMutableData()
+        let dest = CGImageDestinationCreateWithData(out, UTType.png.identifier as CFString, 1, nil)!
+        CGImageDestinationAddImage(dest, img, nil)
+        CGImageDestinationFinalize(dest)
+        return out as Data
+    }
+
+    func testDocumentPackagerAssemblePlusieursImagesEtPDFEnUnSeulPDFMultiPages() {
+        let img1 = makeSyntheticPNG(width: 600, height: 800, red: 0.95)
+        let img2 = makeSyntheticPNG(width: 800, height: 1000, red: 0.80)
+
+        guard let firstPack = DocumentPackager.packageRawItems([
+            (label: "Page 1", data: img1),
+            (label: "Page 2", data: img2)
+        ]) else {
+            return XCTFail("L'empaquetage de 2 images doit réussir")
+        }
+        XCTAssertEqual(firstPack.pageCount, 2)
+        XCTAssertTrue(DocumentPackager.isPDF(firstPack.pdfData))
+        let pdfDoc = PDFDocument(data: firstPack.pdfData)
+        XCTAssertEqual(pdfDoc?.pageCount, 2)
+
+        // Ré-empaqueter un PDF de 2 pages + 1 nouvelle photo donne un PDF unique de 3 pages.
+        let img3 = makeSyntheticPNG(width: 500, height: 700, red: 0.70)
+        guard let combined = DocumentPackager.packageRawItems([
+            (label: "Devoir.pdf", data: firstPack.pdfData),
+            (label: "Page 3", data: img3)
+        ]) else {
+            return XCTFail("L'empaquetage mixte PDF + photo doit réussir")
+        }
+        XCTAssertEqual(combined.pageCount, 3)
+        XCTAssertEqual(PDFDocument(data: combined.pdfData)?.pageCount, 3)
+    }
+
+    func testOCRServiceDetecteMimeHEICPDFJPEG() {
+        XCTAssertEqual(OCRService.mimeTypeOf(Data([0x25, 0x50, 0x44, 0x46, 0x2D])), "application/pdf")
+        XCTAssertEqual(OCRService.mimeTypeOf(Data([0xFF, 0xD8, 0xFF, 0xE0])), "image/jpeg")
+        XCTAssertEqual(OCRService.mimeTypeOf(Data([0x89, 0x50, 0x4E, 0x47, 0x0D])), "image/png")
+        let fakeHeic = Data([0x00, 0x00, 0x00, 0x18]) + Data("ftypheic".utf8)
+        XCTAssertEqual(OCRService.mimeTypeOf(fakeHeic), "image/heic")
+    }
+
+    func testOCRServiceHybrideEnvoiePDFMultiPagesEtDechiffreAnnotationsManuscrites() async {
+        let fake = FakeCoachAPI()
+        fake.ocrReply = "### Page 1\nTexte de la copie.\n\n---\n\n### Page 2\nSuite de la copie."
+        fake.handwritingReply = "[Page 1 — marge gauche] → « Le cheminement est confus » → paragraphe 2."
+        APIMode.override = fake
+        defer { APIMode.override = nil }
+
+        let img1 = makeSyntheticPNG(width: 400, height: 600, red: 0.9)
+        let img2 = makeSyntheticPNG(width: 400, height: 600, red: 0.85)
+        let doc = DocumentPackager.packageRawItems([("P1", img1), ("P2", img2)])!
+
+        let result = await OCRService.extractDocument(doc, mode: "auto", apiKey: "test-key", analyzeHandwriting: true)
+        XCTAssertEqual(result.engine, .mistralHybrid)
+        XCTAssertEqual(result.pageCount, 2)
+        XCTAssertNil(result.warning)
+        XCTAssertTrue(DocumentPackager.isPDF(fake.dernierOCRData ?? Data()), "Mistral OCR doit recevoir le PDF unique assemblé")
+        XCTAssertEqual(fake.dernierVisionPageCount, 2, "Mistral Vision doit examiner les 2 pages pour les annotations manuscrites")
+        XCTAssertTrue(result.combinedForCoach.contains("Le cheminement est confus"))
+        XCTAssertTrue(result.combinedForCoach.contains("Suite de la copie."))
+    }
+
+    func testOCRServiceSignaleLeRepliSansLeMasquerEnCasDEchecMistral() async {
+        let fake = FakeCoachAPI()
+        fake.failOCR = true
+        APIMode.override = fake
+        defer { APIMode.override = nil }
+
+        let img1 = makeSyntheticPNG(width: 300, height: 400, red: 0.9)
+        let doc = DocumentPackager.packageRawItems([("P1", img1)])!
+
+        let result = await OCRService.extractDocument(doc, mode: "auto", apiKey: "test-key", analyzeHandwriting: true)
+        XCTAssertEqual(result.engine, .visionFallback)
+        XCTAssertNotNil(result.warning, "Un échec Mistral OCR ne doit plus être avalé silencieusement")
+    }
+
+    func testSendHomeworkGardeLaBullePropreEtSanitizeProtegeLaCopie() async {
+        let fake = FakeCoachAPI()
+        fake.chatReply = "Voici 3 points clés sur ton devoir. Souhaites-tu qu'on approfondisse ?"
+        APIMode.override = fake
+        defer { APIMode.override = nil }
+
+        let suiteName = "coachhlp.tests.homework." + UUID().uuidString
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let store = AppStore(defaults: defaults)
+        store.settings.mode = "texte"
+        let ocr = MultiPageOCRResult(
+            documentText: "Texte confidentiel complet de la copie d'élève sur Rousseau.",
+            teacherAnnotations: "[Page 1 — marge] → « confus »",
+            pageCount: 4,
+            engine: .mistralHybrid,
+            warning: nil
+        )
+        store.sendHomework(userNote: "Aide-moi sur ce devoir", ocrResult: ocr)
+
+        // Attend la fin de la tâche asynchrone
+        for _ in 0..<40 where store.chatSending {
+            try? await Task.sleep(nanoseconds: 25_000_000)
+        }
+
+        XCTAssertEqual(store.chat.first?.role, .user)
+        let bulle = store.chat.first?.text ?? ""
+        XCTAssertTrue(bulle.contains("Aide-moi sur ce devoir"))
+        XCTAssertTrue(bulle.contains("4 pages"))
+        XCTAssertFalse(bulle.contains("Texte confidentiel complet"), "La bulle affichée ne doit pas être noyée sous le texte OCR brut")
+
+        let sentToAPI = fake.derniersMessages?.last?.text ?? ""
+        XCTAssertTrue(sentToAPI.contains("Texte confidentiel complet"))
+        XCTAssertTrue(sentToAPI.contains("« confus »"))
+
+        // Vérifie aussi la protection confidentialité sur EvidenceLookupService
+        let sanitized = EvidenceLookupService.sanitizeQuery(from: "Analyse mon devoir [Annotations manuscrites] texte privé")
+        XCTAssertFalse(sanitized.contains("texte privé"))
     }
 }
 

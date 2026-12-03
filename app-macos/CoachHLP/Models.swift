@@ -251,8 +251,8 @@ let SUJETS = [
 
 let CHIPS: [(String, String)] = [
     ("quiz", "Mode quiz : interroge-moi sur les exercices du bac (dissertation, explication de texte, question d'interprétation, essai HLP) et sur les objets d'étude HLP 2026-2027, en 8 questions courtes, une par une. Attends ma réponse avant la suivante, évalue le fond sans me pénaliser sur l'orthographe, la grammaire ou un mot approximatif, corrige et explique en 2 phrases max. Termine par mon score et 2 points à réviser."),
-    ("plan", "Voici mon plan et ma problématique — vérifie-les ligne par ligne (voir onglet « Analyser un devoir » pour un diagnostic complet). Chaque partie répond-elle à la problématique ? Quels exemples et quelles transitions proposes-tu ? 3 améliorations concrètes, sans rédiger à ma place."),
-    ("devoir", "Aide-moi à analyser mon dernier devoir corrigé : colle l'énoncé, ma copie, la correction du prof et ma note dans l'onglet « Analyser un devoir », puis envoie le prompt au coach."),
+    ("plan", "Voici mon plan et ma problématique — vérifie-les ligne par ligne. Chaque partie répond-elle à la problématique ? Quels exemples et quelles transitions proposes-tu ? 3 améliorations concrètes, sans rédiger à ma place."),
+    ("devoir", "Aide-moi à analyser mon dernier devoir corrigé : j'importe les photos ou le PDF directement ici dans le Coach pour que tu lises ma copie et les annotations de mon professeur."),
     ("notes", "Où j'en suis : regarde mon carnet de bord, résume ma progression et donne-moi 3 priorités pour atteindre 14-15/20.")
 ]
 

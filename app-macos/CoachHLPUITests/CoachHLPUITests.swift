@@ -5,9 +5,9 @@ import XCUIAutomation
 
 final class CoachHLPUITests: XCTestCase {
 
-    // Les 9 onglets de l'app (labels exacts de l'enum Onglet).
+    // Les 8 onglets de l'app (labels exacts de l'enum Onglet ; Analyser un devoir est unifié dans Coach).
     private let onglets = [
-        "Session", "Coach", "Analyser un devoir", "Carnet de bord",
+        "Session", "Coach", "Carnet de bord",
         "Planning", "Méthode", "Manuels & photos", "Ressources", "Réglages"
     ]
 
@@ -140,14 +140,14 @@ final class CoachHLPUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Pause"].waitForExistence(timeout: 5), "le timer doit être en cours (bouton « Pause »)")
     }
 
-    func testDevoirGenererLePromptRemplitLaZone() throws {
+    func testCoachModeDevoirAfficheLeBoutonPhotos() throws {
         let app = lancerAvecAPIFictive()
-        allerA("Analyser un devoir", app: app)
-        XCTAssertTrue(app.buttons["Générer le prompt"].waitForExistence(timeout: 5))
-        app.buttons["Générer le prompt"].tap()
+        allerA("Coach", app: app)
+        XCTAssertTrue(app.buttons["mode_devoir"].waitForExistence(timeout: 5))
+        app.buttons["mode_devoir"].tap()
         XCTAssertTrue(
-            app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Analyse ce devoir'")).firstMatch.waitForExistence(timeout: 5),
-            "le prompt généré doit s'afficher dans la zone d'analyse"
+            app.buttons["devoirPickPhotosButton"].waitForExistence(timeout: 5),
+            "le mode Devoir dans le Coach doit proposer d'importer les photos"
         )
     }
 

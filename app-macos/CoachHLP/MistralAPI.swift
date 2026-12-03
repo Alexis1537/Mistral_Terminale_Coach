@@ -199,6 +199,7 @@ struct MistralClient {
         }
         var request = URLRequest(url: URL(string: "https://api.mistral.ai/v1/ocr")!)
         request.httpMethod = "POST"
+        request.timeoutInterval = 120
         request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try JSONEncoder().encode(OCRRequest(model: MISTRAL_OCR_MODEL, document: document))
@@ -206,10 +207,15 @@ struct MistralClient {
         guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
             let code = (response as? HTTPURLResponse)?.statusCode ?? -1
             let text = String(data: data, encoding: .utf8) ?? ""
-            throw MistralError.http(code, String(text.prefix(120)))
+            throw MistralError.http(code, String(text.prefix(180)))
         }
         let decoded = try JSONDecoder().decode(OCRResponse.self, from: data)
-        return decoded.pages.map { $0.markdown }.joined(separator: "\n\n---\n\n")
+        if decoded.pages.count <= 1 {
+            return decoded.pages.first?.markdown ?? ""
+        }
+        return decoded.pages.enumerated().map { idx, page in
+            "### Page \(idx + 1)\n\(page.markdown)"
+        }.joined(separator: "\n\n---\n\n")
     }
 
     func ocrDocument(data: Data) async throws -> String {
@@ -220,6 +226,94 @@ struct MistralClient {
             ? ["type": "document_url", "document_url": "data:\(mime);base64,\(b64)"]
             : ["type": "image_url", "image_url": "data:\(mime);base64,\(b64)"]
         return try await ocr(document: document)
+    }
+
+    /// Passe multimodale (Vision) pour déchiffrer l'écriture manuscrite du professeur
+    /// dans les marges et interlignes et relier chaque remarque au passage exact de la copie.
+    func decipherMarkedHomework(pageJPEGs: [Data], ocrDraft: String, startingPage: Int = 1) async throws -> String {
+        guard !pageJPEGs.isEmpty else { return "" }
+        let visionModel = model.lowercased().contains("magistral") ? "mistral-large-4-0" : model
+        let fallbackModel = "mistral-large-latest"
+        do {
+            return try await callVisionDecipher(
+                modelName: visionModel,
+                pageJPEGs: pageJPEGs,
+                ocrDraft: ocrDraft,
+                startingPage: startingPage
+            )
+        } catch MistralError.http(let code, _) where (code == 400 || code == 404) && visionModel != fallbackModel {
+            return try await callVisionDecipher(
+                modelName: fallbackModel,
+                pageJPEGs: pageJPEGs,
+                ocrDraft: ocrDraft,
+                startingPage: startingPage
+            )
+        }
+    }
+
+    private func callVisionDecipher(
+        modelName: String,
+        pageJPEGs: [Data],
+        ocrDraft: String,
+        startingPage: Int
+    ) async throws -> String {
+        let pageEnd = startingPage + pageJPEGs.count - 1
+        let pageSpan = pageJPEGs.count == 1 ? "la page \(startingPage)" : "les pages \(startingPage) à \(pageEnd)"
+        let draftExcerpt = ocrDraft.count > 10_000 ? String(ocrDraft.prefix(10_000)) + "\n[…]" : ocrDraft
+
+        let instruction = """
+        Tu examines \(pageSpan) d'une copie de devoir d'HLP (Terminale) corrigée par un professeur.
+        Un premier brouillon OCR du texte principal est fourni ci-dessous.
+        Ne recopie PAS toute la copie de l'élève : concentre-toi uniquement sur :
+        1. Note / appréciation générale / énoncé du sujet (s'ils apparaissent sur ces pages).
+        2. TOUTES les annotations manuscrites du professeur (marge gauche/droite, remarques au-dessus des mots, mots soulignés, entourés, accolades, flèches, coches) :
+           - Pour chaque annotation, indique : `[Page X — emplacement]` → **« annotation déchiffrée »** → *passage exact de la copie visé*.
+        3. Si une phrase manuscrite de l'élève a été mal lue par l'OCR, signale brièvement la correction.
+        4. Règle stricte d'honnêteté : si un mot manuscrit est vraiment illisible, écris `[peu lisible : hypothèse ?]` sans jamais inventer de remarque.
+        Si aucune annotation manuscrite du professeur n'est visible sur ces pages, réponds simplement : `Aucune annotation manuscrite visible sur ces pages.`
+
+        Brouillon OCR :
+        \(draftExcerpt)
+        """
+
+        var contentParts: [[String: Any]] = [
+            ["type": "text", "text": instruction]
+        ]
+        for jpeg in pageJPEGs {
+            let b64 = jpeg.base64EncodedString()
+            contentParts.append([
+                "type": "image_url",
+                "image_url": "data:image/jpeg;base64,\(b64)"
+            ])
+        }
+
+        let payload: [String: Any] = [
+            "model": modelName,
+            "temperature": 0.2,
+            "messages": [
+                [
+                    "role": "user",
+                    "content": contentParts
+                ]
+            ]
+        ]
+
+        var request = URLRequest(url: URL(string: "https://api.mistral.ai/v1/chat/completions")!)
+        request.httpMethod = "POST"
+        request.timeoutInterval = 120
+        request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONSerialization.data(withJSONObject: payload)
+
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse else {
+            throw MistralError.http(-1, "réponse invalide")
+        }
+        guard http.statusCode == 200 else {
+            let text = String(data: data, encoding: .utf8) ?? ""
+            throw MistralError.http(http.statusCode, String(text.prefix(180)))
+        }
+        return try Self.parseReply(data: data).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     private struct TTSRequest: Encodable {
@@ -267,6 +361,7 @@ protocol CoachAPI {
     func checkKey() async throws -> Bool
     func ocrDocument(data: Data) async throws -> String
     func ocrDocumentURL(_ url: String) async throws -> String
+    func decipherMarkedHomework(pageJPEGs: [Data], ocrDraft: String, startingPage: Int) async throws -> String
     func voxtralSpeech(text: String, voiceId: String) async throws -> Data
 }
 
@@ -275,6 +370,10 @@ extension CoachAPI {
         let reply = try await chat(messages: messages)
         if !reply.isEmpty { await onDelta(reply) }
         return reply
+    }
+
+    func decipherMarkedHomework(pageJPEGs: [Data], ocrDraft: String, startingPage: Int) async throws -> String {
+        ""
     }
 }
 
@@ -291,10 +390,15 @@ enum APIMode {
 #if DEBUG
 final class FakeCoachAPI: CoachAPI {
     var chatReply = "Réponse fictive du coach (test)."
+    var ocrReply = "Texte extrait fictif (test OCR)."
+    var handwritingReply = ""
     var failChat = false
     var failOCR = false
+    var failHandwriting = false
     var speechResponse: (() async -> Data)?
     var derniersMessages: [ChatMessage]?
+    var dernierOCRData: Data?
+    var dernierVisionPageCount: Int = 0
 
     func chat(messages: [ChatMessage]) async throws -> String {
         derniersMessages = messages
@@ -303,11 +407,17 @@ final class FakeCoachAPI: CoachAPI {
     }
     func checkKey() async throws -> Bool { true }
     func ocrDocument(data: Data) async throws -> String {
+        dernierOCRData = data
         if failOCR { throw MistralError.http(500, "{\"detail\":\"OCR simulé en échec\"}") }
-        return "Texte extrait fictif (test OCR)."
+        return ocrReply
     }
     func ocrDocumentURL(_ url: String) async throws -> String {
         try await ocrDocument(data: Data())
+    }
+    func decipherMarkedHomework(pageJPEGs: [Data], ocrDraft: String, startingPage: Int) async throws -> String {
+        dernierVisionPageCount += pageJPEGs.count
+        if failHandwriting { throw MistralError.http(500, "{\"detail\":\"Vision simulé en échec\"}") }
+        return handwritingReply
     }
     func voxtralSpeech(text: String, voiceId: String) async throws -> Data {
         await speechResponse?() ?? Data()

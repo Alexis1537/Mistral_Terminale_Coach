@@ -9,24 +9,20 @@ struct CoachView: View {
     @Environment(AppStore.self) var store: AppStore
     @State private var input = ""
     @State private var copied = false
-    @State private var pickerItem: PhotosPickerItem?
-    @State private var pieceJointeNom = ""
-    @State private var pieceJointeTexte = ""
-    @State private var ocrStatus = ""
+    @State private var attachedPages: [PackagedPage] = []
+    @State private var activeMode: CoachComposerMode? = nil
+    @State private var isProcessingPages = false
+    @State private var processingMessage = ""
+    @State private var warningMessage = ""
     @State private var exportStatus = ""
-    @State private var showCamera = false
-
-    var pieceJointe: (nom: String, texte: String)? {
-        pieceJointeTexte.isEmpty ? nil : (pieceJointeNom, pieceJointeTexte)
-    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                CatMascotView(size: 60)
-                VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 14) {
+                CatMascotView(size: 56)
+                VStack(alignment: .leading, spacing: 3) {
                     Text("Coach HLP").displayFont(19, .bold)
-                    Text("Un assistant IA qui te questionne et te corrige — il ne fait jamais le devoir à ta place. Barre du bas : message, « + » pour joindre une photo/scan de ton manuel (OCR local), micro pour parler.")
+                    Text("Pose une question, parle au micro ou importe les photos de ton devoir corrigé : Mistral lit tes pages et les annotations de ton professeur.")
                         .font(.footnote)
                         .foregroundColor(AppTheme.muted)
                 }
@@ -38,11 +34,7 @@ struct CoachView: View {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 12) {
                             if store.chat.isEmpty {
-                                Text("Bonjour ! Je suis ton coach HLP — un assistant IA, pas un humain.\nAujourd'hui, on travaille quoi en 45 minutes ?")
-                                    .padding(12)
-                                    .background(Color.white)
-                                    .overlay(RoundedRectangle(cornerRadius: 14).stroke(AppTheme.line, lineWidth: 1))
-                                    .cornerRadius(14)
+                                emptyWelcomeState
                             }
                             ForEach(store.chat) { message in
                                 messageBubble(message)
@@ -72,7 +64,7 @@ struct CoachView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.vertical, 4)
                     }
-                    .frame(minHeight: 280, maxHeight: 460)
+                    .frame(minHeight: 300, maxHeight: 490)
                     .onAppear {
                         proxy.scrollTo("chatBottom", anchor: .bottom)
                     }
@@ -91,261 +83,41 @@ struct CoachView: View {
                     }
                 }
 
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
-                    ForEach(CHIPS, id: \.0) { label, text in
-                        Button {
-                            store.sendChat(text, instructionSysteme: true)
-                        } label: {
-                            Text(label == "quiz" ? "Fais-moi un quiz"
-                                 : label == "plan" ? "Vérifie mon plan"
-                                 : label == "devoir" ? "Analyse mon dernier devoir"
-                                 : "Où j'en suis dans mes notes ?")
-                                .frame(maxWidth: .infinity)
-                        }
-                        .secondaryButton()
-                        .disabled(store.chatSending)
-                    }
-                }
-
-                if let pj = pieceJointe {
-                    HStack(spacing: 8) {
-                        Image(systemName: "doc.text")
-                            .foregroundColor(AppTheme.accent)
-                        Text("Pièce jointe OCR : \(pj.nom.isEmpty ? "page" : pj.nom) — \(pj.texte.count) caractères (texte extrait localement, envoyé au coach)")
-                            .font(.caption)
-                            .lineLimit(2)
-                        Spacer()
-                        Button {
-                            pieceJointeTexte = ""
-                            pieceJointeNom = ""
-                            ocrStatus = ""
-                        } label: {
-                            Image(systemName: "xmark.circle.fill")
-                                .foregroundColor(AppTheme.warn)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                    .padding(10)
-                    .background(AppTheme.accentSoft)
-                    .cornerRadius(12)
-                }
-                if !ocrStatus.isEmpty {
-                    HStack(spacing: 8) {
-                        if ocrStatus == "OCR en cours…" {
-                            ProgressView().controlSize(.small)
-                        }
-                        Text(ocrStatus).font(.footnote).foregroundColor(AppTheme.muted)
-                    }
-                }
-
-                // Zone de saisie repensée : champ confortable + barre d'actions lisible avec libellés et retour visuel.
-                VStack(alignment: .leading, spacing: 8) {
-                    ZStack(alignment: .topLeading) {
-                        if input.isEmpty {
-                            Text("Écris ta question ou ta réponse ici… (⌘↩ pour envoyer)")
-                                .font(.body)
-                                .foregroundColor(AppTheme.muted.opacity(0.75))
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 8)
-                                .allowsHitTesting(false)
-                        }
-                        TextEditor(text: $input)
-                            .scrollContentBackground(.hidden)
-                            .frame(minHeight: 54, maxHeight: 110)
-                            .padding(.horizontal, 4)
-                            .padding(.vertical, 2)
-                    }
-
-                    Divider()
-
-                    HStack(spacing: 8) {
-                        PhotosPicker(selection: $pickerItem, matching: .images) {
-                            Label("Photo", systemImage: "photo.badge.plus")
-                                .font(.subheadline.weight(.medium))
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 6)
-                                .background(AppTheme.accentSoft)
-                                .foregroundColor(AppTheme.accentDark)
-                                .cornerRadius(10)
-                        }
-                        .buttonStyle(.plain)
-                        .help("Joindre une photo de ton manuel ou devoir (OCR local)")
-                        .accessibilityLabel("Ajouter une photo")
-
-                        #if os(iOS)
-                        Button {
-                            showCamera = true
-                        } label: {
-                            Label("Caméra", systemImage: "camera")
-                                .font(.subheadline.weight(.medium))
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 6)
-                                .background(AppTheme.accentSoft)
-                                .foregroundColor(AppTheme.accentDark)
-                                .cornerRadius(10)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Prendre une photo")
-                        #endif
-
+                // Boîte d'interaction unifiée (style 21st.dev @jahed/ai-prompt-box adapté StudyBloom)
+                CoachPromptBox(
+                    input: $input,
+                    attachedPages: $attachedPages,
+                    activeMode: $activeMode,
+                    isBusy: store.chatSending || isProcessingPages,
+                    processingMessage: processingMessage,
+                    warningMessage: warningMessage,
+                    voiceState: store.voice.state,
+                    liveTranscript: store.voice.liveTranscript,
+                    onAddPhotosItems: { items in
+                        importPhotosItems(items)
+                    },
+                    onImportFiles: {
                         #if os(macOS)
-                        Button {
-                            importerScan()
-                        } label: {
-                            Label("Scan", systemImage: "doc.viewfinder")
-                                .font(.subheadline.weight(.medium))
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 6)
-                                .background(AppTheme.accentSoft)
-                                .foregroundColor(AppTheme.accentDark)
-                                .cornerRadius(10)
-                        }
-                        .buttonStyle(.plain)
-                        .help("Importer un scan ou une image depuis le Mac (OCR local)")
-                        .accessibilityLabel("Importer un scan")
+                        importFilesPanel()
                         #endif
-
-                        Button {
-                            Task {
-                                if store.speech.recognizer.isRecording {
-                                    store.speech.recognizer.stop()
-                                    let dictée = store.speech.recognizer.transcript
-                                    if !dictée.isEmpty {
-                                        input = dictée
-                                        if store.settings.mode == "vocal" {
-                                            input = ""
-                                            store.sendChat(dictée, pieceJointe: pieceJointe)
-                                        }
-                                    }
-                                } else {
-                                    await store.speech.recognizer.start()
-                                }
-                            }
-                        } label: {
-                            Label(
-                                store.speech.recognizer.isRecording ? "Arrêter la dictée" : "Dicter",
-                                systemImage: store.speech.recognizer.isRecording ? "stop.circle.fill" : "mic.fill"
-                            )
-                            .font(.subheadline.weight(.medium))
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 6)
-                            .background(store.speech.recognizer.isRecording ? AppTheme.warnSoft : AppTheme.accentSoft)
-                            .foregroundColor(store.voice.state != .off ? AppTheme.muted : (store.speech.recognizer.isRecording ? AppTheme.warn : AppTheme.accentDark))
-                            .cornerRadius(10)
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(store.voice.state != .off)
-                        .help(store.voice.state != .off ? "La conversation vocale mains libres utilise déjà le micro" : "Dicter un message au micro puis l'envoyer")
-                        .accessibilityLabel("Dicter un message")
-
-                        Spacer()
-
-                        Button {
-                            store.sendChat(input, pieceJointe: pieceJointe)
-                            input = ""
-                            pieceJointeTexte = ""
-                            pieceJointeNom = ""
-                            ocrStatus = ""
-                        } label: {
-                            HStack(spacing: 6) {
-                                if store.chatSending {
-                                    ProgressView().controlSize(.small)
-                                } else {
-                                    Image(systemName: "paperplane.fill")
-                                }
-                                Text(store.chatSending ? "Envoi…" : "Envoyer")
-                            }
-                        }
-                        .primaryButton()
-                        .keyboardShortcut(.return, modifiers: .command)
-                        .fixedSize(horizontal: true, vertical: false)
-                        .disabled(store.chatSending || (input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && pieceJointe == nil))
+                    },
+                    onDropURLs: { urls in
+                        importFileURLs(urls)
+                    },
+                    onSubmit: {
+                        submitComposer()
+                    },
+                    onToggleVoice: {
+                        store.voice.toggle(store)
+                    },
+                    onCommitVoice: {
+                        store.voice.commitCurrentUtterance()
+                    },
+                    onInterruptSpeech: {
+                        store.speech.stop()
                     }
-                }
-                .padding(10)
-                .background(Color.white)
-                .overlay(RoundedRectangle(cornerRadius: 14).stroke(AppTheme.line, lineWidth: 1.5))
-                .cornerRadius(14)
+                )
 
-                if store.speech.recognizer.isRecording {
-                    HStack(spacing: 8) {
-                        Circle()
-                            .fill(AppTheme.warn)
-                            .frame(width: 8, height: 8)
-                        Text(store.speech.recognizer.transcript.isEmpty
-                             ? "Dictée en cours… parle puis clique sur « Arrêter la dictée »."
-                             : "Dictée : « \(store.speech.recognizer.transcript) »")
-                            .font(.footnote)
-                            .foregroundColor(AppTheme.warn)
-                    }
-                    .padding(8)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(AppTheme.warnSoft)
-                    .cornerRadius(10)
-                }
-
-                // Couche vocale mains libres (compatible Quiz, Plan, Devoir).
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack(spacing: 10) {
-                        Button {
-                            store.voice.toggle(store)
-                        } label: {
-                            Label(
-                                store.voice.state == .off ? "Conversation vocale" : "Arrêter la conversation",
-                                systemImage: store.voice.state == .off ? "waveform" : "stop.circle.fill"
-                            )
-                        }
-                        .secondaryButton(store.voice.state == .off ? AppTheme.accent : AppTheme.warn)
-                        .accessibilityIdentifier("voiceToggle")
-                        if store.voice.state == .speaking {
-                            Button {
-                                store.speech.stop()
-                            } label: {
-                                Label("Interrompre la parole", systemImage: "stop.circle.fill")
-                            }
-                            .secondaryButton(AppTheme.warn)
-                            .accessibilityIdentifier("voiceInterrupt")
-                        }
-                        if store.voice.state != .off {
-                            HStack(spacing: 6) {
-                                Circle()
-                                    .fill(store.voice.state == .listening ? AppTheme.ok : AppTheme.accent)
-                                    .frame(width: 8, height: 8)
-                                Text(store.voice.state.label)
-                                    .font(.footnote.weight(.semibold))
-                                    .foregroundColor(AppTheme.ink)
-                                    .accessibilityIdentifier("voiceState")
-                            }
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 4)
-                            .background(Color.white)
-                            .cornerRadius(999)
-                        } else {
-                            Text("Couche vocale mains libres (compatible Quiz, Plan, Devoir)")
-                                .font(.caption)
-                                .foregroundColor(AppTheme.muted)
-                        }
-                    }
-                    if !store.voice.liveTranscript.isEmpty {
-                        HStack(spacing: 8) {
-                            Text("« \(store.voice.liveTranscript) »")
-                                .font(.footnote)
-                                .italic()
-                                .foregroundColor(AppTheme.ink)
-                                .accessibilityIdentifier("voiceLiveTranscript")
-                            Spacer()
-                            Button("Envoyer maintenant") {
-                                store.voice.commitCurrentUtterance()
-                            }
-                            .secondaryButton()
-                            .accessibilityIdentifier("voiceCommitNow")
-                        }
-                    }
-                }
-                .padding(10)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(store.voice.state == .off ? AppTheme.accentSoft.opacity(0.45) : AppTheme.accentSoft)
-                .cornerRadius(12)
                 if !exportStatus.isEmpty {
                     Text(exportStatus).font(.footnote).foregroundColor(AppTheme.ok)
                 }
@@ -390,67 +162,233 @@ struct CoachView: View {
             }
             .card()
         }
-        .onChange(of: pickerItem) { _, newItem in
-            Task {
-                guard let data = try? await newItem?.loadTransferable(type: Data.self) else { return }
-                ocrStatus = "OCR en cours…"
-                let texte = await OCRService.extract(data: data, mode: store.settings.ocr, apiKey: KeychainHelper.load())
-                await MainActor.run {
-                    if texte.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                        ocrStatus = "Aucun texte reconnu sur cette image."
-                    } else {
-                        pieceJointeTexte = texte
-                        pieceJointeNom = "photo du \(dateHeureFormatter.string(from: Date()))"
-                        ocrStatus = "OCR OK : \(texte.count) caractères."
+    }
+
+    // MARK: - Accueil quand le fil est vide
+
+    private var emptyWelcomeState: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Bonjour ! Je suis ton coach HLP — un assistant IA, pas un humain.\nAujourd'hui, on travaille quoi en 45 minutes ?")
+                .padding(14)
+                .background(Color.white)
+                .overlay(RoundedRectangle(cornerRadius: 16).stroke(AppTheme.line, lineWidth: 1))
+                .cornerRadius(16)
+
+            HStack(spacing: 8) {
+                quickStarterChip("Analyser un devoir corrigé", icon: "doc.text.magnifyingglass") {
+                    withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) {
+                        activeMode = .devoir
+                    }
+                }
+                quickStarterChip("Fais-moi un quiz", icon: "brain.head.profile") {
+                    if let quizPrompt = CHIPS.first(where: { $0.0 == "quiz" })?.1 {
+                        store.sendChat(quizPrompt, instructionSysteme: true)
+                    }
+                }
+                quickStarterChip("Où j'en suis ?", icon: "chart.line.uptrend.xyaxis") {
+                    if let notesPrompt = CHIPS.first(where: { $0.0 == "notes" })?.1 {
+                        store.sendChat(notesPrompt, instructionSysteme: true)
                     }
                 }
             }
         }
-        #if os(iOS)
-        .sheet(isPresented: $showCamera) {
-            CameraPicker { data in
-                showCamera = false
-                ocrStatus = "OCR en cours…"
-                Task {
-                    let texte = await OCRService.extract(data: data, mode: store.settings.ocr, apiKey: KeychainHelper.load())
-                    await MainActor.run {
-                        if texte.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                            ocrStatus = "Aucun texte reconnu sur cette photo."
-                        } else {
-                            pieceJointeTexte = texte
-                            pieceJointeNom = "photo du \(dateHeureFormatter.string(from: Date()))"
-                            ocrStatus = "OCR OK : \(texte.count) caractères."
-                        }
+    }
+
+    private func quickStarterChip(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: icon)
+                .font(.caption.weight(.semibold))
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .background(AppTheme.accentSoft.opacity(0.75))
+                .foregroundColor(AppTheme.accentDark)
+                .clipShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .disabled(store.chatSending || isProcessingPages)
+    }
+
+    // MARK: - Import multi-pages (Photos iPhone / Fichiers / PDF / Glisser-déposer)
+
+    private func importPhotosItems(_ items: [PhotosPickerItem]) {
+        guard !items.isEmpty else { return }
+        warningMessage = ""
+        isProcessingPages = true
+        processingMessage = "Import de \(items.count) photo\(items.count > 1 ? "s" : "")…"
+        let existingCount = attachedPages.count
+
+        Task {
+            var newPages: [PackagedPage] = []
+            for (idx, item) in items.enumerated() {
+                if let data = try? await item.loadTransferable(type: Data.self) {
+                    let label = "Photo \(existingCount + idx + 1)"
+                    let extracted = await Task.detached(priority: .userInitiated) {
+                        DocumentPackager.extractPages(from: data, label: label)
+                    }.value
+                    newPages.append(contentsOf: extracted)
+                }
+            }
+            await MainActor.run {
+                isProcessingPages = false
+                processingMessage = ""
+                if newPages.isEmpty {
+                    warningMessage = "Impossible de lire les photos sélectionnées."
+                } else {
+                    attachedPages.append(contentsOf: newPages)
+                    if activeMode == nil {
+                        activeMode = .devoir
                     }
                 }
             }
         }
-        #endif
     }
 
     #if os(macOS)
-    func importerScan() {
+    private func importFilesPanel() {
         let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.image]
-        panel.allowsMultipleSelection = false
+        panel.allowedContentTypes = [.image, .pdf]
+        panel.allowsMultipleSelection = true
         panel.canChooseDirectories = false
-        if panel.runModal() == .OK, let url = panel.url, let data = try? Data(contentsOf: url) {
-            ocrStatus = "OCR en cours…"
-            Task {
-                let texte = await OCRService.extract(data: data, mode: store.settings.ocr, apiKey: KeychainHelper.load())
-                await MainActor.run {
-                    if texte.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                        ocrStatus = "Aucun texte reconnu sur ce scan."
-                    } else {
-                        pieceJointeTexte = texte
-                        pieceJointeNom = url.lastPathComponent
-                        ocrStatus = "OCR OK : \(texte.count) caractères."
+        panel.message = "Choisis une ou plusieurs photos ou un PDF de ton devoir."
+        if panel.runModal() == .OK, !panel.urls.isEmpty {
+            importFileURLs(panel.urls)
+        }
+    }
+    #endif
+
+    private func importFileURLs(_ urls: [URL]) {
+        guard !urls.isEmpty else { return }
+        warningMessage = ""
+        isProcessingPages = true
+        processingMessage = "Préparation des fichiers…"
+
+        Task {
+            var newPages: [PackagedPage] = []
+            for url in urls {
+                let accessed = url.startAccessingSecurityScopedResource()
+                defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+                if let data = try? Data(contentsOf: url) {
+                    let name = url.deletingPathExtension().lastPathComponent
+                    let extracted = await Task.detached(priority: .userInitiated) {
+                        DocumentPackager.extractPages(from: data, label: name)
+                    }.value
+                    newPages.append(contentsOf: extracted)
+                }
+            }
+            await MainActor.run {
+                isProcessingPages = false
+                processingMessage = ""
+                if newPages.isEmpty {
+                    warningMessage = "Aucun document image ou PDF exploitable trouvé."
+                } else {
+                    attachedPages.append(contentsOf: newPages)
+                    if activeMode == nil {
+                        activeMode = .devoir
                     }
                 }
             }
         }
     }
-    #endif
+
+    // MARK: - Envoi unifié (message texte / mode rapide / devoir multi-pages)
+
+    private func submitComposer() {
+        guard !isProcessingPages, !store.chatSending else { return }
+        warningMessage = ""
+        let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        // Cas 1 : au moins une page jointe → empaquetage PDF unique + Mistral OCR + Vision manuscrit
+        if !attachedPages.isEmpty {
+            let pagesToProcess = attachedPages
+            let note = trimmed
+            isProcessingPages = true
+            processingMessage = "Assemblage de \(pagesToProcess.count) page\(pagesToProcess.count > 1 ? "s" : "") en un document…"
+
+            Task {
+                let packaged = await Task.detached(priority: .userInitiated) {
+                    DocumentPackager.package(pages: pagesToProcess)
+                }.value
+
+                guard let packaged else {
+                    await MainActor.run {
+                        isProcessingPages = false
+                        processingMessage = ""
+                        warningMessage = "Impossible d'assembler les pages en document PDF."
+                    }
+                    return
+                }
+
+                let key = APIMode.override != nil ? nil : KeychainHelper.load()
+                let ocrResult = await OCRService.extractDocument(
+                    packaged,
+                    mode: store.settings.ocr,
+                    apiKey: key,
+                    visionModel: store.settings.model,
+                    analyzeHandwriting: true
+                ) { step in
+                    await MainActor.run {
+                        processingMessage = step
+                    }
+                }
+
+                await MainActor.run {
+                    isProcessingPages = false
+                    processingMessage = ""
+                    if !ocrResult.hasContent {
+                        warningMessage = ocrResult.warning ?? "Aucun texte n'a pu être lu sur ces pages. Vérifie la netteté des photos."
+                        return
+                    }
+                    if let warn = ocrResult.warning {
+                        warningMessage = warn
+                    }
+                    input = ""
+                    attachedPages = []
+                    activeMode = nil
+                    store.sendHomework(userNote: note, ocrResult: ocrResult)
+                }
+            }
+            return
+        }
+
+        // Cas 2 : mode rapide sans page jointe
+        if let mode = activeMode {
+            switch mode {
+            case .quiz:
+                let prompt: String
+                if trimmed.isEmpty {
+                    prompt = CHIPS.first(where: { $0.0 == "quiz" })?.1 ?? "Fais-moi un quiz HLP en 8 questions courtes, une par une."
+                } else {
+                    prompt = "Mode quiz sur « \(trimmed) » : pose-moi des questions courtes une par une, évalue le fond sans me pénaliser sur la forme, corrige en 2 phrases max et donne mon score à la fin."
+                }
+                input = ""
+                activeMode = nil
+                store.sendChat(prompt, instructionSysteme: trimmed.isEmpty)
+                return
+
+            case .plan:
+                guard !trimmed.isEmpty else { return }
+                let prompt = "Vérifie mon plan et ma problématique ligne par ligne (sans rédiger à ma place) :\n\n\(trimmed)"
+                input = ""
+                activeMode = nil
+                store.sendChat(prompt)
+                return
+
+            case .devoir:
+                guard !trimmed.isEmpty else { return }
+                input = ""
+                activeMode = nil
+                store.sendChat("Analyse ce devoir corrigé d'HLP (résumé court d'abord, points forts, 2–3 priorités et 1 action concrète) :\n\n\(trimmed)")
+                return
+            }
+        }
+
+        // Cas 3 : message texte standard
+        guard !trimmed.isEmpty else { return }
+        input = ""
+        store.sendChat(trimmed)
+    }
+
+    // MARK: - Export & Bulles
 
     func exporterTexte(_ contenu: String, nomParDefaut: String, asMarkdown: Bool) {
         #if os(macOS)

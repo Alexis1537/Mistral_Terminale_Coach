@@ -138,13 +138,42 @@ final class AppStore {
         chatError = ""
     }
 
-    func sendChat(_ text: String, pieceJointe: (nom: String, texte: String)? = nil, instructionSysteme: Bool = false, fromVoiceLoop: Bool = false, shouldSpeak: @escaping () -> Bool = { true }) {
+    /// Envoie un devoir corrigé multi-pages (ou un document importé) directement au Coach :
+    /// affiche une bulle utilisateur concise et transmet au modèle le texte OCR + les annotations
+    /// manuscrites déchiffrées avec une consigne de coaching claire et progressive.
+    func sendHomework(userNote: String, ocrResult: MultiPageOCRResult) {
+        let trimmedNote = userNote.trimmingCharacters(in: .whitespacesAndNewlines)
+        let pagesLabel = "\(ocrResult.pageCount) page\(ocrResult.pageCount > 1 ? "s" : "")"
+        let displayHeader = trimmedNote.isEmpty
+            ? "Peux-tu analyser ce devoir corrigé (\(pagesLabel)) et les annotations de mon professeur ?"
+            : trimmedNote
+        let meta = "Devoir corrigé (\(pagesLabel), \(ocrResult.engine.rawValue))"
+
+        let coachingGuide = """
+        \(displayHeader)
+
+        Consignes d'analyse (format progressif, fond avant la forme) :
+        - Commence par un résumé court et encourageant (3 à 5 puces max) : ce qui fonctionne déjà bien, les 2–3 remarques clés du professeur (en les expliquant simplement), et 1 action prioritaire concrète.
+        - Si une annotation manuscrite du professeur est signalée comme peu lisible, dis-le honnêtement sans inventer.
+        - Ne rédige rien à ma place, puis demande-moi par quel point je veux commencer ou si je souhaite aller plus dans le détail.
+        """
+        sendChat(
+            coachingGuide,
+            pieceJointe: (nom: meta, texte: ocrResult.combinedForCoach),
+            displayOverride: "\(displayHeader)\n\n(\(meta))"
+        )
+    }
+
+    func sendChat(_ text: String, pieceJointe: (nom: String, texte: String)? = nil, instructionSysteme: Bool = false, fromVoiceLoop: Bool = false, displayOverride: String? = nil, shouldSpeak: @escaping () -> Bool = { true }) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         var apiText = trimmed
         var display = trimmed
         if let pj = pieceJointe, !pj.texte.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            apiText += "\n\n[Pièce jointe : \(pj.nom) — texte extrait par OCR on-device :\n\(pj.texte)]"
-            display += "\n\n(pièce jointe OCR : \(pj.nom), \(pj.texte.count) caractères — envoyée au coach)"
+            apiText += "\n\n[Pièce jointe : \(pj.nom) — texte extrait :\n\(pj.texte)]"
+            display += (display.isEmpty ? "" : "\n\n") + "(\(pj.nom) — envoyé au coach)"
+        }
+        if let customDisplay = displayOverride, !customDisplay.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            display = customDisplay
         }
         guard !display.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         let coordonneVoix = !fromVoiceLoop && voice.state != .off
@@ -189,7 +218,8 @@ final class AppStore {
                 var history = chat.dropLast().map { ChatMessage(role: $0.role, text: $0.text, estInstruction: $0.estInstruction) }
 
                 // Vérification documentaire F13 si la question porte sur une règle, session ou corrigé.
-                let autoriseRecherche = APIMode.override == nil || EvidenceLookupMode.overrideFetcher != nil
+                // Confidentialité : ne jamais lancer de recherche publique sur un tour contenant une copie jointe.
+                let autoriseRecherche = pieceJointe == nil && (APIMode.override == nil || EvidenceLookupMode.overrideFetcher != nil)
                 if autoriseRecherche && EvidenceLookupService.needsLookup(for: apiText) {
                     await MainActor.run {
                         if self.settings.mode == "vocal", shouldSpeak() {

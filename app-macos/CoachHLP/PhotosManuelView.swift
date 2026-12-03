@@ -1,5 +1,6 @@
 import SwiftUI
 import PhotosUI
+import UniformTypeIdentifiers
 #if os(macOS)
 import AppKit
 #elseif os(iOS)
@@ -10,10 +11,11 @@ struct PhotosManuelView: View {
     @Environment(AppStore.self) var store: AppStore
     var navigate: (Onglet) -> Void
 
-    @State private var pickerItem: PhotosPickerItem?
-    @State private var imageData: Data?
+    @State private var pickerItems: [PhotosPickerItem] = []
+    @State private var pages: [PackagedPage] = []
     @State private var sourceName = ""
     @State private var status = ""
+    @State private var isExtracting = false
     @State private var showCamera = false
     @State private var aSupprimer: ManuelExtrait?
 
@@ -23,7 +25,7 @@ struct PhotosManuelView: View {
                 CatMascotView(size: 60)
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Manuels & photos").displayFont(19, .bold)
-                    Text("Importe une page de ton manuel scolaire ou de ton pré-bac : l'OCR extrait le texte sur l'appareil, et le coach peut te coacher dessus.")
+                    Text("Importe une ou plusieurs pages de ton manuel scolaire ou de ton pré-bac (photos iPhone ou PDF) : Mistral OCR assemble et extrait le texte, et le coach peut te coacher dessus.")
                         .font(.footnote)
                         .foregroundColor(AppTheme.muted)
                 }
@@ -31,13 +33,18 @@ struct PhotosManuelView: View {
             .card()
 
             VStack(alignment: .leading, spacing: 10) {
-                Text("Importer une page").displayFont(17, .bold)
-                Text("Nom de la source (ex. : manuel HLP p. 42, pré-bac ch. 3)").foregroundColor(AppTheme.muted).font(.subheadline)
+                Text("Importer des pages").displayFont(17, .bold)
+                Text("Nom de la source (ex. : manuel HLP p. 42–45, pré-bac ch. 3)").foregroundColor(AppTheme.muted).font(.subheadline)
                 TextField("Manuel / pré-bac…", text: $sourceName)
                     .textFieldStyle(.roundedBorder)
                 HStack(spacing: 10) {
-                    PhotosPicker(selection: $pickerItem, matching: .images) {
-                        Label("Choisir une photo", systemImage: "photo.on.rectangle")
+                    PhotosPicker(
+                        selection: $pickerItems,
+                        maxSelectionCount: 20,
+                        selectionBehavior: .ordered,
+                        matching: .images
+                    ) {
+                        Label("Choisir des photos", systemImage: "photo.on.rectangle.angled")
                     }
                     .secondaryButton()
                     #if os(iOS)
@@ -49,14 +56,42 @@ struct PhotosManuelView: View {
                     .secondaryButton()
                     #endif
                     #if os(macOS)
-                    Button("Importer un scan…") { importerScan() }.secondaryButton()
+                    Button("Importer un PDF ou des fichiers…") { importerScan() }.secondaryButton()
                     #endif
                 }
-                Button("Extraire le texte (OCR local) et enregistrer") {
+                if !pages.isEmpty {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(Array(pages.enumerated()), id: \.element.id) { idx, page in
+                                ZStack(alignment: .topTrailing) {
+                                    pagePlatformImage(page.jpegData)
+                                        .resizable()
+                                        .scaledToFill()
+                                        .frame(width: 60, height: 76)
+                                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(AppTheme.line, lineWidth: 1))
+                                    Button {
+                                        pages.remove(at: idx)
+                                    } label: {
+                                        Image(systemName: "xmark")
+                                            .font(.system(size: 9, weight: .bold))
+                                            .foregroundColor(.white)
+                                            .frame(width: 18, height: 18)
+                                            .background(Color.black.opacity(0.65))
+                                            .clipShape(Circle())
+                                    }
+                                    .buttonStyle(.plain)
+                                    .padding(3)
+                                }
+                            }
+                        }
+                    }
+                }
+                Button(isExtracting ? "Extraction en cours…" : "Extraire le texte (\(pages.count) page\(pages.count > 1 ? "s" : "")) et enregistrer") {
                     traiter()
                 }
                 .primaryButton()
-                .disabled(imageData == nil)
+                .disabled(pages.isEmpty || isExtracting)
                 if !status.isEmpty {
                     Text(status).font(.footnote).foregroundColor(status.hasPrefix("Erreur") ? AppTheme.warn : AppTheme.ok)
                 }
@@ -99,20 +134,33 @@ struct PhotosManuelView: View {
             }
             .card()
         }
-        .onChange(of: pickerItem) { _, newItem in
+        .onChange(of: pickerItems) { _, newItems in
+            guard !newItems.isEmpty else { return }
+            let picked = newItems
+            pickerItems = []
             Task {
-                imageData = try? await newItem?.loadTransferable(type: Data.self)
-                if imageData != nil {
-                    status = "Photo prête — lance l'OCR."
+                var added: [PackagedPage] = []
+                for (idx, item) in picked.enumerated() {
+                    if let data = try? await item.loadTransferable(type: Data.self) {
+                        let extracted = DocumentPackager.extractPages(from: data, label: "Photo \(pages.count + idx + 1)")
+                        added.append(contentsOf: extracted)
+                    }
+                }
+                await MainActor.run {
+                    pages.append(contentsOf: added)
+                    if !pages.isEmpty {
+                        status = "\(pages.count) page\(pages.count > 1 ? "s" : "") prête\(pages.count > 1 ? "s" : "") — lance l'OCR."
+                    }
                 }
             }
         }
         #if os(iOS)
         .sheet(isPresented: $showCamera) {
             CameraPicker { data in
-                imageData = data
+                let extracted = DocumentPackager.extractPages(from: data, label: "Photo \(pages.count + 1)")
+                pages.append(contentsOf: extracted)
                 showCamera = false
-                status = "Photo prise — lance l'OCR."
+                status = "\(pages.count) page\(pages.count > 1 ? "s" : "") prête\(pages.count > 1 ? "s" : "") — lance l'OCR."
             }
         }
         #endif
@@ -134,19 +182,35 @@ struct PhotosManuelView: View {
     }
 
     func traiter() {
-        guard let data = imageData else { return }
-        status = "OCR en cours…"
+        guard !pages.isEmpty else { return }
+        isExtracting = true
+        status = "Assemblage et OCR en cours…"
+        let pagesToProcess = pages
         Task {
-            let texte = await OCRService.extract(data: data, mode: store.settings.ocr, apiKey: KeychainHelper.load())
+            guard let packaged = DocumentPackager.package(pages: pagesToProcess) else {
+                await MainActor.run {
+                    isExtracting = false
+                    status = "Erreur : impossible d'assembler les pages."
+                }
+                return
+            }
+            let result = await OCRService.extractDocument(
+                packaged,
+                mode: store.settings.ocr,
+                apiKey: KeychainHelper.load(),
+                analyzeHandwriting: false
+            ) { msg in
+                await MainActor.run { status = msg }
+            }
             await MainActor.run {
-                if texte.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    status = "Erreur : aucun texte reconnu sur cette image."
+                isExtracting = false
+                if !result.hasContent {
+                    status = "Erreur : aucun texte reconnu sur ces pages."
                 } else {
-                    store.addExtrait(source: sourceName, texte: texte)
-                    status = "Texte extrait (\(texte.count) caractères) et enregistré localement."
+                    store.addExtrait(source: sourceName, texte: result.documentText)
+                    status = "Texte extrait (\(result.documentText.count) caractères, \(result.pageCount) page\(result.pageCount > 1 ? "s" : ""), \(result.engine.rawValue)) et enregistré localement."
                     sourceName = ""
-                    imageData = nil
-                    pickerItem = nil
+                    pages = []
                 }
             }
         }
@@ -155,12 +219,20 @@ struct PhotosManuelView: View {
     #if os(macOS)
     func importerScan() {
         let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.image]
-        panel.allowsMultipleSelection = false
+        panel.allowedContentTypes = [.image, .pdf]
+        panel.allowsMultipleSelection = true
         panel.canChooseDirectories = false
-        if panel.runModal() == .OK, let url = panel.url, let data = try? Data(contentsOf: url) {
-            imageData = data
-            status = "Scan importé — lance l'OCR."
+        if panel.runModal() == .OK, !panel.urls.isEmpty {
+            var added: [PackagedPage] = []
+            for url in panel.urls {
+                if let data = try? Data(contentsOf: url) {
+                    added.append(contentsOf: DocumentPackager.extractPages(from: data, label: url.deletingPathExtension().lastPathComponent))
+                }
+            }
+            pages.append(contentsOf: added)
+            if !pages.isEmpty {
+                status = "\(pages.count) page\(pages.count > 1 ? "s" : "") importée\(pages.count > 1 ? "s" : "") — lance l'OCR."
+            }
         }
     }
     #endif

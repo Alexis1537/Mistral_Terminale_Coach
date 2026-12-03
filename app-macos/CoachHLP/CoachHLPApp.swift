@@ -37,7 +37,6 @@ struct CoachHLPApp: App {
 enum Onglet: String, CaseIterable, Identifiable, Hashable {
     case session = "Session"
     case coach = "Coach"
-    case devoir = "Analyser un devoir"
     case carnet = "Carnet de bord"
     case planning = "Planning"
     case methode = "Méthode"
@@ -51,7 +50,6 @@ enum Onglet: String, CaseIterable, Identifiable, Hashable {
         switch self {
         case .session: return "timer"
         case .coach: return "bubble.left.and.bubble.right"
-        case .devoir: return "doc.text.magnifyingglass"
         case .carnet: return "book.closed"
         case .planning: return "calendar"
         case .methode: return "list.bullet.clipboard"
@@ -209,7 +207,6 @@ struct ContentView: View {
         switch onglet {
         case .session: SessionView(navigate: navigate)
         case .coach: CoachView()
-        case .devoir: DevoirView(navigate: navigate)
         case .carnet: CarnetView()
         case .planning: PlanningView()
         case .methode: MethodeView()
