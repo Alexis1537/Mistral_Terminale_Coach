@@ -81,6 +81,12 @@ struct HomeBentoView: View {
                     .frame(maxWidth: .infinity)
                 }
                 .transition(.opacity)
+                .task {
+                    let totalSources = store.homeworkRecords.count + store.conversations.count + store.sessions.count
+                    if store.coachObservation == nil && totalSources > 0 {
+                        await store.refreshCoachObservation()
+                    }
+                }
             }
         }
         .animation(.spring(response: 0.36, dampingFraction: 0.86), value: store.expandedWidget)
@@ -229,20 +235,11 @@ struct HomeBentoView: View {
             }
             sessionWidget
         } else {
-            // État compact équilibré 3 + 5 + 4 = 12
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .top, spacing: 14) {
-                    bacWidget.frame(width: 230, height: 164)
-                    planningWidget.frame(maxWidth: .infinity, minHeight: 164, maxHeight: 164)
-                    sessionWidget.frame(width: 315, height: 164)
-                }
-                VStack(spacing: 14) {
-                    HStack(spacing: 14) {
-                        bacWidget.frame(width: 210, height: 164)
-                        sessionWidget.frame(maxWidth: .infinity, minHeight: 164, maxHeight: 164)
-                    }
-                    planningWidget
-                }
+            // État compact équilibré 3 + 5 + 4 = 12 (toujours côte à côte sur macOS >= 860 pt)
+            HStack(alignment: .top, spacing: 14) {
+                bacWidget.frame(width: 218, height: 164)
+                planningWidget.frame(maxWidth: .infinity, minHeight: 164, maxHeight: 164)
+                sessionWidget.frame(width: 295, height: 164)
             }
         }
     }
@@ -258,7 +255,7 @@ struct HomeBentoView: View {
                     progressionWidget
                     coachWidget
                 }
-                .frame(width: 330)
+                .frame(width: 310)
             }
         } else if store.expandedWidget == .progression {
             HStack(alignment: .top, spacing: 14) {
@@ -267,33 +264,34 @@ struct HomeBentoView: View {
                     observationWidget
                     coachWidget
                 }
-                .frame(width: 330)
+                .frame(width: 310)
             }
         } else {
-            // 3 cartes de taille strictement identique (4 + 4 + 4 = 12) + glisser-déposer Swapy !
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .top, spacing: 14) {
-                    ForEach(row2Order) { widgetID in
-                        row2CardView(for: widgetID)
-                            .frame(maxWidth: .infinity, minHeight: 360, alignment: .top)
-                            .draggable(widgetID.rawValue)
-                            .dropDestination(for: String.self) { items, _ in
-                                guard let draggedRaw = items.first,
-                                      let dragged = HomeWidgetID(rawValue: draggedRaw),
-                                      let fromIdx = row2Order.firstIndex(of: dragged),
-                                      let toIdx = row2Order.firstIndex(of: widgetID),
-                                      fromIdx != toIdx else { return false }
-                                withAnimation(.spring(response: 0.34, dampingFraction: 0.82)) {
-                                    row2Order.swapAt(fromIdx, toIdx)
-                                }
-                                return true
+            // 3 widgets modulaires côte à côte (4 + 4 + 4 = 12) via LazyVGrid à 3 colonnes flexibles
+            // (ne bascule JAMAIS en pile verticale uniforme sur macOS) + glisser-déposer Swapy !
+            LazyVGrid(
+                columns: [
+                    GridItem(.flexible(minimum: 220), spacing: 14, alignment: .top),
+                    GridItem(.flexible(minimum: 220), spacing: 14, alignment: .top),
+                    GridItem(.flexible(minimum: 220), spacing: 14, alignment: .top)
+                ],
+                spacing: 14
+            ) {
+                ForEach(row2Order) { widgetID in
+                    row2CardView(for: widgetID)
+                        .frame(maxWidth: .infinity, minHeight: 375, maxHeight: 375, alignment: .top)
+                        .draggable(widgetID.rawValue)
+                        .dropDestination(for: String.self) { items, _ in
+                            guard let draggedRaw = items.first,
+                                  let dragged = HomeWidgetID(rawValue: draggedRaw),
+                                  let fromIdx = row2Order.firstIndex(of: dragged),
+                                  let toIdx = row2Order.firstIndex(of: widgetID),
+                                  fromIdx != toIdx else { return false }
+                            withAnimation(.spring(response: 0.34, dampingFraction: 0.82)) {
+                                row2Order.swapAt(fromIdx, toIdx)
                             }
-                    }
-                }
-                VStack(spacing: 14) {
-                    ForEach(row2Order) { widgetID in
-                        row2CardView(for: widgetID)
-                    }
+                            return true
+                        }
                 }
             }
         }
@@ -437,7 +435,8 @@ struct HomeBentoView: View {
             widgetHeader(title: "Planning", icon: "calendar", widget: .planning)
 
             HStack(spacing: 6) {
-                ForEach(0..<7, id: \.self) { wd in
+                // Semaine française : Lundi (1) → Dimanche (0)
+                ForEach([1, 2, 3, 4, 5, 6, 0], id: \.self) { wd in
                     let plan = store.planning[wd]
                     let isToday = wd == todayIdx
                     Button {
@@ -696,10 +695,10 @@ struct HomeBentoView: View {
                     Text(sessionSaveMessage).font(.caption).foregroundColor(AppTheme.ok)
                 }
             } else {
-                Text("Séance guidée en 5 étapes : objectif, lecture, rédaction, auto-éval et bilan sans te disperser.")
+                Text("5 étapes guidées : objectif, lecture, rédaction, auto-éval et bilan.")
                     .font(.caption)
                     .foregroundColor(Color(hex: 0x4c3575))
-                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
 
                 Spacer(minLength: 2)
 
@@ -769,11 +768,11 @@ struct HomeBentoView: View {
                     .foregroundColor(AppTheme.muted)
                     .fixedSize(horizontal: false, vertical: true)
 
-                HStack(spacing: 6) {
-                    quickCoachActionPill("Photos / PDF", icon: "paperclip") {
+                HStack(spacing: 5) {
+                    quickCoachActionPill("Photos", icon: "paperclip") {
                         openCoachExpanded()
                     }
-                    quickCoachActionPill("Voix libre", icon: "waveform") {
+                    quickCoachActionPill("Voix", icon: "waveform") {
                         openCoachExpanded()
                     }
                     quickCoachActionPill("Quiz", icon: "brain.head.profile") {
@@ -857,9 +856,17 @@ struct HomeBentoView: View {
         }
         .padding(18)
         .background(AppTheme.card)
+        .overlay(alignment: .top) {
+            LinearGradient(
+                colors: [AppTheme.accent, Color(hex: 0x6366f1)],
+                startPoint: .leading,
+                endPoint: .trailing
+            )
+            .frame(height: 3.5)
+        }
         .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(AppTheme.line, lineWidth: 1.3))
-        .shadow(color: AppTheme.accentDark.opacity(0.06), radius: 12, y: 5)
+        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(AppTheme.accent.opacity(0.28), lineWidth: 1.3))
+        .shadow(color: AppTheme.accentDark.opacity(0.08), radius: 12, y: 5)
         .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         .onTapGesture { openCoachExpanded() }
     }
@@ -1015,14 +1022,22 @@ struct HomeBentoView: View {
         .padding(18)
         .background(
             LinearGradient(
-                colors: [AppTheme.card, Color(hex: 0xfdf5fa)],
+                colors: [Color(hex: 0xfff8f2), Color(hex: 0xfdf1f7)],
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
             )
         )
+        .overlay(alignment: .top) {
+            LinearGradient(
+                colors: [Color(hex: 0xec4899), Color(hex: 0xf59e0b)],
+                startPoint: .leading,
+                endPoint: .trailing
+            )
+            .frame(height: 3.5)
+        }
         .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(AppTheme.line, lineWidth: 1.3))
-        .shadow(color: AppTheme.accentDark.opacity(0.06), radius: 12, y: 5)
+        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(Color(hex: 0xf3d1e4), lineWidth: 1.3))
+        .shadow(color: Color(hex: 0xbe185d).opacity(0.07), radius: 12, y: 5)
         .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         .onTapGesture {
             if !isExpanded {
@@ -1195,14 +1210,22 @@ struct HomeBentoView: View {
         .padding(18)
         .background(
             LinearGradient(
-                colors: [AppTheme.card, Color(hex: 0xf1fbf8)],
+                colors: [Color(hex: 0xf0fdf8), Color(hex: 0xecf6ff)],
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
             )
         )
+        .overlay(alignment: .top) {
+            LinearGradient(
+                colors: [Color(hex: 0x7c3aed), Color(hex: 0x0d9488)],
+                startPoint: .leading,
+                endPoint: .trailing
+            )
+            .frame(height: 3.5)
+        }
         .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(AppTheme.line, lineWidth: 1.3))
-        .shadow(color: AppTheme.accentDark.opacity(0.06), radius: 12, y: 5)
+        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(Color(hex: 0xbfe7dc), lineWidth: 1.3))
+        .shadow(color: Color(hex: 0x0d9488).opacity(0.08), radius: 12, y: 5)
         .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         .onTapGesture {
             if !isExpanded {
