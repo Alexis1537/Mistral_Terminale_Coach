@@ -348,14 +348,21 @@ struct CoachPromptBox: View {
                 .transition(.opacity)
             }
 
-            // 4. Champ de saisie texte (toujours accessible pour taper ou relire une dictée)
+            // 4. Champ de saisie texte (curseur et placeholder alignés au pixel près sur macOS & iOS)
             ZStack(alignment: .topLeading) {
                 if input.isEmpty {
                     Text(placeholderText)
                         .font(.system(size: 15))
                         .foregroundColor(AppTheme.muted.opacity(0.75))
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 8)
+                        #if os(macOS)
+                        .padding(.leading, 9)
+                        .padding(.trailing, 8)
+                        .padding(.top, 6)
+                        #else
+                        .padding(.leading, 9)
+                        .padding(.trailing, 8)
+                        .padding(.top, 10)
+                        #endif
                         .allowsHitTesting(false)
                 }
                 TextEditor(text: $input)
@@ -363,7 +370,7 @@ struct CoachPromptBox: View {
                     .scrollContentBackground(.hidden)
                     .frame(minHeight: 42, maxHeight: 120)
                     .padding(.horizontal, 4)
-                    .padding(.vertical, 2)
+                    .padding(.vertical, 6)
                     .disabled(isBusy)
             }
 

@@ -7,6 +7,9 @@ final class AppStore {
     var chat: [ChatMessage]
     var conversations: [ConversationThread]
     var activeConversationID: UUID?
+    var homeworkRecords: [HomeworkRecord]
+    var coachObservation: CoachObservation?
+    var isRefreshingObservation = false
     var planning: [Int: DayPlan]
     var checklist: [Bool]
     var settings: Settings
@@ -54,6 +57,8 @@ final class AppStore {
         chat = []
         conversations = []
         activeConversationID = nil
+        homeworkRecords = []
+        coachObservation = nil
         planning = [:]
         checklist = [Bool](repeating: false, count: CHECKLIST_ITEMS.count)
         settings = Settings()
@@ -61,6 +66,8 @@ final class AppStore {
         sessions = load("sessions", [SessionEntry].self, [])
         chat = load("chat", [ChatMessage].self, [])
         conversations = load("conversations", [ConversationThread].self, [])
+        homeworkRecords = load("homeworkRecords", [HomeworkRecord].self, [])
+        coachObservation = load("coachObservation", CoachObservation?.self, nil)
         planning = load("planning", [Int: DayPlan].self, [:])
         checklist = load("checklist", [Bool].self, [Bool](repeating: false, count: CHECKLIST_ITEMS.count))
         settings = load("settings", Settings.self, Settings())
@@ -119,6 +126,14 @@ final class AppStore {
         syncActiveConversation()
     }
     func saveConversations() { save("conversations", conversations) }
+    func saveHomeworkRecords() { save("homeworkRecords", homeworkRecords) }
+    func saveCoachObservation() {
+        if let obs = coachObservation {
+            save("coachObservation", obs)
+        } else {
+            defaults.removeObject(forKey: "coachHLP.coachObservation")
+        }
+    }
     func savePlanning() { save("planning", planning) }
     func saveChecklist() { save("checklist", checklist) }
     func saveSettings() { save("settings", settings) }
@@ -243,6 +258,8 @@ final class AppStore {
         chat = []
         conversations = []
         activeConversationID = nil
+        homeworkRecords = []
+        coachObservation = nil
         planning = [:]
         checklist = [Bool](repeating: false, count: CHECKLIST_ITEMS.count)
         settings = Settings()
@@ -252,7 +269,7 @@ final class AppStore {
         homeworkWarningMessage = ""
         reward = RewardState()
         hasCompletedOnboarding = false
-        ["sessions", "chat", "conversations", "planning", "checklist", "settings", "extraits", "hasCompletedOnboarding"].forEach {
+        ["sessions", "chat", "conversations", "homeworkRecords", "coachObservation", "planning", "checklist", "settings", "extraits", "hasCompletedOnboarding"].forEach {
             defaults.removeObject(forKey: "coachHLP." + $0)
         }
         KeychainHelper.delete()
@@ -289,7 +306,13 @@ final class AppStore {
         pendingHomeworkPages = []
         homeworkWarningMessage = ""
         isProcessingHomework = true
-        homeworkProcessingMessage = "Assemblage de \(pagesLabel) en un document…"
+        homeworkProcessingMessage = "Lecture de \(pagesLabel) en cours…"
+
+        let key = APIMode.override != nil ? nil : KeychainHelper.load()
+        if settings.mode == "vocal", APIMode.override == nil, shouldSpeak() {
+            let acc = "C'est bien reçu, je lis tes \(pagesLabel) et les annotations de ton prof…"
+            speech.speak(acc, settings: settings, apiKey: key, expressiveness: settings.voxtralExpressiveness)
+        }
 
         let packaged = await Task.detached(priority: .userInitiated) {
             DocumentPackager.package(pages: pagesToProcess)
@@ -305,7 +328,6 @@ final class AppStore {
             return false
         }
 
-        let key = APIMode.override != nil ? nil : KeychainHelper.load()
         let ocrResult = await OCRService.extractDocument(
             packaged,
             mode: settings.ocr,
@@ -378,6 +400,187 @@ final class AppStore {
             displayOverride: "\(displayHeader)\n\n(\(meta))",
             existingUserMessageID: existingUserMessageID,
             shouldSpeak: shouldSpeak
+        )
+
+        // Enregistre automatiquement le devoir dans le journal longitudinal (#53).
+        let detectedGrade = extractGradeOutOf20(from: trimmedNote)
+            ?? extractGradeOutOf20(from: ocrResult.teacherAnnotations)
+            ?? extractGradeOutOf20(from: ocrResult.documentText)
+        let summaryExcerpt = String(
+            (ocrResult.teacherAnnotations.isEmpty ? ocrResult.documentText : ocrResult.teacherAnnotations)
+                .replacingOccurrences(of: "\n", with: " ")
+                .prefix(260)
+        )
+        let record = HomeworkRecord(
+            date: Date(),
+            title: trimmedNote.isEmpty ? "Devoir corrigé (\(pagesLabel))" : String(trimmedNote.prefix(64)),
+            grade: detectedGrade,
+            pageCount: ocrResult.pageCount,
+            summary: summaryExcerpt,
+            conversationID: activeConversationID
+        )
+        recordHomework(record)
+    }
+
+    /// Ajoute un devoir analysé au journal longitudinal (#53) et met à jour l'observation macro.
+    func recordHomework(_ record: HomeworkRecord) {
+        homeworkRecords.insert(record, at: 0)
+        if homeworkRecords.count > 60 {
+            homeworkRecords = Array(homeworkRecords.prefix(60))
+        }
+        saveHomeworkRecords()
+        if APIMode.override == nil {
+            Task { @MainActor in
+                await refreshCoachObservation()
+            }
+        }
+    }
+
+    /// Toutes les notes chronologiques (devoirs importés + sessions notées) pour le graphique Progression.
+    var allProgressionGrades: [(date: Date, grade: Double, label: String)] {
+        var pts: [(Date, Double, String)] = []
+        for s in sessions {
+            if let n = s.note { pts.append((s.date, n, s.competence)) }
+        }
+        for h in homeworkRecords {
+            if let n = h.grade { pts.append((h.date, n, h.title)) }
+        }
+        return pts.sorted { $0.0 < $1.0 }
+    }
+
+    /// Analyse macro / tendances & causes racines à travers tous les devoirs, sessions et échanges (#53).
+    @MainActor
+    func refreshCoachObservation() async {
+        guard !isRefreshingObservation else { return }
+        let totalSources = homeworkRecords.count + sessions.count + conversations.count
+        guard totalSources > 0 else { return }
+        isRefreshingObservation = true
+        defer { isRefreshingObservation = false }
+
+        let key = APIMode.override != nil ? nil : KeychainHelper.load()
+        let canCallAPI = APIMode.override != nil || (key != nil && !key!.isEmpty)
+
+        if canCallAPI {
+            var digestLines: [String] = []
+            if !homeworkRecords.isEmpty {
+                digestLines.append("DEVOIRS IMPORTÉS (\(homeworkRecords.count)) :")
+                for h in homeworkRecords.prefix(8) {
+                    let g = h.grade.map { String(format: "%.1f/20", $0) } ?? "note non précisée"
+                    digestLines.append("- \(dateHeureFormatter.string(from: h.date)) | \(h.title) | \(g) | \(h.summary)")
+                }
+            }
+            if !sessions.isEmpty {
+                digestLines.append("SESSIONS 45 MIN (\(sessions.count)) :")
+                for s in sessions.suffix(8) {
+                    let g = s.note.map { String(format: "%.1f/20", $0) } ?? "—"
+                    digestLines.append("- \(s.competence) | \(g) | \(s.bilan.prefix(120))")
+                }
+            }
+            if !conversations.isEmpty {
+                digestLines.append("ÉCHANGES RÉCENTS (\(conversations.count)) :")
+                for c in conversations.prefix(6) {
+                    digestLines.append("- \(c.title) → \(c.previewText.prefix(120))")
+                }
+            }
+
+            let prompt = """
+            Tu es le Coach HLP de Claudia (Terminale, objectif 14-15/20 au bac 2027).
+            Analyse sa progression GLOBALE (macro, multi-devoirs, tendances et causes racines — pas le détail tactique d'une seule copie).
+            Réponds UNIQUEMENT par un objet JSON valide avec ces 4 champs texte courts en français (1 à 2 phrases max par champ, ton chaleureux, honnête, sans émoji) :
+            {
+              "progressWin": "Ce qui progresse réellement ou ses points forts durables",
+              "watchTrend": "Tendance de fond ou cause racine récurrente à surveiller (si 1 seul devoir, axe principal repéré)",
+              "weeklyFocus": "1 habitude concrète à travailler cette semaine pour gagner des points",
+              "drillPrompt": "Une question directe prête à envoyer au Coach pour faire un mini-exercice ciblé de 10 min sur ce point"
+            }
+
+            Données de suivi :
+            \(digestLines.joined(separator: "\n"))
+            """
+            let client = APIMode.client(apiKey: key, model: "mistral-medium-latest")
+            if let raw = try? await client.chat(messages: [ChatMessage(role: .user, text: prompt)]),
+               let parsed = Self.parseCoachObservationJSON(
+                   raw,
+                   homeworkCount: homeworkRecords.count,
+                   conversationCount: conversations.count,
+                   sessionCount: sessions.count
+               ) {
+                coachObservation = parsed
+                saveCoachObservation()
+                return
+            }
+        }
+
+        // Repli déterministe propre si hors ligne ou sans clé API.
+        coachObservation = Self.buildFallbackObservation(
+            homeworks: homeworkRecords,
+            conversations: conversations,
+            sessions: sessions
+        )
+        saveCoachObservation()
+    }
+
+    static func parseCoachObservationJSON(
+        _ raw: String,
+        homeworkCount: Int,
+        conversationCount: Int,
+        sessionCount: Int
+    ) -> CoachObservation? {
+        guard let start = raw.firstIndex(of: "{"),
+              let end = raw.lastIndex(of: "}"),
+              start < end else { return nil }
+        let jsonStr = String(raw[start...end])
+        struct Payload: Decodable {
+            let progressWin: String
+            let watchTrend: String
+            let weeklyFocus: String
+            let drillPrompt: String
+        }
+        guard let data = jsonStr.data(using: .utf8),
+              let p = try? JSONDecoder().decode(Payload.self, from: data),
+              !p.progressWin.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              !p.weeklyFocus.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return nil
+        }
+        return CoachObservation(
+            updatedAt: Date(),
+            homeworkCount: homeworkCount,
+            conversationCount: conversationCount,
+            sessionCount: sessionCount,
+            progressWin: p.progressWin.trimmingCharacters(in: .whitespacesAndNewlines),
+            watchTrend: p.watchTrend.trimmingCharacters(in: .whitespacesAndNewlines),
+            weeklyFocus: p.weeklyFocus.trimmingCharacters(in: .whitespacesAndNewlines),
+            drillPrompt: p.drillPrompt.trimmingCharacters(in: .whitespacesAndNewlines)
+        )
+    }
+
+    static func buildFallbackObservation(
+        homeworks: [HomeworkRecord],
+        conversations: [ConversationThread],
+        sessions: [SessionEntry]
+    ) -> CoachObservation {
+        let grades = homeworks.compactMap(\.grade) + sessions.compactMap(\.note)
+        let avgStr = grades.isEmpty ? nil : String(format: "%.1f/20", grades.reduce(0, +) / Double(grades.count))
+        let win: String
+        if let avg = avgStr {
+            win = "Tu as déjà \(homeworks.count) copie\(homeworks.count > 1 ? "s" : "") analysée\(homeworks.count > 1 ? "s" : "") et \(sessions.count) session\(sessions.count > 1 ? "s" : "") (moyenne \(avg)) : ta régularité paie !"
+        } else {
+            win = "Tu prends le bon réflexe en travaillant régulièrement avec le Coach (\(conversations.count) échange\(conversations.count > 1 ? "s" : "") enregistré\(conversations.count > 1 ? "s" : ""))."
+        }
+        let watch = homeworks.isEmpty
+            ? "Importe ta prochaine copie corrigée dans le Coach pour que je puisse repérer les remarques récurrentes de ton professeur."
+            : "Continue à vérifier sur chaque copie que ta problématique pose une vraie tension philosophique et que chaque exemple sert une thèse explicite."
+        let focus = "Choisir 1 méthode précise cette semaine (problématiser en 2 phrases ou relier exemple → thèse) et la tester sur un mini-exercice de 15 min."
+        let drill = "Fais-moi un mini-exercice ciblé de 10 minutes pour m'entraîner à formuler une vraie problématique HLP et relier mes exemples à une thèse."
+        return CoachObservation(
+            updatedAt: Date(),
+            homeworkCount: homeworks.count,
+            conversationCount: conversations.count,
+            sessionCount: sessions.count,
+            progressWin: win,
+            watchTrend: watch,
+            weeklyFocus: focus,
+            drillPrompt: drill
         )
     }
 
@@ -540,6 +743,14 @@ final class AppStore {
                     history.append(ChatMessage(
                         role: .user,
                         text: "[Contexte élève — manuel HLP principal]\nL'élève utilise ce manuel d'HLP : \(manuel). Appuie-toi dessus quand tu parles de son manuel, sans deviner un autre éditeur."
+                    ))
+                }
+
+                // Mémoire longitudinale (#53) : le Coach connaît les tendances repérées sur les copies précédentes.
+                if let obs = coachObservation {
+                    history.append(ChatMessage(
+                        role: .user,
+                        text: "[Mémoire de progression — Observation du coach]\nPoint fort : \(obs.progressWin)\nTendance à surveiller : \(obs.watchTrend)\nCap de la semaine : \(obs.weeklyFocus)"
                     ))
                 }
 

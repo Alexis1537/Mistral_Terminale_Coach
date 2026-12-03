@@ -49,8 +49,10 @@ struct MethodeView: View {
                     }
                     #if os(macOS)
                     .toggleStyle(.checkbox)
+                    .tint(AppTheme.ok)
                     #else
                     .toggleStyle(.switch)
+                    .tint(AppTheme.ok)
                     #endif
                 }
             }

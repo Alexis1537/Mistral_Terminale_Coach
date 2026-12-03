@@ -23,9 +23,17 @@ struct CarnetView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                CatMascotView(size: 60)
-                Text("Carnet de bord").displayFont(19, .bold)
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 12) {
+                    CatMascotView(size: 56)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Carnet de bord").displayFont(19, .bold)
+                        Text("Ton journal de progression HLP : chaque session de 45 min terminée (objectif, note et bilan) s'enregistre ici pour suivre ton avancée vers 14/20.")
+                            .font(.subheadline)
+                            .foregroundColor(AppTheme.muted)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
             }
             .card()
 

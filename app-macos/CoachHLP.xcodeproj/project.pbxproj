@@ -27,6 +27,7 @@
 		FC6D3EAA0F506AB6D8DBD426 /* VoiceConversation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3BDB5245D94858A51096CD7F /* VoiceConversation.swift */; };
 		F81035D62BDDF8720CA8CAE6 /* CatMascotView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6726E26B57A66B4BA11DA4A8 /* CatMascotView.swift */; };
 		EBA998E45D44C57F510E1EEC /* RewardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 213F8467AFF653FB1A6BD178 /* RewardView.swift */; };
+		51D147A8E71804432B45A656 /* HomeBentoView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 30F934209B64FA8B6D263820 /* HomeBentoView.swift */; };
 		0B0ACFD3F01359E8F4F123D8 /* CorpusClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9A5734EBF29D27AA5105B81 /* CorpusClient.swift */; };
 		A88E34D60338065D33AC3DF0 /* RessourcesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C36B9AE1D37228E4FF833614 /* RessourcesView.swift */; };
 		9AE755AD18A819EEBB5D138B /* SessionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95EDB7F7FD9B62ED2C50B937 /* SessionView.swift */; };
@@ -82,6 +83,7 @@
 		3BDB5245D94858A51096CD7F /* VoiceConversation.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = VoiceConversation.swift; sourceTree = "<group>"; };
 		6726E26B57A66B4BA11DA4A8 /* CatMascotView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = CatMascotView.swift; sourceTree = "<group>"; };
 		213F8467AFF653FB1A6BD178 /* RewardView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = RewardView.swift; sourceTree = "<group>"; };
+		30F934209B64FA8B6D263820 /* HomeBentoView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = HomeBentoView.swift; sourceTree = "<group>"; };
 		B9A5734EBF29D27AA5105B81 /* CorpusClient.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = CorpusClient.swift; sourceTree = "<group>"; };
 		C36B9AE1D37228E4FF833614 /* RessourcesView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = RessourcesView.swift; sourceTree = "<group>"; };
 		95EDB7F7FD9B62ED2C50B937 /* SessionView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = SessionView.swift; sourceTree = "<group>"; };
@@ -173,6 +175,7 @@
 				3BDB5245D94858A51096CD7F /* VoiceConversation.swift */,
 				6726E26B57A66B4BA11DA4A8 /* CatMascotView.swift */,
 				213F8467AFF653FB1A6BD178 /* RewardView.swift */,
+				30F934209B64FA8B6D263820 /* HomeBentoView.swift */,
 				B9A5734EBF29D27AA5105B81 /* CorpusClient.swift */,
 				C36B9AE1D37228E4FF833614 /* RessourcesView.swift */,
 				95EDB7F7FD9B62ED2C50B937 /* SessionView.swift */,
@@ -346,6 +349,7 @@
 				FC6D3EAA0F506AB6D8DBD426 /* VoiceConversation.swift in Sources */,
 				F81035D62BDDF8720CA8CAE6 /* CatMascotView.swift in Sources */,
 				EBA998E45D44C57F510E1EEC /* RewardView.swift in Sources */,
+				51D147A8E71804432B45A656 /* HomeBentoView.swift in Sources */,
 				0B0ACFD3F01359E8F4F123D8 /* CorpusClient.swift in Sources */,
 				A88E34D60338065D33AC3DF0 /* RessourcesView.swift in Sources */,
 				9AE755AD18A819EEBB5D138B /* SessionView.swift in Sources */,

@@ -14,7 +14,7 @@ struct CoachHLPApp: App {
 
     var body: some Scene {
         WindowGroup {
-            ContentView(ongletInitial: store.needsOnboarding ? .planning : .session)
+            ContentView(ongletInitial: .accueil)
                 .environment(store)
                 .environment(updater)
                 #if os(macOS)
@@ -35,12 +35,9 @@ struct CoachHLPApp: App {
 }
 
 enum Onglet: String, CaseIterable, Identifiable, Hashable {
-    case session = "Session"
+    case accueil = "Accueil"
     case coach = "Coach"
-    case carnet = "Carnet de bord"
-    case planning = "Planning"
-    case methode = "Méthode"
-    case manuels = "Manuels & photos"
+    case session = "Session"
     case ressources = "Ressources"
     case reglages = "Réglages"
 
@@ -48,12 +45,9 @@ enum Onglet: String, CaseIterable, Identifiable, Hashable {
 
     var icon: String {
         switch self {
-        case .session: return "timer"
+        case .accueil: return "house.fill"
         case .coach: return "bubble.left.and.bubble.right"
-        case .carnet: return "book.closed"
-        case .planning: return "calendar"
-        case .methode: return "list.bullet.clipboard"
-        case .manuels: return "photo.on.rectangle.angled"
+        case .session: return "timer"
         case .ressources: return "books.vertical"
         case .reglages: return "gearshape"
         }
@@ -73,7 +67,7 @@ struct ContentView: View {
         #if os(macOS)
         _selection = State(initialValue: ongletInitial)
         #else
-        _path = State(initialValue: ongletInitial == .planning ? [.planning] : [])
+        _path = State(initialValue: [])
         #endif
     }
     @Environment(AppStore.self) var store: AppStore
@@ -83,9 +77,9 @@ struct ContentView: View {
 
     private var ongletCourantNom: String {
         #if os(macOS)
-        return (selection ?? .session).rawValue
+        return (selection ?? .accueil).rawValue
         #else
-        return (path.last ?? .session).rawValue
+        return (path.last ?? .accueil).rawValue
         #endif
     }
 
@@ -180,7 +174,7 @@ struct ContentView: View {
             .listStyle(.sidebar)
             .navigationTitle("Coach HLP — Terminale")
         } detail: {
-            content(for: selection ?? .session)
+            content(for: selection ?? .accueil)
         }
         #else
         NavigationStack(path: $path) {
@@ -199,7 +193,10 @@ struct ContentView: View {
 
     private func content(for onglet: Onglet) -> some View {
         Group {
-            if onglet == .coach {
+            if onglet == .accueil {
+                HomeBentoView(navigate: navigate)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if onglet == .coach {
                 CoachView()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
@@ -247,13 +244,10 @@ struct ContentView: View {
     @ViewBuilder
     private func destination(for onglet: Onglet) -> some View {
         switch onglet {
-        case .session: SessionView(navigate: navigate)
+        case .accueil: HomeBentoView(navigate: navigate)
         case .coach: CoachView()
-        case .carnet: CarnetView()
-        case .planning: PlanningView()
-        case .methode: MethodeView()
-        case .manuels: PhotosManuelView(navigate: navigate)
-        case .ressources: RessourcesView(navigate: navigate)
+        case .session: SessionView(navigate: navigate)
+        case .ressources: RessourcesHubView(navigate: navigate)
         case .reglages: ReglagesView()
         }
     }

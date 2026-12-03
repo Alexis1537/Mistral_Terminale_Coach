@@ -8,8 +8,8 @@ import UniformTypeIdentifiers
 
 final class CoachHLPTests: XCTestCase {
 
-    func testLesHuitOngletsSontDefinisSansDoublon() {
-        XCTAssertEqual(Onglet.allCases.count, 8)
+    func testLesCinqOngletsSontDefinisSansDoublon() {
+        XCTAssertEqual(Onglet.allCases.count, 5)
         XCTAssertEqual(Set(Onglet.allCases.map(\.rawValue)).count, Onglet.allCases.count)
     }
 
@@ -1631,5 +1631,63 @@ final class StoreTests: XCTestCase {
         XCTAssertEqual(FeedbackService.defaultArea(forTab: "Coach"), "Coach & chat")
         XCTAssertEqual(FeedbackService.defaultArea(forTab: "Réglages"), "Réglages & mises à jour")
         XCTAssertEqual(FeedbackService.defaultArea(forTab: "Inconnu"), "Retour général")
+    }
+
+    func testSplitUserAttachmentStatusExtraitLaPastilleVerteSansPerdreLaQuestion() {
+        let raw = "Bonjour coach regarde mon devoir\n\n(✓ 3 pages envoyées — lecture Mistral en cours…)"
+        let split = CoachView.splitUserAttachmentStatus(raw)
+        XCTAssertEqual(split.body, "Bonjour coach regarde mon devoir")
+        XCTAssertEqual(split.statusBadge, "3 pages envoyées — lecture Mistral en cours…")
+
+        let plain = CoachView.splitUserAttachmentStatus("Simple question sur Montaigne")
+        XCTAssertEqual(plain.body, "Simple question sur Montaigne")
+        XCTAssertNil(plain.statusBadge)
+    }
+
+    func testExtractionNoteSur20EtObservationCoachLongitudinale() async {
+        XCTAssertEqual(extractGradeOutOf20(from: "J'ai eu 9/20 à mon dernier devoir") ?? -1, 9.0, accuracy: 0.001)
+        XCTAssertEqual(extractGradeOutOf20(from: "Note : 11,5 / 20 — bon travail") ?? -1, 11.5, accuracy: 0.001)
+        XCTAssertEqual(extractGradeOutOf20(from: "14.5/20") ?? -1, 14.5, accuracy: 0.001)
+        XCTAssertNil(extractGradeOutOf20(from: "25/20 impossible"))
+        XCTAssertNil(extractGradeOutOf20(from: "Aucun chiffre ici"))
+
+        let json = """
+        ```json
+        {
+          "progressWin": "Tes références gagnent en précision.",
+          "watchTrend": "Problématique trop proche du sujet sur 2 copies.",
+          "weeklyFocus": "Ajouter ta thèse juste après chaque exemple.",
+          "drillPrompt": "Fais-moi un exercice de 10 min sur la problématique."
+        }
+        ```
+        """
+        let parsed = AppStore.parseCoachObservationJSON(json, homeworkCount: 2, conversationCount: 5, sessionCount: 3)
+        XCTAssertNotNil(parsed)
+        XCTAssertEqual(parsed?.homeworkCount, 2)
+        XCTAssertEqual(parsed?.progressWin, "Tes références gagnent en précision.")
+        XCTAssertEqual(parsed?.weeklyFocus, "Ajouter ta thèse juste après chaque exemple.")
+
+        let store = AppStore(defaults: suite)
+        let fake = FakeCoachAPI()
+        fake.chatReply = json
+        APIMode.override = fake
+        defer { APIMode.override = nil }
+
+        store.recordHomework(HomeworkRecord(
+            date: Date(),
+            title: "Devoir sensibilité",
+            grade: 11.5,
+            pageCount: 3,
+            summary: "Bonnes références, problématique à affiner",
+            conversationID: nil
+        ))
+        await store.refreshCoachObservation()
+        XCTAssertEqual(store.homeworkRecords.count, 1)
+        XCTAssertEqual(store.allProgressionGrades.first?.grade ?? -1, 11.5, accuracy: 0.001)
+        XCTAssertEqual(store.coachObservation?.progressWin, "Tes références gagnent en précision.")
+
+        let reloaded = AppStore(defaults: suite)
+        XCTAssertEqual(reloaded.homeworkRecords.count, 1)
+        XCTAssertEqual(reloaded.coachObservation?.weeklyFocus, "Ajouter ta thèse juste après chaque exemple.")
     }
 }

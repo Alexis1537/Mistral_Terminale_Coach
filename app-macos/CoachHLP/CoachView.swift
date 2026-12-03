@@ -51,18 +51,7 @@ struct CoachView: View {
                             messageBubble(message, isLatestAssistant: isLatestAssistant)
                         }
                         if store.isProcessingHomework && !store.homeworkProcessingMessage.isEmpty {
-                            HStack(spacing: 10) {
-                                ProgressView()
-                                    .controlSize(.small)
-                                Text(store.homeworkProcessingMessage)
-                                    .font(.subheadline.weight(.medium))
-                                    .foregroundColor(AppTheme.accentDark)
-                            }
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 10)
-                            .background(AppTheme.accentSoft.opacity(0.75))
-                            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(AppTheme.accent.opacity(0.35), lineWidth: 1))
-                            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            FlippingBookMagnifierView(message: store.homeworkProcessingMessage)
                         } else if store.chatSending && store.chat.last?.role != .assistant {
                             HStack(spacing: 8) {
                                 ProgressView()
@@ -478,13 +467,19 @@ struct CoachView: View {
             Text("Coach HLP")
                 .displayFont(17, .bold)
                 .foregroundColor(AppTheme.ink)
-            Text("Assistant IA")
-                .font(.caption2.weight(.semibold))
-                .padding(.horizontal, 8)
-                .padding(.vertical, 3)
-                .background(AppTheme.accentSoft)
-                .foregroundColor(AppTheme.accentDark)
-                .clipShape(Capsule())
+            HStack(spacing: 4) {
+                Image(systemName: "sparkles")
+                    .font(.system(size: 10.5, weight: .bold))
+                Text("Assistant IA")
+                    .font(.caption2.weight(.semibold))
+            }
+            .padding(.horizontal, 9)
+            .padding(.vertical, 3.5)
+            .background(AppTheme.accentSoft)
+            .foregroundColor(AppTheme.accentDark)
+            .overlay(Capsule().stroke(AppTheme.accent.opacity(0.28), lineWidth: 0.8))
+            .clipShape(Capsule())
+            .accessibilityLabel("Assistant IA")
 
             Spacer()
 
@@ -1010,6 +1005,55 @@ struct CoachView: View {
         #endif
     }
 
+    /// Affiche la bulle utilisateur avec une pastille contrastée à coche VERTE
+    /// lorsque le message confirme l'envoi ou la lecture de pages jointes (#56).
+    @ViewBuilder
+    private func userBubbleContent(_ rawText: String) -> some View {
+        let split = Self.splitUserAttachmentStatus(rawText)
+        VStack(alignment: .leading, spacing: 8) {
+            if !split.body.isEmpty {
+                Text(split.body)
+                    .textSelection(.enabled)
+            }
+            if let badge = split.statusBadge {
+                HStack(spacing: 6) {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundColor(Color(hex: 0x16a34a))
+                    Text(badge)
+                        .font(.caption.weight(.semibold))
+                        .foregroundColor(Color(hex: 0x14532d))
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(Color(hex: 0xecfdf3))
+                .overlay(Capsule().stroke(Color(hex: 0x86efac), lineWidth: 1))
+                .clipShape(Capsule())
+            }
+        }
+    }
+
+    static func splitUserAttachmentStatus(_ text: String) -> (body: String, statusBadge: String?) {
+        let lines = text.components(separatedBy: "\n")
+        guard let lastNonEmptyIdx = lines.lastIndex(where: { !$0.trimmingCharacters(in: .whitespaces).isEmpty }) else {
+            return (text, nil)
+        }
+        let candidate = lines[lastNonEmptyIdx].trimmingCharacters(in: .whitespaces)
+        guard candidate.hasPrefix("(") && candidate.hasSuffix(")"),
+              (candidate.contains("✓") || candidate.contains("envoyée") || candidate.contains("lue")) else {
+            return (text, nil)
+        }
+        var inner = String(candidate.dropFirst().dropLast())
+            .replacingOccurrences(of: "✓", with: "")
+            .trimmingCharacters(in: .whitespaces)
+        if inner.isEmpty { return (text, nil) }
+        inner = inner.prefix(1).uppercased() + inner.dropFirst()
+        let remaining = lines[..<lastNonEmptyIdx]
+            .joined(separator: "\n")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return (remaining, inner)
+    }
+
     func messageBubble(_ message: ChatMessage, isLatestAssistant: Bool) -> some View {
         let parsedSources = message.role == .assistant
             ? separerCorpsEtSources(message.text)
@@ -1032,8 +1076,7 @@ struct CoachView: View {
                             isStreaming: isStreamingThis
                         )
                     } else {
-                        Text(message.text)
-                            .textSelection(.enabled)
+                        userBubbleContent(message.text)
                     }
 
                     if hasSources {

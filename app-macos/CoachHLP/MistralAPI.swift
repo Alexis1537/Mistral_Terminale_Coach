@@ -228,16 +228,12 @@ struct MistralClient {
         return try await ocr(document: document)
     }
 
-    /// Passe multimodale (Vision) pour déchiffrer l'écriture manuscrite du professeur
-    /// dans les marges et interlignes et relier chaque remarque au passage exact de la copie.
-    /// Réessaie automatiquement sur les modèles Vision Mistral en cas d'erreur sur le modèle configuré.
+    /// Passe multimodale (Vision) rapide par page pour déchiffrer l'écriture manuscrite du professeur
+    /// dans les marges et interlignes. Utilise `mistral-large-latest` (~8 s en parallèle avec OCR)
+    /// avec repli ultra-rapide sur `mistral-medium-latest` (~3 s) et timeout court (30 s max).
     func decipherMarkedHomework(pageJPEGs: [Data], ocrDraft: String, startingPage: Int = 1) async throws -> String {
         guard !pageJPEGs.isEmpty else { return "" }
-        let primary = model.lowercased().contains("magistral") ? "mistral-large-4-0" : model
-        var candidates: [String] = [primary]
-        for fallback in ["mistral-large-latest", "mistral-medium-latest"] where !candidates.contains(fallback) {
-            candidates.append(fallback)
-        }
+        let candidates = ["mistral-large-latest", "mistral-medium-latest"]
 
         var lastError: Error?
         for candidate in candidates {
@@ -265,22 +261,14 @@ struct MistralClient {
         ocrDraft: String,
         startingPage: Int
     ) async throws -> String {
-        let draftExcerpt = ocrDraft.count > 12_000 ? String(ocrDraft.prefix(12_000)) + "\n[…]" : ocrDraft
+        let draftSection = ocrDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? ""
+            : "\n\nBrouillon OCR :\n" + String(ocrDraft.prefix(4_000))
 
         let instruction = """
-        Tu es un expert en lecture de copies de lycée françaises corrigées à la main par un professeur d'HLP.
-        On te fournit des images à partir de la page \(startingPage) : pour chaque page, tu peux recevoir la page entière ET un zoom contrasté sur la marge gauche.
-        Un brouillon OCR du texte imprimé/principal est fourni ci-dessous pour t'aider à repérer les phrases exactes.
-
-        TA MISSION CRITIQUE (ne recopie PAS toute la copie imprimée) :
-        1. Examine TRÈS ATTENTIVEMENT la marge gauche, la marge droite, les interlignes (au-dessus des mots), le haut et le bas de page : l'écriture du professeur est souvent en cursive rapide ou au crayon gris pâle (ex. « confus », « le cheminement est confus », « maladroit », « titre à souligner », « vous ne traitez pas complètement le sujet », questions dans la marge, accolades, traits verticaux, mots soulignés/entourés, coche « vu »).
-        2. Relève ABSOLUMENT TOUTES les traces manuscrites du professeur, même pâles ou partielles :
-           - Format par annotation : `[Page X — emplacement précis]` → **« texte manuscrit déchiffré »** → *passage/phrase exacte de la copie qui est visée (accolade, soulignement ou alignement horizontal)*.
-        3. Indique aussi la note, le barème, le numéro de page (« Page 3 sur 4 ») ou l'appréciation générale s'ils apparaissent.
-        4. Honnêteté stricte : si un mot manuscrit reste partiellement incertain, propose ta lecture la plus probable suivie de `(?)` en précisant les lettres lisibles — ne prétends jamais qu'il n'y a aucune annotation si tu vois des traits, accolades, soulignements ou écriture manuscrite dans la marge.
-
-        Brouillon OCR du texte principal :
-        \(draftExcerpt)
+        Tu déchiffres UNIQUEMENT les annotations manuscrites du professeur sur la page \(startingPage) de cette copie d'HLP (image 1 = page entière, image 2 éventuelle = zoom contrasté sur la marge gauche). Ne recopie PAS la copie.
+        Relève toutes les traces manuscrites (même au crayon pâle : marge gauche/droite, interlignes, note, barème, appréciation, accolades, soulignements, « confus », « maladroit », questions en marge).
+        Format concis par puce : `[Page \(startingPage) — emplacement]` → **« texte manuscrit »** → *passage exact visé*. Si un mot est incertain, ajoute `(?)`.\(draftSection)
         """
 
         var contentParts: [[String: Any]] = [
@@ -296,7 +284,8 @@ struct MistralClient {
 
         let payload: [String: Any] = [
             "model": modelName,
-            "temperature": 0.15,
+            "temperature": 0.1,
+            "max_tokens": 550,
             "messages": [
                 [
                     "role": "user",
@@ -307,7 +296,7 @@ struct MistralClient {
 
         var request = URLRequest(url: URL(string: "https://api.mistral.ai/v1/chat/completions")!)
         request.httpMethod = "POST"
-        request.timeoutInterval = 120
+        request.timeoutInterval = 30
         request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try JSONSerialization.data(withJSONObject: payload)

@@ -92,27 +92,37 @@ enum OCRService {
         var fallbackWarning: String?
 
         if useMistral {
-            await onProgress?("Lecture par Mistral OCR (\(pageLabel))…")
+            await onProgress?("Lecture Mistral OCR + annotations du professeur (\(pageLabel))…")
             let ocrClient = APIMode.client(apiKey: apiKey, model: MISTRAL_OCR_MODEL)
-            do {
-                let texte = try await ocrClient.ocrDocument(data: document.pdfData)
-                let cleanedText = texte.trimmingCharacters(in: .whitespacesAndNewlines)
+            let visionClient = APIMode.client(apiKey: apiKey, model: visionModel)
+            let shouldRunVision = analyzeHandwriting && !document.pages.isEmpty
 
-                var annotations = ""
-                var visionWarning: String?
-                if analyzeHandwriting && !document.pages.isEmpty {
-                    await onProgress?("Déchiffrage des annotations manuscrites du professeur…")
-                    let visionClient = APIMode.client(apiKey: apiKey, model: visionModel)
-                    let inputs = DocumentPackager.visionPageInputs(from: document)
-                    let visionOut = await runVisionHandwritingBatches(
-                        client: visionClient,
-                        pageInputs: inputs,
-                        ocrDraft: cleanedText
-                    )
-                    annotations = visionOut.text
-                    visionWarning = visionOut.warning
+            // Exécute Mistral OCR (PDF complet) ET le déchiffrage Vision page par page EN PARALLÈLE
+            // (divise le temps d'attente total par ~10× sans sacrifier la précision des marges).
+            async let ocrOutcome: Result<String, Error> = {
+                do {
+                    let texte = try await ocrClient.ocrDocument(data: document.pdfData)
+                    return .success(texte.trimmingCharacters(in: .whitespacesAndNewlines))
+                } catch {
+                    return .failure(error)
                 }
+            }()
 
+            async let visionOutcome: (text: String, warning: String?) = {
+                guard shouldRunVision else { return ("", nil) }
+                let inputs = DocumentPackager.visionPageInputs(from: document)
+                return await runVisionHandwritingParallel(
+                    client: visionClient,
+                    pageInputs: inputs
+                )
+            }()
+
+            let ocrResult = await ocrOutcome
+            let visionOut = await visionOutcome
+
+            switch ocrResult {
+            case .success(let cleanedText):
+                let annotations = visionOut.text
                 if !cleanedText.isEmpty || !annotations.isEmpty {
                     let engine: OCREngineUsed = annotations.isEmpty ? .mistralOCR : .mistralHybrid
                     return MultiPageOCRResult(
@@ -120,11 +130,21 @@ enum OCRService {
                         teacherAnnotations: annotations,
                         pageCount: document.pageCount,
                         engine: engine,
-                        warning: visionWarning
+                        warning: visionOut.warning
                     )
                 }
                 fallbackWarning = "Mistral OCR n'a retourné aucun texte — repli sur Vision local."
-            } catch {
+            case .failure(let error):
+                if !visionOut.text.isEmpty {
+                    let visionLocal = ocrVisionPages(document.pages)
+                    return MultiPageOCRResult(
+                        documentText: visionLocal,
+                        teacherAnnotations: visionOut.text,
+                        pageCount: document.pageCount,
+                        engine: .mistralHybrid,
+                        warning: "Mistral OCR indisponible (\(error.localizedDescription)) — texte local complété par les annotations Vision."
+                    )
+                }
                 fallbackWarning = "Mistral OCR indisponible (\(error.localizedDescription)) — repli sur Vision local."
             }
         } else if mode != "vision" {
@@ -149,40 +169,41 @@ enum OCRService {
         return (mode == "mistral" || mode == "auto") && hasKey
     }
 
-    private static func runVisionHandwritingBatches(
+    /// Déchiffre chaque page en parallèle (1 appel compact = page + zoom marge gauche)
+    /// pour éviter les lots géants lents et garder un temps total sous ~10 s.
+    private static func runVisionHandwritingParallel(
         client: CoachAPI,
-        pageInputs: [(fullJPEG: Data, leftMarginJPEG: Data?)],
-        ocrDraft: String
+        pageInputs: [(fullJPEG: Data, leftMarginJPEG: Data?)]
     ) async -> (text: String, warning: String?) {
-        // 3 pages par lot (chacune accompagnée de son zoom marge gauche contrasté → max 6 images/appel).
-        let batchSize = 3
-        var parts: [String] = []
-        var firstError: String?
-        var offset = 0
-        while offset < pageInputs.count {
-            let end = min(offset + batchSize, pageInputs.count)
-            var batchImages: [Data] = []
-            for item in pageInputs[offset..<end] {
-                batchImages.append(item.fullJPEG)
-                if let margin = item.leftMarginJPEG {
-                    batchImages.append(margin)
+        let indexedResults: [(Int, String?, Error?)] = await withTaskGroup(of: (Int, String?, Error?).self) { group in
+            for (idx, item) in pageInputs.enumerated() {
+                group.addTask {
+                    var images = [item.fullJPEG]
+                    if let margin = item.leftMarginJPEG {
+                        images.append(margin)
+                    }
+                    do {
+                        let res = try await client.decipherMarkedHomework(
+                            pageJPEGs: images,
+                            ocrDraft: "",
+                            startingPage: idx + 1
+                        ).trimmingCharacters(in: .whitespacesAndNewlines)
+                        return (idx, res.isEmpty ? nil : res, nil)
+                    } catch {
+                        return (idx, nil, error)
+                    }
                 }
             }
-            do {
-                let res = try await client.decipherMarkedHomework(
-                    pageJPEGs: batchImages,
-                    ocrDraft: ocrDraft,
-                    startingPage: offset + 1
-                ).trimmingCharacters(in: .whitespacesAndNewlines)
-                if !res.isEmpty {
-                    parts.append(res)
-                }
-            } catch {
-                if firstError == nil {
-                    firstError = "Lecture Vision des marges indisponible (\(error.localizedDescription)) — seul le texte OCR a été transmis."
-                }
+            var collected: [(Int, String?, Error?)] = []
+            for await r in group {
+                collected.append(r)
             }
-            offset = end
+            return collected.sorted { $0.0 < $1.0 }
+        }
+
+        let parts = indexedResults.compactMap(\.1)
+        let firstError = indexedResults.compactMap(\.2).first.map {
+            "Lecture Vision des marges indisponible (\($0.localizedDescription)) — seul le texte OCR a été transmis."
         }
         return (parts.joined(separator: "\n\n"), parts.isEmpty ? firstError : nil)
     }

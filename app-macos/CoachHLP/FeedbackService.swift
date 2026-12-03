@@ -254,15 +254,23 @@ struct FeedbackSheetView: View {
                         Text("Écris ou dicte ce qui te gêne ou ton idée…")
                             .font(.subheadline)
                             .foregroundColor(AppTheme.muted.opacity(0.75))
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 9)
+                            #if os(macOS)
+                            .padding(.leading, 10)
+                            .padding(.trailing, 8)
+                            .padding(.top, 6)
+                            #else
+                            .padding(.leading, 10)
+                            .padding(.trailing, 8)
+                            .padding(.top, 10)
+                            #endif
                             .allowsHitTesting(false)
                     }
                     TextEditor(text: $texte)
                         .font(.subheadline)
                         .scrollContentBackground(.hidden)
                         .frame(minHeight: 88, maxHeight: 140)
-                        .padding(5)
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 6)
                 }
 
                 HStack(spacing: 8) {

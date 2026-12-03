@@ -36,6 +36,7 @@ SOURCES = [
     "VoiceConversation.swift",
     "CatMascotView.swift",
     "RewardView.swift",
+    "HomeBentoView.swift",
     "CorpusClient.swift",
     "RessourcesView.swift",
     "SessionView.swift",

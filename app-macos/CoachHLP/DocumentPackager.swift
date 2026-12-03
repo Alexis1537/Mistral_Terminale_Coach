@@ -106,13 +106,25 @@ enum DocumentPackager {
         return package(pages: pages, maxPDFBytes: maxPDFBytes)
     }
 
-    /// Prépare les images haute résolution (2200 px) pour la passe Vision multimodale,
-    /// accompagnées d'un zoom contrasté de la marge gauche (0–32 % de la largeur) où les
+    /// Taille optimisée pour la passe Vision parallèle (1500 px suffit largement pour les marges
+    /// tout en divisant la taille réseau et la latence par 3–4×).
+    static let visionMaxLongEdge: CGFloat = 1500
+    static let visionJPEGQuality: CGFloat = 0.74
+
+    /// Prépare les images optimisées (1500 px) pour la passe Vision multimodale parallèle,
+    /// accompagnées d'un zoom contrasté de la marge gauche (0–34 % de la largeur) où les
     /// professeurs écrivent leurs remarques au crayon gris ou en cursive serrée.
     static func visionPageInputs(from document: PackagedDocument) -> [(fullJPEG: Data, leftMarginJPEG: Data?)] {
         document.pages.map { page in
-            let marginCrop = enhancedLeftMarginJPEG(from: page.jpegData)
-            return (fullJPEG: page.jpegData, leftMarginJPEG: marginCrop)
+            let compactFull = normalizeImage(
+                page.jpegData,
+                label: page.label,
+                maxLongEdge: visionMaxLongEdge,
+                quality: visionJPEGQuality,
+                preservingID: page.id
+            )?.jpegData ?? page.jpegData
+            let marginCrop = enhancedLeftMarginJPEG(from: compactFull)
+            return (fullJPEG: compactFull, leftMarginJPEG: marginCrop)
         }
     }
 

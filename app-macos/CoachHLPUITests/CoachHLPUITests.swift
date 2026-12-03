@@ -5,10 +5,9 @@ import XCUIAutomation
 
 final class CoachHLPUITests: XCTestCase {
 
-    // Les 8 onglets de l'app (labels exacts de l'enum Onglet ; Analyser un devoir est unifié dans Coach).
+    // Les 5 onglets unifiés de l'app (Accueil Bento, Coach, Session, Ressources, Réglages).
     private let onglets = [
-        "Session", "Coach", "Carnet de bord",
-        "Planning", "Méthode", "Manuels & photos", "Ressources", "Réglages"
+        "Accueil", "Coach", "Session", "Ressources", "Réglages"
     ]
 
     func testLaListeRacineAfficheTousLesOnglets() throws {

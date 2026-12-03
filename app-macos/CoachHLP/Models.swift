@@ -125,6 +125,42 @@ struct ConversationThread: Codable, Identifiable, Equatable {
     }
 }
 
+/// Trace structurée d'un devoir / test importé dans le Coach pour le suivi longitudinal (#53).
+struct HomeworkRecord: Codable, Identifiable, Equatable {
+    var id: UUID = UUID()
+    var date: Date
+    var title: String
+    var grade: Double?
+    var pageCount: Int
+    var summary: String
+    var conversationID: UUID?
+}
+
+/// Synthèse macro & analyse de tendances / causes racines générée par le Coach (#53).
+struct CoachObservation: Codable, Equatable {
+    var updatedAt: Date
+    var homeworkCount: Int
+    var conversationCount: Int
+    var sessionCount: Int
+    var progressWin: String
+    var watchTrend: String
+    var weeklyFocus: String
+    var drillPrompt: String
+}
+
+/// Extrait une note sur 20 (ex. « 9/20 », « 11,5/20 », « 14.5 / 20 ») depuis un texte libre.
+func extractGradeOutOf20(from text: String) -> Double? {
+    let pattern = #"(?<![0-9])([0-9]{1,2}(?:[.,][0-9])?)\s*/\s*20(?![0-9])"#
+    guard let regex = try? NSRegularExpression(pattern: pattern),
+          let match = regex.firstMatch(in: text, range: NSRange(location: 0, length: (text as NSString).length)),
+          match.numberOfRanges >= 2 else {
+        return nil
+    }
+    let raw = (text as NSString).substring(with: match.range(at: 1)).replacingOccurrences(of: ",", with: ".")
+    guard let val = Double(raw), val >= 0.0, val <= 20.0 else { return nil }
+    return val
+}
+
 struct SessionEntry: Codable, Identifiable, Equatable {
     var id = UUID()
     var date: Date
