@@ -273,6 +273,7 @@ final class AppStore {
             defaults.removeObject(forKey: "coachHLP." + $0)
         }
         KeychainHelper.delete()
+        KeychainHelper.deleteGitHubToken()
         lastPromptForCopy = ""
         chatError = ""
     }

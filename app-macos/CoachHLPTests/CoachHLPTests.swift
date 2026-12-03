@@ -1690,4 +1690,40 @@ final class StoreTests: XCTestCase {
         XCTAssertEqual(reloaded.homeworkRecords.count, 1)
         XCTAssertEqual(reloaded.coachObservation?.weeklyFocus, "Ajouter ta thèse juste après chaque exemple.")
     }
+
+    #if os(macOS)
+    func testLocalSecretVaultChiffreEtPersisteEntreMisesAJourSansClairSurDisque() throws {
+        let tmpDir = FileManager.default.temporaryDirectory.appendingPathComponent("coachhlp-vault-\(UUID().uuidString)", isDirectory: true)
+        let fileURL = tmpDir.appendingPathComponent(".secrets.enc")
+        defer { try? FileManager.default.removeItem(at: tmpDir) }
+
+        let secretMistral = "fake-mistral-key-1234567890"
+        let secretGitHub = "fake-github-pat-0987654321"
+        let vault1 = LocalSecretVault(fileURL: fileURL, keyMaterial: "TEST-HW-UUID-ABC")
+        try vault1.set(secretMistral, forKey: "mistralApiKey")
+        try vault1.set(secretGitHub, forKey: "githubFeedbackToken")
+
+        // Jamais en clair sur disque
+        let rawOnDisk = try Data(contentsOf: fileURL)
+        let rawString = String(data: rawOnDisk, encoding: .utf8) ?? ""
+        XCTAssertFalse(rawString.contains(secretMistral))
+        XCTAssertFalse(rawString.contains(secretGitHub))
+
+        // Simule une nouvelle version après mise à jour Sparkle
+        let vaultAfterUpdate = LocalSecretVault(fileURL: fileURL, keyMaterial: "TEST-HW-UUID-ABC")
+        XCTAssertEqual(vaultAfterUpdate.get(forKey: "mistralApiKey"), secretMistral)
+        XCTAssertEqual(vaultAfterUpdate.get(forKey: "githubFeedbackToken"), secretGitHub)
+
+        // Une autre machine ne peut pas déchiffrer le coffre
+        let otherMacVault = LocalSecretVault(fileURL: fileURL, keyMaterial: "OTHER-MAC-UUID-XYZ")
+        XCTAssertNil(otherMacVault.get(forKey: "mistralApiKey"))
+
+        // Suppression propre
+        try vaultAfterUpdate.remove(forKey: "mistralApiKey")
+        XCTAssertNil(vaultAfterUpdate.get(forKey: "mistralApiKey"))
+        XCTAssertEqual(vaultAfterUpdate.get(forKey: "githubFeedbackToken"), secretGitHub)
+        try vaultAfterUpdate.remove(forKey: "githubFeedbackToken")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: fileURL.path))
+    }
+    #endif
 }
