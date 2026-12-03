@@ -16,6 +16,7 @@ protocol UtteranceSource: AnyObject {
     func suspendre()
     func prechauffer()
     func reprendre()
+    func forcerFinEnonce()
 }
 
 extension UtteranceSource {
@@ -29,6 +30,8 @@ extension UtteranceSource {
     func prechauffer() {}
     /// Reprend la capture après la parole du coach.
     func reprendre() {}
+    /// Permet à l'utilisateur de valider immédiatement sa phrase en cours sans attendre la fin du silence.
+    func forcerFinEnonce() {}
 }
 
 /// Source temps réel : micro (PCM 16 kHz mono) envoyé au WebSocket de
@@ -130,6 +133,7 @@ final class RealtimeUtteranceSource: UtteranceSource {
                 } else {
                     self.partialBuffer += delta
                 }
+                self.detector.noterActiviteTranscription()
                 self.onPartial?(self.partialBuffer.trimmingCharacters(in: .whitespacesAndNewlines))
             case .final(let text):
                 let fallback = self.partialBuffer
@@ -152,21 +156,8 @@ final class RealtimeUtteranceSource: UtteranceSource {
         micro.onLevel = { [weak self, weak activeClient] rms, duration in
             DispatchQueue.main.async {
                 guard let self, let activeClient, self.client === activeClient else { return }
-                if self.detector.feed(rms: rms, duree: duration) {
-                    self.micro.stop()
-                    activeClient.finishAudio()
-                    // Si le serveur met > 600 ms à renvoyer transcription.done alors qu'on a déjà
-                    // reçu la transcription partielle, on valide immédiatement pour rester réactif.
-                    self.fastCommitWorkItem?.cancel()
-                    let work = DispatchWorkItem { [weak self, weak activeClient] in
-                        guard let self, let activeClient, self.client === activeClient else { return }
-                        let utterance = self.partialBuffer.trimmingCharacters(in: .whitespacesAndNewlines)
-                        guard !utterance.isEmpty else { return }
-                        self.suspendre()
-                        self.continuation?.yield(utterance)
-                    }
-                    self.fastCommitWorkItem = work
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.6, execute: work)
+                if self.detector.feed(rms: rms, duree: duration, transcript: self.partialBuffer) {
+                    self.conclureEnonce(client: activeClient)
                 }
             }
         }
@@ -180,6 +171,30 @@ final class RealtimeUtteranceSource: UtteranceSource {
         }
     }
 
+    private func conclureEnonce(client activeClient: VoxtralRealtimeClient) {
+        micro.stop()
+        activeClient.finishAudio()
+        // Si le serveur met > 600 ms à renvoyer transcription.done alors qu'on a déjà
+        // reçu la transcription partielle, on valide immédiatement pour rester réactif.
+        fastCommitWorkItem?.cancel()
+        let work = DispatchWorkItem { [weak self, weak activeClient] in
+            guard let self, let activeClient, self.client === activeClient else { return }
+            let utterance = self.partialBuffer.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !utterance.isEmpty else { return }
+            self.suspendre()
+            self.continuation?.yield(utterance)
+        }
+        fastCommitWorkItem = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6, execute: work)
+    }
+
+    func forcerFinEnonce() {
+        guard let activeClient = client else { return }
+        let utterance = partialBuffer.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !utterance.isEmpty else { return }
+        conclureEnonce(client: activeClient)
+    }
+
     func stop() {
         suspendre()
         standbyClient?.close()
@@ -191,9 +206,10 @@ final class RealtimeUtteranceSource: UtteranceSource {
 }
 
 /// Source on-device : SFSpeechRecognizer (déjà dans l'app). Un énoncé est rendu
-/// dès que la transcription se stabilise (environ 1 s sans changement).
+/// dès que la transcription se stabilise selon la complétude de la phrase.
 final class OnDeviceUtteranceSource: UtteranceSource {
     var onError: ((String) -> Void)?
+    var onPartial: ((String) -> Void)?
 
     private let recogniseur = SpeechRecognizerController()
     private var surveillance: Task<Void, Never>?
@@ -224,15 +240,27 @@ final class OnDeviceUtteranceSource: UtteranceSource {
                 if texte != dernierTranscrit {
                     dernierTranscrit = texte
                     stableDepuis = Date()
+                    self.onPartial?(texte.trimmingCharacters(in: .whitespacesAndNewlines))
                     continue
                 }
-                if let depuis = stableDepuis, Date().timeIntervalSince(depuis) >= 1.0 {
+                let silenceRequis = EndpointDetector.silenceRequis(pour: texte)
+                if let depuis = stableDepuis, Date().timeIntervalSince(depuis) >= silenceRequis {
                     continuation.yield(texte)
                     await MainActor.run { self.recogniseur.transcript = "" }
                     dernierTranscrit = ""
                     stableDepuis = nil
                 }
             }
+        }
+    }
+
+    func forcerFinEnonce() {
+        Task { @MainActor [weak self] in
+            guard let self, let continuation = self.continuation else { return }
+            let texte = self.recogniseur.transcript.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !texte.isEmpty else { return }
+            self.recogniseur.transcript = ""
+            continuation.yield(texte)
         }
     }
 
@@ -332,8 +360,10 @@ final class VoiceConversationController {
     var fabriqueRepli: (() -> UtteranceSource)?
 
     private var tache: Task<Void, Never>?
+    private var tacheTourExterne: Task<Void, Never>?
     private var conversationID: UUID?
     @ObservationIgnored private weak var speech: SpeechService?
+    @ObservationIgnored private var activeSource: UtteranceSource?
 
     @MainActor
     func toggle(_ store: AppStore) {
@@ -343,25 +373,86 @@ final class VoiceConversationController {
     @MainActor
     func start(_ store: AppStore) {
         guard state == .off else { return }
+        if store.speech.recognizer.isRecording {
+            store.speech.recognizer.stop()
+        }
         let id = UUID()
         conversationID = id
         speech = store.speech
         voiceError = ""
         liveTranscript = ""
+        let initialSource = fabriqueSource?(store) ?? fabriqueParDefaut(store)
+        activeSource = initialSource
         state = .listening
         tache = Task { [weak self] in
-            await self?.boucle(store, id: id)
+            await self?.boucle(store, id: id, initialSource: initialSource)
         }
     }
 
     @MainActor
     func stop() {
         conversationID = nil
+        tacheTourExterne?.cancel()
+        tacheTourExterne = nil
         tache?.cancel()
         tache = nil
+        activeSource?.stop()
+        activeSource = nil
         speech?.stop()
         liveTranscript = ""
         state = .off
+    }
+
+    /// Envoie immédiatement ce que l'élève vient de dire sans attendre la fin de la pause.
+    @MainActor
+    func commitCurrentUtterance() {
+        guard state == .listening else { return }
+        activeSource?.forcerFinEnonce()
+    }
+
+    /// Suspend immédiatement le micro lorsqu'un envoi externe (ex. puce Quiz, Plan,
+    /// message tapé ou bouton « Plus de détails ») est déclenché pendant que la
+    /// conversation vocale est active — évite tout conflit ou boucle d'écho.
+    func suspendForExternalSend() {
+        guard state != .off else { return }
+        tacheTourExterne?.cancel()
+        tacheTourExterne = nil
+        activeSource?.suspendre()
+        liveTranscript = ""
+        state = .thinking
+    }
+
+    /// Reprend l'écoute si l'envoi externe n'a pas déclenché d'appel API (ex. pas de clé).
+    func resumeAfterExternalSend() {
+        guard state != .off, conversationID != nil else { return }
+        state = .listening
+        activeSource?.reprendre()
+    }
+
+    /// Suit un tour déclenché depuis l'interface (puce Quiz, message tapé…) pendant
+    /// que la couche vocale est active : attend la réponse, laisse le coach parler,
+    /// puis réactive l'écoute pour que l'élève puisse répondre à l'oral.
+    func trackExternalTurn(_ store: AppStore) {
+        guard let id = conversationID else { return }
+        tacheTourExterne?.cancel()
+        tacheTourExterne = Task { @MainActor [weak self] in
+            guard let self else { return }
+            let debut = Date()
+            while store.chatSending && !Task.isCancelled && self.conversationID == id && Date().timeIntervalSince(debut) < 120 {
+                try? await Task.sleep(nanoseconds: 100_000_000)
+            }
+            guard !Task.isCancelled, self.conversationID == id else { return }
+            if !store.chatError.isEmpty {
+                self.stop()
+                return
+            }
+            self.state = .speaking
+            self.activeSource?.prechauffer()
+            await self.attendreFinDeParole(store)
+            guard !Task.isCancelled, self.conversationID == id else { return }
+            self.state = .listening
+            self.activeSource?.reprendre()
+        }
     }
 
     private func fabriqueParDefaut(_ store: AppStore) -> UtteranceSource {
@@ -378,17 +469,20 @@ final class VoiceConversationController {
     }
 
     @MainActor
-    private func boucle(_ store: AppStore, id: UUID) async {
-        var source = fabriqueSource?(store) ?? fabriqueParDefaut(store)
+    private func boucle(_ store: AppStore, id: UUID, initialSource: UtteranceSource) async {
+        var source = initialSource
+        activeSource = source
         var aDejaBascule = false
         defer {
             source.stop()
+            if activeSource === source { activeSource = nil }
             if conversationID == id {
                 conversationID = nil
                 state = .off
             }
         }
         while !Task.isCancelled {
+            activeSource = source
             source.onError = { [weak self] message in
                 guard let self, self.conversationID == id else { return }
                 self.voiceError = message
@@ -401,12 +495,15 @@ final class VoiceConversationController {
             }
             for await enonce in source.stream() {
                 if Task.isCancelled { return }
+                // Si un tour externe (puce Quiz, message tapé…) vient de prendre le relais,
+                // ignore tout énoncé résiduel qui aurait été tamponné juste avant la suspension.
+                guard state == .listening else { continue }
                 let texte = enonce.trimmingCharacters(in: .whitespacesAndNewlines)
                 guard !texte.isEmpty else { continue }
                 liveTranscript = ""
                 source.suspendre()
                 state = .thinking
-                store.sendChat(texte, shouldSpeak: { [weak self] in self?.conversationID == id })
+                store.sendChat(texte, fromVoiceLoop: true, shouldSpeak: { [weak self] in self?.conversationID == id })
                 if !store.chatSending {
                     // Pas de clé API : sendChat est parti en mode « prompt à copier »,
                     // inutile en conversation vocale — on le signale clairement.

@@ -812,20 +812,25 @@ final class CoachHLPTests: XCTestCase {
 
     func testEndpointingAdapteLeBruitDeFondDInterfaceAudio() {
         var detecteur = EndpointDetector()
-        // Bruit ambiant modéré (~0,018) avant parole : ne doit pas empêcher l'endpointing rapide.
+        // Bruit ambiant modéré (~0,018) avant parole : ne doit pas empêcher la détection de fin de phrase.
         for _ in 0..<20 {
             XCTAssertFalse(detecteur.feed(rms: 0.018, duree: 0.05))
         }
-        // Parole nette (0,35) puis retour au bruit ambiant (0,022) : doit déclencher en ~0,55 s.
+        // Parole nette (0,35) puis retour au bruit ambiant (0,022) : ne coupe pas à 0,55 s,
+        // mais déclenche proprement vers ~1,2 s une fois la phrase terminée.
         XCTAssertFalse(detecteur.feed(rms: 0.35, duree: 0.05))
+        for _ in 0..<11 {
+            XCTAssertFalse(detecteur.feed(rms: 0.022, duree: 0.05, transcript: "Peux-tu m'aider ?"),
+                           "ne doit pas couper la parole après seulement 0,55 s")
+        }
         var declenche = false
-        for _ in 0..<12 {
-            if detecteur.feed(rms: 0.022, duree: 0.05) {
+        for _ in 0..<15 {
+            if detecteur.feed(rms: 0.022, duree: 0.05, transcript: "Peux-tu m'aider ?") {
                 declenche = true
                 break
             }
         }
-        XCTAssertTrue(declenche, "le retour au bruit de fond de l'interface audio doit déclencher la fin d'énoncé rapidement")
+        XCTAssertTrue(declenche, "le retour au bruit de fond de l'interface audio doit déclencher la fin d'énoncé vers 1,2 s")
     }
 
     func testPhrasesDAttenteVarientSansRepetitionImmediate() {
@@ -893,6 +898,159 @@ final class CoachHLPTests: XCTestCase {
         XCTAssertFalse(UpdateController.appVersionLabel.isEmpty)
         let controller = UpdateController()
         XCTAssertFalse(controller.canCheckForUpdates, "en test XCTest, Sparkle ne démarre pas")
+    }
+
+    // MARK: - Retours test Claudia (tolérance fond/forme, granularité, export, couche vocale, fin de parole)
+
+    func testPromptSystemePrivilegieLeFondSurLaFormeEtLaConcisionProgressive() {
+        XCTAssertTrue(SYS_PROMPT.contains("Fond avant la forme"))
+        XCTAssertTrue(SYS_PROMPT.contains("orthographe"))
+        XCTAssertTrue(SYS_PROMPT.contains("granularité progressive"))
+        XCTAssertTrue(SYS_PROMPT.contains("Souhaites-tu que j’aille plus dans le détail ?"))
+        XCTAssertTrue(POSTURE_RAPPEL.contains("fond"))
+        XCTAssertTrue(POSTURE_RAPPEL.contains("détail"))
+    }
+
+    func testExportReponseEtConversationEnMarkdownEtTexteBrut() {
+        let ref = VerifiedReference(
+            title: "Note de service 2027",
+            url: "https://www.education.gouv.fr/bo/2026/Hebdo4/MENE2622659N",
+            kindLabel: "règle",
+            sessionLabel: "2027",
+            excerpt: "Extrait officiel."
+        )
+        let msg = ChatMessage(role: .assistant, text: "## Résumé\n- **Idée 1** : comprendre le texte.\n- *Idée 2* : problématiser.", sources: [ref])
+
+        let md = formatCoachAnswerForExport(msg, asMarkdown: true)
+        XCTAssertTrue(md.contains("## Résumé"))
+        XCTAssertTrue(md.contains("**Idée 1**"))
+        XCTAssertTrue(md.contains("## Sources vérifiées"))
+        XCTAssertTrue(md.contains("Note de service 2027"))
+
+        let txt = formatCoachAnswerForExport(msg, asMarkdown: false)
+        XCTAssertFalse(txt.contains("##"))
+        XCTAssertFalse(txt.contains("**"))
+        XCTAssertTrue(txt.contains("Résumé"))
+        XCTAssertTrue(txt.contains("Idée 1 : comprendre le texte."))
+        XCTAssertTrue(txt.contains("Sources vérifiées :"))
+
+        let conv = formatConversationForExport([
+            ChatMessage(role: .user, text: "Que peux-tu faire ?"),
+            msg
+        ], asMarkdown: true)
+        XCTAssertTrue(conv.contains("# Conversation Coach HLP"))
+        XCTAssertTrue(conv.contains("## Élève"))
+        XCTAssertTrue(conv.contains("## Coach HLP"))
+    }
+
+    func testEndpointingNeCoupePasUnePhraseIncompleteEtConclutUnePhraseComplete() {
+        // Phrase incomplète (hésitation ou préposition en suspens) → ne coupe pas à 1,5 s.
+        var det = EndpointDetector()
+        XCTAssertFalse(det.feed(rms: 0.4, duree: 0.05, transcript: "Je voulais savoir euh"))
+        for _ in 0..<15 {
+            XCTAssertFalse(det.feed(rms: 0.001, duree: 0.1, transcript: "Je voulais savoir euh"),
+                           "une hésitation en milieu de phrase ne doit pas être coupée après 1,5 s")
+        }
+        // Une nouvelle activité de transcription remet le compteur de silence à zéro.
+        det.noterActiviteTranscription()
+        for _ in 0..<10 {
+            XCTAssertFalse(det.feed(rms: 0.001, duree: 0.1, transcript: "Je voulais savoir comment faire une problématique sur le"))
+        }
+
+        // Question complète avec ponctuation finale → conclut vers 1,2 s.
+        XCTAssertEqual(EndpointDetector.silenceRequis(pour: "Peux-tu me faire un quiz ?"), 1.2, accuracy: 0.01)
+        // Réponse courte autonome → conclut vers 1,0 s.
+        XCTAssertEqual(EndpointDetector.silenceRequis(pour: "Oui"), 1.0, accuracy: 0.01)
+        // Phrase neutre sans ponctuation → pause confortable ~1,8 s.
+        XCTAssertEqual(EndpointDetector.silenceRequis(pour: "J'aimerais réviser Rousseau et la sensibilité"), 1.8, accuracy: 0.01)
+    }
+
+    @MainActor
+    func testConversationVocaleSeCoordonneAvecLaPuceQuizSansConflit() async {
+        final class SpyUtteranceSource: UtteranceSource {
+            var onError: ((String) -> Void)?
+            var suspendCount = 0
+            var resumeCount = 0
+            private var continuation: AsyncStream<String>.Continuation?
+
+            func stream() -> AsyncStream<String> {
+                AsyncStream { self.continuation = $0 }
+            }
+            func suspendre() { suspendCount += 1 }
+            func reprendre() { resumeCount += 1 }
+            func stop() { continuation?.finish() }
+        }
+
+        let fake = FakeCoachAPI()
+        fake.chatReply = "Question 1/8 : quelle est la différence entre essai et dissertation ?"
+        APIMode.override = fake
+        let store = AppStore(defaults: UserDefaults(suiteName: "coachhlp.tests.voice.quiz." + UUID().uuidString)!)
+        store.settings.mode = "texte"
+        let spy = SpyUtteranceSource()
+        store.voice.fabriqueSource = { _ in spy }
+
+        store.voice.start(store)
+        await attendreAsync { store.voice.state == .listening }
+        // Déclenche la puce Quiz pendant que la conversation vocale écoute.
+        store.sendChat(CHIPS[0].1, instructionSysteme: true)
+        XCTAssertGreaterThanOrEqual(spy.suspendCount, 1, "le micro doit être suspendu immédiatement au lancement du quiz")
+        await attendreAsync { store.chat.count == 2 && !store.chatSending && store.voice.state == .listening }
+        XCTAssertEqual(store.chat.last?.text, fake.chatReply)
+        XCTAssertGreaterThanOrEqual(spy.resumeCount, 1, "l'écoute doit reprendre après la question du quiz")
+        store.voice.stop()
+        await attendreAsync { store.voice.state == .off }
+    }
+
+    func testSeparerCorpsEtSourcesEtNeJamaisEnoncerLesSources() {
+        let reponse = """
+        L'essai HLP demande une réponse personnelle organisée (BO spécial n° 4, p. 112–114) [1].
+        Tu peux choisir librement ton plan (éduscol, « Les attendus »).
+
+        **Sources :**
+        - [BO spécial n° 4](https://www.education.gouv.fr/bo/4)
+        - Éduscol : https://eduscol.education.gouv.fr/5805
+        """
+        let (corps, sources) = separerCorpsEtSources(reponse)
+        XCTAssertTrue(corps.contains("L'essai HLP demande une réponse personnelle organisée"))
+        XCTAssertFalse(corps.contains("Sources :"))
+        XCTAssertEqual(sources.count, 2)
+        XCTAssertEqual(sources[0].url?.absoluteString, "https://www.education.gouv.fr/bo/4")
+        XCTAssertEqual(sources[1].url?.absoluteString, "https://eduscol.education.gouv.fr/5805")
+
+        let voix = nettoyerPourLaVoix(reponse)
+        XCTAssertFalse(voix.contains("BO"), "aucune référence BO ne doit être prononcée : \(voix)")
+        XCTAssertFalse(voix.contains("éduscol"), "aucune référence éduscol ne doit être prononcée : \(voix)")
+        XCTAssertFalse(voix.contains("[1]"), "aucune note entre crochets ne doit être prononcée : \(voix)")
+        XCTAssertFalse(voix.contains("Sources"), "aucune section Sources ne doit être prononcée : \(voix)")
+        XCTAssertTrue(voix.contains("Tu peux choisir librement ton plan."))
+    }
+
+    func testFeedbackServiceFormateEtSauvegardeLocalementEtConstruitURLIssue() {
+        let suiteName = "coachhlp.tests.feedback." + UUID().uuidString
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let entry = FeedbackEntry(
+            date: Date(timeIntervalSince1970: 1_796_155_200),
+            categorie: "Voix",
+            onglet: "Coach",
+            texte: "Le micro me laisse maintenant finir ma phrase."
+        )
+        FeedbackService.saveLocally(entry, defaults: defaults)
+        let saved = FeedbackService.loadLocal(defaults: defaults)
+        XCTAssertEqual(saved, [entry])
+
+        let mdInitial = FeedbackService.appendToMarkdown(existing: nil, entry: entry)
+        XCTAssertTrue(mdInitial.hasPrefix("# Retours de Claudia — Coach HLP"))
+        XCTAssertTrue(mdInitial.contains("[Voix] (Coach)"))
+        XCTAssertTrue(mdInitial.contains("Le micro me laisse maintenant finir ma phrase."))
+
+        let mdSecond = FeedbackService.appendToMarkdown(existing: mdInitial, entry: entry)
+        XCTAssertTrue(mdSecond.contains("---"))
+
+        let issueURL = FeedbackService.githubIssueURL(for: entry)
+        XCTAssertNotNil(issueURL)
+        XCTAssertTrue(issueURL?.absoluteString.contains("github.com/Alexis1537/Mistral_Terminale_Coach/issues/new") ?? false)
     }
 }
 

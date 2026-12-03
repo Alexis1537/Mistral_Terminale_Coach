@@ -16,6 +16,7 @@
 		6E37D778218B6762399C0E5D /* Store.swift in Sources */ = {isa = PBXBuildFile; fileRef = B43C6AEFD0FF1E4809AEA98A /* Store.swift */; };
 		30E4E0EF14F65664F68F0736 /* KeychainHelper.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3FCDEE457E73977E3BE9477F /* KeychainHelper.swift */; };
 		F31ED5006E19783167BF172A /* UpdateController.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2081195B2B50F8978A8F7FC /* UpdateController.swift */; };
+		4D134CC3AECC49A9AF1FEE08 /* FeedbackService.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA20B3EED8749DFD4120F39C /* FeedbackService.swift */; };
 		21143AC7637ABF76449C0728 /* MistralAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC8FE0C213230177D213F510 /* MistralAPI.swift */; };
 		54DAC00AF75604C71FC1B67C /* EvidenceLookup.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8DA3C55433700E279BD0C0FF /* EvidenceLookup.swift */; };
 		DD8978A9B0172059E3E09640 /* OCRService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 562939E9211131A2748BFB37 /* OCRService.swift */; };
@@ -68,6 +69,7 @@
 		B43C6AEFD0FF1E4809AEA98A /* Store.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = Store.swift; sourceTree = "<group>"; };
 		3FCDEE457E73977E3BE9477F /* KeychainHelper.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = KeychainHelper.swift; sourceTree = "<group>"; };
 		C2081195B2B50F8978A8F7FC /* UpdateController.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = UpdateController.swift; sourceTree = "<group>"; };
+		EA20B3EED8749DFD4120F39C /* FeedbackService.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = FeedbackService.swift; sourceTree = "<group>"; };
 		DC8FE0C213230177D213F510 /* MistralAPI.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = MistralAPI.swift; sourceTree = "<group>"; };
 		8DA3C55433700E279BD0C0FF /* EvidenceLookup.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = EvidenceLookup.swift; sourceTree = "<group>"; };
 		562939E9211131A2748BFB37 /* OCRService.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = OCRService.swift; sourceTree = "<group>"; };
@@ -156,6 +158,7 @@
 				B43C6AEFD0FF1E4809AEA98A /* Store.swift */,
 				3FCDEE457E73977E3BE9477F /* KeychainHelper.swift */,
 				C2081195B2B50F8978A8F7FC /* UpdateController.swift */,
+				EA20B3EED8749DFD4120F39C /* FeedbackService.swift */,
 				DC8FE0C213230177D213F510 /* MistralAPI.swift */,
 				8DA3C55433700E279BD0C0FF /* EvidenceLookup.swift */,
 				562939E9211131A2748BFB37 /* OCRService.swift */,
@@ -326,6 +329,7 @@
 				6E37D778218B6762399C0E5D /* Store.swift in Sources */,
 				30E4E0EF14F65664F68F0736 /* KeychainHelper.swift in Sources */,
 				F31ED5006E19783167BF172A /* UpdateController.swift in Sources */,
+				4D134CC3AECC49A9AF1FEE08 /* FeedbackService.swift in Sources */,
 				21143AC7637ABF76449C0728 /* MistralAPI.swift in Sources */,
 				54DAC00AF75604C71FC1B67C /* EvidenceLookup.swift in Sources */,
 				DD8978A9B0172059E3E09640 /* OCRService.swift in Sources */,

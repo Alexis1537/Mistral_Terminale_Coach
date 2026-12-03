@@ -25,6 +25,7 @@ SOURCES = [
     "Store.swift",
     "KeychainHelper.swift",
     "UpdateController.swift",
+    "FeedbackService.swift",
     "MistralAPI.swift",
     "EvidenceLookup.swift",
     "OCRService.swift",

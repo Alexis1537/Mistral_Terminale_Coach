@@ -138,7 +138,7 @@ final class AppStore {
         chatError = ""
     }
 
-    func sendChat(_ text: String, pieceJointe: (nom: String, texte: String)? = nil, instructionSysteme: Bool = false, shouldSpeak: @escaping () -> Bool = { true }) {
+    func sendChat(_ text: String, pieceJointe: (nom: String, texte: String)? = nil, instructionSysteme: Bool = false, fromVoiceLoop: Bool = false, shouldSpeak: @escaping () -> Bool = { true }) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         var apiText = trimmed
         var display = trimmed
@@ -147,6 +147,11 @@ final class AppStore {
             display += "\n\n(pièce jointe OCR : \(pj.nom), \(pj.texte.count) caractères — envoyée au coach)"
         }
         guard !display.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        let coordonneVoix = !fromVoiceLoop && voice.state != .off
+        if coordonneVoix {
+            speech.stop()
+            voice.suspendForExternalSend()
+        }
         chat.append(ChatMessage(role: .user, text: display, estInstruction: instructionSysteme))
         saveChat()
         chatError = ""
@@ -157,9 +162,15 @@ final class AppStore {
         // Sans clé trousseau, on ne peut appeler l'API réelle — sauf si un test a injecté un fake.
         guard APIMode.override != nil || (key.map { !$0.isEmpty } ?? false) else {
             lastPromptForCopy = apiText
+            if coordonneVoix {
+                voice.resumeAfterExternalSend()
+            }
             return
         }
         chatSending = true
+        if coordonneVoix {
+            voice.trackExternalTurn(self)
+        }
         lastAckLatencyMs = nil
         lastFirstAdviceLatencyMs = nil
         lastEvidenceBundle = nil

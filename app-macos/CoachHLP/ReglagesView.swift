@@ -5,6 +5,8 @@ struct ReglagesView: View {
     @Environment(UpdateController.self) var updater: UpdateController
     @State private var apiKeyInput = ""
     @State private var keyMessage = ""
+    @State private var githubTokenInput = ""
+    @State private var githubMessage = ""
     @State private var checking = false
     @State private var testMessage = ""
     @State private var showWipe = false
@@ -195,6 +197,38 @@ struct ReglagesView: View {
             #endif
 
             VStack(alignment: .leading, spacing: 12) {
+                Text("Retours de Claudia → GitHub (optionnel)").font(.system(size: 17, weight: .bold))
+                Text("Colle un jeton GitHub (Fine-grained PAT, permission Contents : Read and write sur \(FeedbackService.defaultRepo)) pour que les retours dictés par Claudia s'ajoutent automatiquement dans \(FeedbackService.defaultFilePath). Stocké uniquement dans le trousseau du Mac.")
+                    .font(.footnote).foregroundColor(AppTheme.muted)
+                SecureField("github_pat_…", text: $githubTokenInput)
+                    .textFieldStyle(.roundedBorder)
+                HStack(spacing: 10) {
+                    Button("Enregistrer le jeton") {
+                        let token = githubTokenInput.trimmingCharacters(in: .whitespacesAndNewlines)
+                        guard !token.isEmpty else { return }
+                        do {
+                            try KeychainHelper.saveGitHubToken(token)
+                            githubMessage = "Jeton GitHub enregistré dans le trousseau : \(maskKey(token))"
+                        } catch {
+                            githubMessage = "Erreur trousseau : \(error.localizedDescription)"
+                        }
+                    }
+                    .primaryButton()
+                    .disabled(githubTokenInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    Button("Supprimer le jeton") {
+                        KeychainHelper.deleteGitHubToken()
+                        githubTokenInput = ""
+                        githubMessage = "Jeton GitHub supprimé du trousseau."
+                    }
+                    .secondaryButton()
+                }
+                if !githubMessage.isEmpty {
+                    Text(githubMessage).font(.footnote).foregroundColor(AppTheme.muted)
+                }
+            }
+            .card()
+
+            VStack(alignment: .leading, spacing: 12) {
                 Text("Données").font(.system(size: 17, weight: .bold))
                 Text("Chat, carnet de bord et réglages sont stockés uniquement sur ce Mac (UserDefaults + trousseau).")
                     .font(.footnote).foregroundColor(AppTheme.muted)
@@ -208,6 +242,10 @@ struct ReglagesView: View {
                 keyMessage = "Clé enregistrée localement : \(maskKey(key)) (premiers/derniers caractères seulement)"
             } else if KeychainHelper.accessFailed {
                 keyMessage = "Pour autoriser ce Mac à lire la clé enregistrée, clique sur « Vérifier la clé »."
+            }
+            if let gh = KeychainHelper.loadGitHubToken() {
+                githubTokenInput = gh
+                githubMessage = "Jeton GitHub enregistré : \(maskKey(gh))"
             }
         }
         .alert("Tout effacer sur cet appareil ?", isPresented: $showWipe) {

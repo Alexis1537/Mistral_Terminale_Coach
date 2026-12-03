@@ -311,25 +311,109 @@ enum MicrophoneCaptureErreur: LocalizedError {
     }
 }
 
-// MARK: - Endpointing local (détection de silence ~1,2 s)
+// MARK: - Endpointing adaptatif (acoustique + complétude linguistique)
 
-/// Détecte la fin d'un énoncé : environ 0,55 s de silence après de la parole,
-/// avec plancher de bruit adaptatif (évite que le souffle d'une interface audio
-/// ne retarde la détection de fin de phrase).
+/// Détecte la fin d'un tour de parole en combinant le niveau sonore (plancher de
+/// bruit adaptatif) et la complétude de la transcription en cours :
+/// - laisse le temps de réfléchir au milieu d'une phrase (hésitation, conjonction,
+///   préposition, virgule, fragment court → ~2,8 s de silence) ;
+/// - conclut plus vite quand la phrase paraît terminée (ponctuation finale ou
+///   réponse courte autonome comme « oui » / « d'accord » → ~1,0 à 1,2 s) ;
+/// - attend ~1,8 s pour un énoncé neutre sans ponctuation finale.
 struct EndpointDetector {
     var seuilParole: Float = 0.02        // RMS minimal au-dessus duquel il y a de la parole
-    var silenceRequis: TimeInterval = 0.55
+    var silenceRequis: TimeInterval = 1.2
     private(set) var paroleEntendue = false
     private var silenceCumule: TimeInterval = 0
     private var bruitDeFond: Float = 0.005
+
+    private static let reponsesCourtesAutonomes: Set<String> = [
+        "oui", "non", "ok", "okay", "d'accord", "merci", "bonjour", "salut",
+        "stop", "arrête", "continue", "suivant", "suivante", "répète",
+        "détaille", "approfondis", "vas-y", "oui merci", "non merci",
+        "oui vas-y", "oui s'il te plaît", "non ça va", "c'est bon"
+    ]
+
+    private static let motsEnSuspens: Set<String> = [
+        // Hésitations et connecteurs d'oral
+        "euh", "heu", "hum", "hmm", "ben", "bah", "enfin", "voilà", "donc", "alors",
+        // Conjonctions, prépositions, relatifs, déterminants, pronoms, auxiliaires
+        "et", "ou", "mais", "que", "qui", "quoi", "dont", "où", "si", "quand",
+        "parce", "car", "comme", "pour", "dans", "sur", "sous", "avec", "sans",
+        "vers", "chez", "entre", "par", "de", "du", "des", "le", "la", "les",
+        "un", "une", "à", "au", "aux", "en", "ce", "cet", "cette", "ces",
+        "mon", "ma", "mes", "ton", "ta", "tes", "son", "sa", "ses",
+        "notre", "nos", "votre", "vos", "leur", "leurs",
+        "je", "tu", "il", "elle", "on", "nous", "vous", "ils", "elles",
+        "ne", "pas", "très", "plus", "est", "sont", "suis", "es", "a", "ont",
+        "fait", "faire", "peut", "peux", "veux", "veut", "dois", "doit", "faut"
+    ]
 
     private var seuilEffectif: Float {
         max(seuilParole, min(0.08, bruitDeFond * 2.5))
     }
 
+    /// Calcule la durée de silence requise avant de conclure l'énoncé, en fonction
+    /// de la transcription provisoire déjà reçue.
+    static func silenceRequis(pour transcript: String?, defaut: TimeInterval = 1.2) -> TimeInterval {
+        guard let brut = transcript?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !brut.isEmpty else {
+            return defaut
+        }
+        let normalise = brut
+            .lowercased()
+            .replacingOccurrences(of: "’", with: "'")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+
+        // Réponse courte autonome (« oui », « d'accord », « merci »…).
+        let sansPonctuation = normalise.trimmingCharacters(in: CharacterSet(charactersIn: ".!?…,:; "))
+        if reponsesCourtesAutonomes.contains(sansPonctuation) {
+            return 1.0
+        }
+
+        // Points de suspension ou ponctuation suspensive → l'élève réfléchit encore.
+        if normalise.hasSuffix("...") || normalise.hasSuffix("…")
+            || normalise.hasSuffix(",") || normalise.hasSuffix(":")
+            || normalise.hasSuffix(";") || normalise.hasSuffix("-") {
+            return 2.8
+        }
+
+        // Élision en fin de fragment (« d' », « l' », « qu' »…) → clairement incomplet.
+        if normalise.hasSuffix("'") {
+            return 2.8
+        }
+
+        let mots = sansPonctuation
+            .split(whereSeparator: { $0.isWhitespace })
+            .map(String.init)
+        if let dernierMot = mots.last, motsEnSuspens.contains(dernierMot) {
+            return 2.8
+        }
+
+        // Ponctuation finale claire (., ?, !) sur une phrase complète.
+        if let dernier = normalise.last, ".!?".contains(dernier) {
+            return 1.2
+        }
+
+        // Fragment très court (1 ou 2 mots) non autonome sans ponctuation finale → attendre.
+        if mots.count <= 2 {
+            return 2.6
+        }
+
+        // Énoncé neutre sans ponctuation finale (ex. reconnaissance locale) → pause confortable.
+        return 1.8
+    }
+
+    /// À appeler quand le serveur de transcription produit encore du texte provisoire :
+    /// remet à zéro le compteur de silence pour ne jamais couper une phrase en cours.
+    mutating func noterActiviteTranscription() {
+        paroleEntendue = true
+        silenceCumule = 0
+    }
+
     /// À appeler pour chaque tampon capté. Renvoie true une fois par énoncé,
-    /// quand le silence requis est atteint après de la parole.
-    mutating func feed(rms: Float, duree: TimeInterval) -> Bool {
+    /// quand le silence requis (adapté à la complétude de la phrase) est atteint.
+    mutating func feed(rms: Float, duree: TimeInterval, transcript: String? = nil) -> Bool {
         if rms > seuilEffectif {
             paroleEntendue = true
             silenceCumule = 0
@@ -339,7 +423,8 @@ struct EndpointDetector {
         bruitDeFond = bruitDeFond * 0.9 + rms * 0.1
         guard paroleEntendue else { return false }
         silenceCumule += duree
-        if silenceCumule >= silenceRequis {
+        let requis = Self.silenceRequis(pour: transcript, defaut: silenceRequis)
+        if silenceCumule >= requis {
             paroleEntendue = false
             silenceCumule = 0
             return true

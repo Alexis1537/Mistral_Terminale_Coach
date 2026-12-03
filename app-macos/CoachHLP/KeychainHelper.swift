@@ -109,4 +109,74 @@ enum KeychainHelper {
         let status = SecItemDelete(requeteBase as CFDictionary)
         lookup = .unavailable(status == errSecSuccess ? errSecItemNotFound : status)
     }
+
+    // MARK: - Jeton GitHub optionnel (pour envoyer les retours de Claudia dans FEEDBACK_CLAUDIA.md)
+
+    private static let githubAccount = "githubFeedbackToken"
+    private static var githubLookup = Lookup.notRead
+
+    private static var requeteGitHub: [String: Any] {
+        [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: githubAccount
+        ]
+    }
+
+    static func saveGitHubToken(_ value: String) throws {
+        verrou.lock()
+        defer { verrou.unlock() }
+
+        let data = Data(value.utf8)
+        var status = SecItemUpdate(requeteGitHub as CFDictionary, [kSecValueData as String: data] as CFDictionary)
+        if status == errSecItemNotFound {
+            var add = requeteGitHub
+            add[kSecValueData as String] = data
+            add[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlocked
+            status = SecItemAdd(add as CFDictionary, nil)
+        }
+        guard status == errSecSuccess else {
+            throw NSError(domain: NSOSStatusErrorDomain, code: Int(status))
+        }
+        githubLookup = .found(value)
+    }
+
+    static func loadGitHubToken(allowInteraction: Bool = false) -> String? {
+        verrou.lock()
+        defer { verrou.unlock() }
+
+        switch githubLookup {
+        case .found(let value): return value
+        case .unavailable where !allowInteraction: return nil
+        default: break
+        }
+
+        var query = requeteGitHub
+        query[kSecReturnData as String] = true
+        query[kSecMatchLimit as String] = kSecMatchLimitOne
+        #if !os(macOS)
+        if !allowInteraction {
+            let context = LAContext()
+            context.interactionNotAllowed = true
+            query[kSecUseAuthenticationContext as String] = context
+        }
+        #endif
+
+        var result: CFTypeRef?
+        let status = copyMatching(query as CFDictionary, result: &result, allowInteraction: allowInteraction)
+        guard status == errSecSuccess, let data = result as? Data,
+              let value = String(data: data, encoding: .utf8), !value.isEmpty else {
+            githubLookup = .unavailable(status)
+            return nil
+        }
+        githubLookup = .found(value)
+        return value
+    }
+
+    static func deleteGitHubToken() {
+        verrou.lock()
+        defer { verrou.unlock() }
+        let status = SecItemDelete(requeteGitHub as CFDictionary)
+        githubLookup = .unavailable(status == errSecSuccess ? errSecItemNotFound : status)
+    }
 }

@@ -80,6 +80,15 @@ struct ContentView: View {
     }
     @Environment(AppStore.self) var store: AppStore
     @State private var hookTestApplique = false
+    @State private var showFeedback = false
+
+    private var ongletCourantNom: String {
+        #if os(macOS)
+        return (selection ?? .session).rawValue
+        #else
+        return (path.last ?? .session).rawValue
+        #endif
+    }
 
     var navigate: (Onglet) -> Void {
         { onglet in
@@ -102,6 +111,21 @@ struct ContentView: View {
             }
         }
         .animation(.easeOut(duration: 0.25), value: store.reward.isPresented)
+        .sheet(isPresented: $showFeedback) {
+            FeedbackSheetView(ongletCourant: ongletCourantNom)
+                .environment(store)
+        }
+        .toolbar {
+            ToolbarItem(placement: .automatic) {
+                Button {
+                    showFeedback = true
+                } label: {
+                    Label("Donner mon avis", systemImage: "megaphone")
+                }
+                .help("Dicter ou écrire un retour sur l'app (envoyé vers GitHub)")
+                .accessibilityIdentifier("openFeedbackButton")
+            }
+        }
         .onAppear {
             // Point d'entrée des tests UI : affiche la récompense au lancement,
             // sans faire attendre 45 minutes au test. Sans cet argument, rien ne change.
@@ -143,6 +167,24 @@ struct ContentView: View {
     private func content(for onglet: Onglet) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
+                if store.voice.state != .off && onglet != .coach {
+                    HStack(spacing: 10) {
+                        Image(systemName: "waveform")
+                            .foregroundColor(AppTheme.accent)
+                        Text("Conversation vocale active (\(store.voice.state.label))")
+                            .font(.footnote.weight(.medium))
+                        Spacer()
+                        Button("Aller au Coach") { navigate(.coach) }
+                            .secondaryButton()
+                        Button("Arrêter") { store.voice.stop() }
+                            .secondaryButton(AppTheme.warn)
+                    }
+                    .padding(10)
+                    .background(AppTheme.accentSoft)
+                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(AppTheme.accent.opacity(0.35), lineWidth: 1))
+                    .cornerRadius(12)
+                    .padding(.bottom, 12)
+                }
                 destination(for: onglet)
             }
             .padding(20)

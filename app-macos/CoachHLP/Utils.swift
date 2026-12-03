@@ -57,3 +57,60 @@ let dateHeureFormatter: DateFormatter = {
     f.timeStyle = .short
     return f
 }()
+
+/// Formate une réponse du coach pour l'export en Markdown (.md) ou texte brut (.txt),
+/// en incluant les éventuelles sources vérifiées.
+func formatCoachAnswerForExport(_ message: ChatMessage, asMarkdown: Bool) -> String {
+    let corps: String
+    if asMarkdown {
+        corps = message.text.trimmingCharacters(in: .whitespacesAndNewlines)
+    } else {
+        corps = stripMarkdownForPlainText(message.text)
+    }
+    guard !message.sources.isEmpty else { return corps + "\n" }
+    let entete = asMarkdown ? "\n\n## Sources vérifiées\n" : "\n\nSources vérifiées :\n"
+    let lignes = message.sources.map { ref -> String in
+        if asMarkdown {
+            return "- **\(ref.title)** (\(ref.sessionLabel)) — \(ref.url)\n  > \(ref.excerpt)"
+        } else {
+            return "- \(ref.title) (\(ref.sessionLabel)) : \(ref.url)\n  « \(ref.excerpt) »"
+        }
+    }.joined(separator: "\n")
+    return corps + entete + lignes + "\n"
+}
+
+/// Formate toute la conversation du coach pour l'export en Markdown (.md) ou texte brut (.txt).
+func formatConversationForExport(_ messages: [ChatMessage], asMarkdown: Bool) -> String {
+    var sections: [String] = []
+    if asMarkdown {
+        sections.append("# Conversation Coach HLP")
+    } else {
+        sections.append("Conversation Coach HLP")
+    }
+    for msg in messages {
+        let auteur = msg.role == .user ? "Élève" : "Coach HLP"
+        let corps = asMarkdown
+            ? msg.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            : stripMarkdownForPlainText(msg.text)
+        var bloc = asMarkdown ? "## \(auteur)\n\n\(corps)" : "\(auteur) :\n\(corps)"
+        if msg.role == .assistant && !msg.sources.isEmpty {
+            let refs = msg.sources.map { "- \($0.title) (\($0.sessionLabel)) : \($0.url)" }.joined(separator: "\n")
+            bloc += asMarkdown ? "\n\n### Sources vérifiées\n\(refs)" : "\n\nSources vérifiées :\n\(refs)"
+        }
+        sections.append(bloc)
+    }
+    return sections.joined(separator: "\n\n") + "\n"
+}
+
+/// Convertit un texte Markdown en texte brut lisible (conserve les retours à la ligne et puces).
+func stripMarkdownForPlainText(_ markdown: String) -> String {
+    var t = markdown
+    t = t.replacingOccurrences(of: #"!\[([^\]]*)\]\([^)]*\)"#, with: "$1", options: .regularExpression)
+    t = t.replacingOccurrences(of: #"\[([^\]]+)\]\(([^)]*)\)"#, with: "$1 ($2)", options: .regularExpression)
+    t = t.replacingOccurrences(of: #"(\*\*|__|~~|`)"#, with: "", options: .regularExpression)
+    t = t.replacingOccurrences(of: #"(?<!\w)\*([^*\n]+)\*(?!\w)"#, with: "$1", options: .regularExpression)
+    let lignes = t.components(separatedBy: .newlines).map { ligne in
+        ligne.replacingOccurrences(of: #"^\s*#{1,6}\s+"#, with: "", options: .regularExpression)
+    }
+    return lignes.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+}
