@@ -52,6 +52,12 @@ struct ReglagesView: View {
                         Text("Léa").tag("voice_589")
                     }
                     .pickerStyle(.menu)
+                    Text("Expressivité vocale Voxtral : \(String(format: "%.2f", store.settings.voxtralExpressiveness)) (sobre ↔ très vivante)")
+                        .foregroundColor(AppTheme.muted).font(.subheadline)
+                    Slider(value: Binding(
+                        get: { store.settings.voxtralExpressiveness },
+                        set: { store.settings.voxtralExpressiveness = $0; store.saveSettings() }
+                    ), in: 1.0...2.3, step: 0.05)
                 } else {
                     Picker("Voix du coach (voix françaises du Mac)", selection: Binding(
                         get: { store.settings.voiceName },
@@ -69,9 +75,33 @@ struct ReglagesView: View {
                         set: { store.settings.rate = $0; store.saveSettings() }
                     ), in: 0.8...1.2, step: 0.05)
                 }
+                Divider()
+                Text("Personnalité du coach").foregroundColor(AppTheme.muted).font(.subheadline)
+                Picker("Personnalité du coach", selection: Binding(
+                    get: { store.settings.personality },
+                    set: { newVal in
+                        store.settings.personality = newVal
+                        store.settings.voxtralExpressiveness = newVal.defaultExpressiveness
+                        store.saveSettings()
+                    }
+                )) {
+                    ForEach(CoachPersonality.allCases) { p in
+                        Text(p.label).tag(p)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .accessibilityIdentifier("settingsCoachPersonality")
+                Text(store.settings.personality.description)
+                    .font(.footnote)
+                    .foregroundColor(AppTheme.muted)
+
                 Button("Tester la voix") {
                     testMessage = ""
-                    store.speech.speak("Bonjour ! Je suis ton coach HLP. On travaille quoi aujourd'hui ?", settings: store.settings, apiKey: KeychainHelper.load())
+                    store.speech.speak(
+                        store.settings.personality.testSamplePhrase,
+                        settings: store.settings,
+                        apiKey: KeychainHelper.load()
+                    )
                 }
                 .secondaryButton()
                 if !testMessage.isEmpty {

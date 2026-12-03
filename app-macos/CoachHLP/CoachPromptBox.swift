@@ -248,6 +248,7 @@ struct CoachPromptBox: View {
     let onInterruptSpeech: () -> Void
 
     @State private var showPhotosPicker = false
+    @State private var showAttachPopover = false
     @State private var pickerItems: [PhotosPickerItem] = []
     @State private var isDropTargeted = false
     @State private var previewTarget: (page: PackagedPage, index: Int)?
@@ -417,41 +418,69 @@ struct CoachPromptBox: View {
 
             // 7. Barre d'actions inférieure (style @jahed/ai-prompt-box)
             HStack(spacing: 6) {
-                // Trombone unifié : Photos iPhone (multi-sélection ordonnée) ou PDF/Fichiers
-                Menu {
-                    Button {
-                        onPickerOpening()
-                        showPhotosPicker = true
-                    } label: {
-                        Label("Importer des photos (Photothèque / iPhone)", systemImage: "photo.on.rectangle.angled")
-                    }
-                    #if os(macOS)
-                    Button {
-                        onImportFiles()
-                    } label: {
-                        Label("Importer un PDF ou des fichiers…", systemImage: "doc.badge.plus")
-                    }
-                    #endif
+                // Trombone unifié (Button + Popover : toujours parfaitement visible sur macOS)
+                Button {
+                    showAttachPopover = true
                 } label: {
                     Image(systemName: "paperclip")
                         .font(.system(size: 16, weight: .semibold))
-                        .foregroundColor((!attachedPages.isEmpty || highlightUpload) ? AppTheme.accentDark : AppTheme.muted)
+                        .foregroundColor((!attachedPages.isEmpty || highlightUpload) ? AppTheme.accentDark : AppTheme.ink.opacity(0.72))
                         .frame(width: 34, height: 34)
-                        .background((!attachedPages.isEmpty || highlightUpload) ? AppTheme.accentSoft : Color.clear)
+                        .background((!attachedPages.isEmpty || highlightUpload) ? AppTheme.accentSoft : AppTheme.accentSoft.opacity(0.45))
                         .overlay(
-                            Circle().stroke(highlightUpload && attachedPages.isEmpty ? AppTheme.accent : Color.clear, lineWidth: 1.5)
+                            Circle().stroke(
+                                highlightUpload && attachedPages.isEmpty ? AppTheme.accent : AppTheme.line,
+                                lineWidth: highlightUpload && attachedPages.isEmpty ? 1.6 : 1
+                            )
                         )
                         .clipShape(Circle())
                 }
-                #if os(macOS)
-                .menuStyle(.borderlessButton)
-                .menuIndicator(.hidden)
-                #endif
-                .fixedSize()
+                .buttonStyle(.plain)
+                .opacity(isBusy ? 0.45 : 1.0)
                 .disabled(isBusy)
                 .help("Joindre des photos depuis ta Photothèque (iPhone) ou un PDF")
                 .accessibilityLabel("Joindre des photos ou un PDF")
                 .accessibilityIdentifier("promptAttachMenu")
+                .popover(isPresented: $showAttachPopover, arrowEdge: .top) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Button {
+                            showAttachPopover = false
+                            onPickerOpening()
+                            showPhotosPicker = true
+                        } label: {
+                            Label("Importer des photos (Photothèque / iPhone)", systemImage: "photo.on.rectangle.angled")
+                                .font(.subheadline.weight(.medium))
+                                .foregroundColor(AppTheme.ink)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 8)
+                                .background(AppTheme.accentSoft.opacity(0.45))
+                                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        }
+                        .buttonStyle(.plain)
+
+                        #if os(macOS)
+                        Button {
+                            showAttachPopover = false
+                            onImportFiles()
+                        } label: {
+                            Label("Importer un PDF ou des fichiers…", systemImage: "doc.badge.plus")
+                                .font(.subheadline.weight(.medium))
+                                .foregroundColor(AppTheme.ink)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 8)
+                                .background(Color.white)
+                                .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).stroke(AppTheme.line, lineWidth: 1))
+                                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        }
+                        .buttonStyle(.plain)
+                        #endif
+                    }
+                    .padding(10)
+                    .frame(width: 300)
+                    .background(AppTheme.card)
+                }
 
                 PromptBoxDivider()
 
@@ -508,9 +537,9 @@ struct CoachPromptBox: View {
                 } label: {
                     Group {
                         if isBusy {
-                            ProgressView()
-                                .controlSize(.small)
-                                .tint(.white)
+                            Image(systemName: "ellipsis")
+                                .font(.system(size: 15, weight: .bold))
+                                .foregroundColor(.white)
                         } else {
                             Image(systemName: "arrow.up")
                                 .font(.system(size: 16, weight: .bold))
@@ -518,7 +547,7 @@ struct CoachPromptBox: View {
                         }
                     }
                     .frame(width: 36, height: 36)
-                    .background(hasContent && !isBusy ? AppTheme.accent : AppTheme.accent.opacity(0.35))
+                    .background(isBusy ? AppTheme.accent.opacity(0.75) : (hasContent ? AppTheme.accent : AppTheme.accent.opacity(0.35)))
                     .clipShape(Circle())
                     .shadow(color: AppTheme.accentDark.opacity(hasContent && !isBusy ? 0.28 : 0), radius: 4, y: 2)
                 }
@@ -620,11 +649,11 @@ struct CoachPromptBox: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     ForEach(Array(attachedPages.enumerated()), id: \.element.id) { idx, page in
-                        ZStack(alignment: .topTrailing) {
+                        ZStack {
                             pagePlatformImage(page.jpegData)
                                 .resizable()
                                 .scaledToFill()
-                                .frame(width: 62, height: 78)
+                                .frame(width: 70, height: 88)
                                 .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
                                 .overlay(
                                     RoundedRectangle(cornerRadius: 11, style: .continuous)
@@ -634,55 +663,58 @@ struct CoachPromptBox: View {
                                     previewTarget = (page, idx)
                                 }
 
-                            Button {
-                                attachedPages.remove(at: idx)
-                            } label: {
-                                Image(systemName: "xmark")
-                                    .font(.system(size: 9, weight: .bold))
-                                    .foregroundColor(.white)
-                                    .frame(width: 18, height: 18)
-                                    .background(Color.black.opacity(0.68))
-                                    .clipShape(Circle())
-                            }
-                            .buttonStyle(.plain)
-                            .padding(4)
-                            .help("Retirer cette page")
-
                             VStack {
-                                Spacer()
-                                HStack(spacing: 2) {
+                                // Haut : numéro de page à gauche (jamais tronqué), bouton supprimer à droite
+                                HStack {
                                     Text("\(idx + 1)")
-                                        .font(.system(size: 10, weight: .bold))
+                                        .font(.system(size: 10.5, weight: .bold))
                                         .foregroundColor(.white)
-                                        .padding(.horizontal, 5)
-                                        .padding(.vertical, 2)
+                                        .frame(minWidth: 18, minHeight: 18)
+                                        .padding(.horizontal, 4)
                                         .background(AppTheme.accent)
                                         .clipShape(Capsule())
                                     Spacer()
-                                    if attachedPages.count > 1 {
+                                    Button {
+                                        attachedPages.remove(at: idx)
+                                    } label: {
+                                        Image(systemName: "xmark")
+                                            .font(.system(size: 9, weight: .bold))
+                                            .foregroundColor(.white)
+                                            .frame(width: 18, height: 18)
+                                            .background(Color.black.opacity(0.68))
+                                            .clipShape(Circle())
+                                    }
+                                    .buttonStyle(.plain)
+                                    .help("Retirer cette page")
+                                }
+                                Spacer()
+                                // Bas : flèches d'ordre uniquement (centrées, bien espacées)
+                                if attachedPages.count > 1 {
+                                    HStack(spacing: 6) {
                                         if idx > 0 {
                                             Button {
                                                 attachedPages.swapAt(idx, idx - 1)
                                             } label: {
                                                 Image(systemName: "chevron.left")
-                                                    .font(.system(size: 8, weight: .bold))
+                                                    .font(.system(size: 9, weight: .bold))
                                                     .foregroundColor(.white)
-                                                    .frame(width: 16, height: 16)
-                                                    .background(Color.black.opacity(0.6))
+                                                    .frame(width: 20, height: 20)
+                                                    .background(Color.black.opacity(0.62))
                                                     .clipShape(Circle())
                                             }
                                             .buttonStyle(.plain)
                                             .help("Déplacer avant")
                                         }
+                                        Spacer()
                                         if idx < attachedPages.count - 1 {
                                             Button {
                                                 attachedPages.swapAt(idx, idx + 1)
                                             } label: {
                                                 Image(systemName: "chevron.right")
-                                                    .font(.system(size: 8, weight: .bold))
+                                                    .font(.system(size: 9, weight: .bold))
                                                     .foregroundColor(.white)
-                                                    .frame(width: 16, height: 16)
-                                                    .background(Color.black.opacity(0.6))
+                                                    .frame(width: 20, height: 20)
+                                                    .background(Color.black.opacity(0.62))
                                                     .clipShape(Circle())
                                             }
                                             .buttonStyle(.plain)
@@ -690,9 +722,9 @@ struct CoachPromptBox: View {
                                         }
                                     }
                                 }
-                                .padding(4)
                             }
-                            .frame(width: 62, height: 78)
+                            .padding(4)
+                            .frame(width: 70, height: 88)
                         }
                     }
 
@@ -707,7 +739,7 @@ struct CoachPromptBox: View {
                                 .font(.caption2.weight(.medium))
                         }
                         .foregroundColor(AppTheme.accentDark)
-                        .frame(width: 58, height: 78)
+                        .frame(width: 64, height: 88)
                         .background(AppTheme.accentSoft.opacity(0.55))
                         .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
                         .overlay(

@@ -39,7 +39,20 @@ struct CoachView: View {
                             let isLatestAssistant = message.id == store.chat.last?.id && message.role == .assistant
                             messageBubble(message, isLatestAssistant: isLatestAssistant)
                         }
-                        if store.chatSending && store.chat.last?.role != .assistant {
+                        if store.isProcessingHomework && !store.homeworkProcessingMessage.isEmpty {
+                            HStack(spacing: 10) {
+                                ProgressView()
+                                    .controlSize(.small)
+                                Text(store.homeworkProcessingMessage)
+                                    .font(.subheadline.weight(.medium))
+                                    .foregroundColor(AppTheme.accentDark)
+                            }
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 10)
+                            .background(AppTheme.accentSoft.opacity(0.75))
+                            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(AppTheme.accent.opacity(0.35), lineWidth: 1))
+                            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        } else if store.chatSending && store.chat.last?.role != .assistant {
                             HStack(spacing: 8) {
                                 ProgressView()
                                     .controlSize(.small)

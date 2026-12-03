@@ -99,10 +99,73 @@ func promptCoachManuel(extrait: ManuelExtrait) -> String {
     """
 }
 
+enum CoachPersonality: String, Codable, CaseIterable, Identifiable {
+    case chaleureux
+    case equilibre
+    case exigeant
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .chaleureux: return "Chaleureux & enjoué"
+        case .equilibre: return "Équilibré"
+        case .exigeant: return "Exigeant & rigoureux"
+        }
+    }
+
+    var description: String {
+        switch self {
+        case .chaleureux: return "Complice, rassurant, avec une touche de jovialité légère pour dédramatiser."
+        case .equilibre: return "Professeur vivant, bienveillant et structuré (recommandé)."
+        case .exigeant: return "Direct, socratique et très précis sur la rigueur conceptuelle — toujours juste."
+        }
+    }
+
+    var defaultExpressiveness: Double {
+        switch self {
+        case .chaleureux: return 1.85
+        case .equilibre: return 1.55
+        case .exigeant: return 1.25
+        }
+    }
+
+    var testSamplePhrase: String {
+        switch self {
+        case .chaleureux:
+            return "Coucou ! Super contente de te retrouver — on avance tranquillement ensemble, étape par étape, et ça va le faire !"
+        case .equilibre:
+            return "Bonjour ! On regarde ça ensemble tranquillement — dis-moi par quoi tu veux commencer aujourd'hui."
+        case .exigeant:
+            return "Bonjour. Allons droit au but : quelle notion ou quelle copie travaillons-nous aujourd'hui ?"
+        }
+    }
+
+    var promptDirective: String {
+        switch self {
+        case .chaleureux:
+            return "Personnalité choisie : Chaleureux & enjoué. Parle avec beaucoup d'humanité, de chaleur et de complicité bienveillante ; dédramatise les blocages avec douceur et glisse de temps en temps une petite touche de jovialité naturelle (jamais lourde, sans émoji). La chaleur porte sur l'encouragement, jamais sur la complaisance : maintiens toute ton exigence sur le fond (règle 13)."
+        case .equilibre:
+            return "Personnalité choisie : Équilibré. Ton humain, vivant, encourageant et clair — comme un très bon professeur particulier qui sait être chaleureux quand il faut et précis sur la méthode."
+        case .exigeant:
+            return "Personnalité choisie : Exigeant & rigoureux. Ton direct, socratique et précis sur les concepts, les distinctions et les exemples, tout en restant toujours respectueux, encourageant et humain."
+        }
+    }
+}
+
+let VOCAL_STYLE_PROMPT = """
+Style oral naturel (réponse lue à voix haute) :
+- Écris des phrases françaises vivantes, fluides et respirables (8 à 18 mots), comme à l'oral avec un vrai professeur.
+- Utilise une ponctuation expressive naturelle (tirets — pour les incises, points de suspension … pour adoucir un encouragement, points d'exclamation modérés pour la chaleur) afin que la voix sonne humaine et variée, jamais plate.
+- Évite les énumérations sèches type fiche administrative ; privilégie des transitions orales naturelles (« D'abord… », « Regarde ce point-là — … »).
+"""
+
 struct Settings: Codable, Equatable {
     var confort: Bool = false
     var tts: String = "mac"
     var voxtralVoice: String = "voice_592"
+    var voxtralExpressiveness: Double = 1.55
+    var personality: CoachPersonality = .equilibre
     var voiceName: String = ""
     var rate: Double = 0.95
     var mode: String = "vocal"
@@ -123,6 +186,8 @@ struct Settings: Codable, Equatable {
         confort = try c.decodeIfPresent(Bool.self, forKey: .confort) ?? false
         tts = try c.decodeIfPresent(String.self, forKey: .tts) ?? "mac"
         voxtralVoice = try c.decodeIfPresent(String.self, forKey: .voxtralVoice) ?? "voice_592"
+        personality = try c.decodeIfPresent(CoachPersonality.self, forKey: .personality) ?? .equilibre
+        voxtralExpressiveness = try c.decodeIfPresent(Double.self, forKey: .voxtralExpressiveness) ?? personality.defaultExpressiveness
         voiceName = try c.decodeIfPresent(String.self, forKey: .voiceName) ?? ""
         rate = try c.decodeIfPresent(Double.self, forKey: .rate) ?? 0.95
         mode = try c.decodeIfPresent(String.self, forKey: .mode) ?? "vocal"

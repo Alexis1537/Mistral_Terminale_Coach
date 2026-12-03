@@ -22,6 +22,7 @@ final class SpeechService {
     private let synth = AVSpeechSynthesizer()
     #endif
     private let fileLecture = FileLectureAudio()
+    private let lecteurPCM = LecteurPCMStream()
     private var speechTask: Task<Void, Never>?
     private var streamContinuation: AsyncStream<String>.Continuation?
     let recognizer = SpeechRecognizerController()
@@ -29,7 +30,7 @@ final class SpeechService {
     /// Vrai tant que la synthèse (voix du Mac ou audio TTS) joue — la boucle
     /// vocale attend la fin avant de réécouter, pour ne pas capter sa propre voix.
     var isSpeaking: Bool {
-        synth.isSpeaking || speechTask != nil || fileLecture.enCours
+        synth.isSpeaking || speechTask != nil || fileLecture.enCours || lecteurPCM.enCours
     }
 
     func frenchVoices() -> [VoiceInfo] {
@@ -49,24 +50,72 @@ final class SpeechService {
     }
 
     /// Lit un texte à voix haute. Le texte (markdown du modèle) est d'abord nettoyé
-    /// puis découpé en segments : la lecture démarre dès le premier segment (Voxtral)
-    /// au lieu d'attendre toute la réponse, avec des pauses entre les phrases, et
-    /// peut être interrompue à tout moment via stop().
-    func speak(_ text: String, settings: Settings, apiKey: String?) {
+    /// puis découpé en segments : en mode Voxtral réel, le flux PCM 24 kHz démarre
+    /// dès le premier chunk SSE (latence minimale, sans coupure), avec expressivité calibrée
+    /// et repli automatique sur MP3 / voix du Mac en cas d'erreur.
+    func speak(_ text: String, settings: Settings, apiKey: String?, expressiveness: Double? = nil) {
         let segments = texteParlable(text)
         guard !segments.isEmpty else { return }
         arreterLaParole()
+        let expr = expressiveness ?? settings.voxtralExpressiveness
         if settings.tts == "voxtral", let key = apiKey, !key.isEmpty {
+            let usePCMStream = APIMode.override == nil
             speechTask = Task { @MainActor in
                 defer {
                     if !Task.isCancelled { speechTask = nil }
                 }
+                let client = APIMode.client(apiKey: key, model: settings.model)
+                if usePCMStream {
+                    var recuAudio = false
+                    do {
+                        for segment in segments {
+                            guard !Task.isCancelled else { return }
+                            try await client.voxtralSpeechStream(
+                                text: segment,
+                                voiceId: settings.voxtralVoice,
+                                expressiveness: expr
+                            ) { chunk in
+                                await MainActor.run {
+                                    guard !Task.isCancelled else { return }
+                                    recuAudio = true
+                                    self.lecteurPCM.ajouterPCM(chunk)
+                                }
+                            }
+                        }
+                        if recuAudio { return }
+                    } catch {
+                        guard !Task.isCancelled else { return }
+                        if recuAudio {
+                            lecteurPCM.arreter()
+                            return
+                        }
+                        // Repli silencieux sur l'endpoint MP3 puis voix Mac si le streaming échoue avant tout son.
+                    }
+                }
                 do {
-                    for segment in segments {
-                        let data = try await APIMode.client(apiKey: key, model: settings.model)
-                            .voxtralSpeech(text: segment, voiceId: settings.voxtralVoice)
+                    // Télécharge le segment 0 d'abord (évite tout appel inutile si stop() arrive pendant le 1er segment),
+                    // puis précharge N+1 en parallèle pendant que N joue.
+                    var nextTask: Task<Data, Error>?
+                    for idx in segments.indices {
+                        guard !Task.isCancelled else {
+                            nextTask?.cancel()
+                            return
+                        }
+                        let data: Data
+                        if let prefetched = nextTask {
+                            nextTask = nil
+                            data = try await prefetched.value
+                        } else {
+                            data = try await client.voxtralSpeech(text: segments[idx], voiceId: settings.voxtralVoice, expressiveness: expr)
+                        }
                         guard !Task.isCancelled else { return }
                         fileLecture.ajouter(data)
+                        if idx + 1 < segments.count {
+                            let segSuivant = segments[idx + 1]
+                            nextTask = Task {
+                                try await client.voxtralSpeech(text: segSuivant, voiceId: settings.voxtralVoice, expressiveness: expr)
+                            }
+                        }
                     }
                 } catch {
                     guard !Task.isCancelled else { return }
@@ -113,12 +162,14 @@ final class SpeechService {
     /// Démarre une file de synthèse progressive alimentée au fil du streaming LLM :
     /// la première phrase part en TTS dès qu'elle est reçue, sans attendre la fin du texte.
     @MainActor
-    func beginStreamingSpeak(settings: Settings, apiKey: String?) {
+    func beginStreamingSpeak(settings: Settings, apiKey: String?, expressiveness: Double? = nil) {
         arreterLaParole()
         var continuation: AsyncStream<String>.Continuation?
         let flux = AsyncStream<String> { continuation = $0 }
         self.streamContinuation = continuation
         let useVoxtral = settings.tts == "voxtral" && !(apiKey ?? "").isEmpty
+        let usePCMStream = useVoxtral && APIMode.override == nil
+        let expr = expressiveness ?? settings.voxtralExpressiveness
         speechTask = Task { @MainActor in
             defer {
                 if !Task.isCancelled {
@@ -129,9 +180,36 @@ final class SpeechService {
             for await segment in flux {
                 guard !Task.isCancelled else { return }
                 if useVoxtral, let key = apiKey {
+                    let client = APIMode.client(apiKey: key, model: settings.model)
+                    if usePCMStream {
+                        var recuAudio = false
+                        do {
+                            try await client.voxtralSpeechStream(
+                                text: segment,
+                                voiceId: settings.voxtralVoice,
+                                expressiveness: expr
+                            ) { chunk in
+                                await MainActor.run {
+                                    guard !Task.isCancelled else { return }
+                                    recuAudio = true
+                                    self.lecteurPCM.ajouterPCM(chunk)
+                                }
+                            }
+                            if recuAudio { continue }
+                        } catch {
+                            guard !Task.isCancelled else { return }
+                            if recuAudio {
+                                lecteurPCM.arreter()
+                                return
+                            }
+                        }
+                    }
                     do {
-                        let data = try await APIMode.client(apiKey: key, model: settings.model)
-                            .voxtralSpeech(text: segment, voiceId: settings.voxtralVoice)
+                        let data = try await client.voxtralSpeech(
+                            text: segment,
+                            voiceId: settings.voxtralVoice,
+                            expressiveness: expr
+                        )
                         guard !Task.isCancelled else { return }
                         fileLecture.ajouter(data)
                     } catch {
@@ -181,6 +259,76 @@ final class SpeechService {
         synth.stopSpeaking(at: .immediate)
         #endif
         fileLecture.arreter()
+        lecteurPCM.arreter()
+    }
+}
+
+/// Lecteur PCM 24 kHz mono en streaming continu via AVAudioEngine + AVAudioPlayerNode :
+/// démarre dès le premier paquet SSE Voxtral, enchaîne sans coupure et s'arrête instantanément.
+private final class LecteurPCMStream {
+    private let engine = AVAudioEngine()
+    private let playerNode = AVAudioPlayerNode()
+    private let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 24_000, channels: 1, interleaved: false)!
+    private var estConnecte = false
+    private var pendingBuffers = 0
+    private var octetEnAttente: UInt8?
+
+    var enCours: Bool {
+        pendingBuffers > 0
+    }
+
+    func ajouterPCM(_ rawChunk: Data) {
+        var bytes = rawChunk
+        if let carry = octetEnAttente {
+            var combined = Data([carry])
+            combined.append(bytes)
+            bytes = combined
+            octetEnAttente = nil
+        }
+        if bytes.count % 2 == 1 {
+            octetEnAttente = bytes.removeLast()
+        }
+        let sampleCount = bytes.count / 2
+        guard sampleCount > 0,
+              let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(sampleCount)),
+              let dest = buffer.floatChannelData?[0] else { return }
+        buffer.frameLength = AVAudioFrameCount(sampleCount)
+
+        bytes.withUnsafeBytes { ptr in
+            let int16Ptr = ptr.bindMemory(to: Int16.self)
+            for i in 0..<sampleCount {
+                dest[i] = Float(Int16(littleEndian: int16Ptr[i])) / 32768.0
+            }
+        }
+
+        if !estConnecte {
+            engine.attach(playerNode)
+            engine.connect(playerNode, to: engine.mainMixerNode, format: format)
+            estConnecte = true
+        }
+        if !engine.isRunning {
+            try? engine.start()
+        }
+        if !playerNode.isPlaying {
+            playerNode.play()
+        }
+
+        pendingBuffers += 1
+        playerNode.scheduleBuffer(buffer) { [weak self] in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.pendingBuffers = max(0, self.pendingBuffers - 1)
+            }
+        }
+    }
+
+    func arreter() {
+        octetEnAttente = nil
+        pendingBuffers = 0
+        playerNode.stop()
+        if engine.isRunning {
+            engine.stop()
+        }
     }
 }
 

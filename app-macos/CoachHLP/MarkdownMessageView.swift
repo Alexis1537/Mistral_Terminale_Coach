@@ -353,10 +353,7 @@ struct MarkdownMessageView: View {
             ForEach(blocks) { block in
                 switch block {
                 case .heading(_, let level, let title):
-                    Text(title)
-                        .displayFont(level <= 2 ? bodySize + 2.5 : bodySize + 1, .bold)
-                        .foregroundColor(AppTheme.ink)
-                        .padding(.top, 4)
+                    sectionHeadingView(title: title, level: level)
 
                 case .paragraph(_, let content):
                     Text(MarkdownBlockParser.inlineAttributed(content))
@@ -421,6 +418,38 @@ struct MarkdownMessageView: View {
             }
         }
         .textSelection(.enabled)
+    }
+
+    @ViewBuilder
+    private func sectionHeadingView(title: String, level: Int) -> some View {
+        let lower = title.lowercased()
+        let isPositive = lower.contains("fonctionne") || lower.contains("points forts") || lower.contains("réussi")
+        let isAnnotations = lower.contains("annotation") || lower.contains("professeur") || lower.contains("remarque")
+        let isPriority = lower.contains("priorité") || lower.contains("action") || lower.contains("prochaine")
+
+        if isPositive || isAnnotations || isPriority {
+            let tint: Color = isPositive ? AppTheme.ok : AppTheme.accentDark
+            let bg: Color = isPositive ? AppTheme.ok.opacity(0.11) : AppTheme.accentSoft.opacity(0.75)
+            let icon: String = isPositive ? "checkmark.circle.fill" : (isAnnotations ? "pencil.and.outline" : "flag.fill")
+            HStack(spacing: 7) {
+                Image(systemName: icon)
+                    .font(.system(size: 13.5, weight: .semibold))
+                    .foregroundColor(tint)
+                Text(title)
+                    .displayFont(bodySize + 0.5, .bold)
+                    .foregroundColor(tint)
+            }
+            .padding(.horizontal, 11)
+            .padding(.vertical, 5)
+            .background(bg)
+            .clipShape(Capsule())
+            .padding(.top, 6)
+        } else {
+            Text(title)
+                .displayFont(level <= 2 ? bodySize + 2.5 : bodySize + 1, .bold)
+                .foregroundColor(AppTheme.ink)
+                .padding(.top, 4)
+        }
     }
 }
 

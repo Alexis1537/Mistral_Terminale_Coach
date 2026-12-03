@@ -328,21 +328,57 @@ struct MistralClient {
         let input: String
         let voice_id: String
         let response_format: String
+        let stream: Bool?
+        let expressiveness: Double?
     }
 
     private struct TTSResponse: Decodable {
         let audio_data: String
     }
 
+    private struct TTSStreamDelta: Decodable {
+        let audio_data: String?
+    }
+
+    /// Extrait un morceau audio PCM (base64) depuis une ligne SSE `data: {...}` de Voxtral TTS.
+    static func parseSpeechStreamChunk(line: String) -> Data? {
+        let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.hasPrefix("data:") else { return nil }
+        let payload = trimmed.dropFirst(5).trimmingCharacters(in: .whitespaces)
+        guard !payload.isEmpty, payload != "[DONE]",
+              let jsonData = payload.data(using: .utf8),
+              let decoded = try? JSONDecoder().decode(TTSStreamDelta.self, from: jsonData),
+              let b64 = decoded.audio_data, !b64.isEmpty,
+              let audio = Data(base64Encoded: b64), !audio.isEmpty else {
+            return nil
+        }
+        return audio
+    }
+
     func voxtralSpeech(text: String, voiceId: String) async throws -> Data {
+        try await voxtralSpeech(text: text, voiceId: voiceId, expressiveness: nil)
+    }
+
+    func voxtralSpeech(text: String, voiceId: String, expressiveness: Double?) async throws -> Data {
+        do {
+            return try await callVoxtralSpeechMP3(text: text, voiceId: voiceId, expressiveness: expressiveness)
+        } catch MistralError.http(let code, _) where (code == 400 || code == 422) && expressiveness != nil {
+            return try await callVoxtralSpeechMP3(text: text, voiceId: voiceId, expressiveness: nil)
+        }
+    }
+
+    private func callVoxtralSpeechMP3(text: String, voiceId: String, expressiveness: Double?) async throws -> Data {
         let body = TTSRequest(
             model: VOXTRAL_TTS_MODEL,
             input: text,
             voice_id: voiceId,
-            response_format: "mp3"
+            response_format: "mp3",
+            stream: nil,
+            expressiveness: expressiveness
         )
         var request = URLRequest(url: URL(string: "https://api.mistral.ai/v1/audio/speech")!)
         request.httpMethod = "POST"
+        request.timeoutInterval = 45
         request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try JSONEncoder().encode(body)
@@ -358,6 +394,74 @@ struct MistralClient {
         }
         return audio
     }
+
+    /// Streaming Voxtral TTS 3 en PCM 24 kHz mono via SSE (`speech.audio.delta`) pour réduire
+    /// fortement la latence au premier son et enchaîner sans coupure dans AVAudioEngine.
+    func voxtralSpeechStream(
+        text: String,
+        voiceId: String,
+        expressiveness: Double?,
+        onChunk: @escaping @Sendable (Data) async -> Void
+    ) async throws {
+        do {
+            try await callVoxtralSpeechStreamPCM(
+                text: text,
+                voiceId: voiceId,
+                expressiveness: expressiveness,
+                onChunk: onChunk
+            )
+        } catch MistralError.http(let code, _) where (code == 400 || code == 422) && expressiveness != nil {
+            try await callVoxtralSpeechStreamPCM(
+                text: text,
+                voiceId: voiceId,
+                expressiveness: nil,
+                onChunk: onChunk
+            )
+        }
+    }
+
+    private func callVoxtralSpeechStreamPCM(
+        text: String,
+        voiceId: String,
+        expressiveness: Double?,
+        onChunk: @escaping @Sendable (Data) async -> Void
+    ) async throws {
+        let body = TTSRequest(
+            model: VOXTRAL_TTS_MODEL,
+            input: text,
+            voice_id: voiceId,
+            response_format: "pcm",
+            stream: true,
+            expressiveness: expressiveness
+        )
+        var request = URLRequest(url: URL(string: "https://api.mistral.ai/v1/audio/speech")!)
+        request.httpMethod = "POST"
+        request.timeoutInterval = 45
+        request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
+        request.httpBody = try JSONEncoder().encode(body)
+
+        let (bytes, response) = try await URLSession.shared.bytes(for: request)
+        guard let http = response as? HTTPURLResponse else {
+            throw MistralError.http(-1, "réponse invalide")
+        }
+        guard http.statusCode == 200 else {
+            var errData = Data()
+            for try await b in bytes {
+                errData.append(b)
+                if errData.count >= 180 { break }
+            }
+            let text = String(data: errData, encoding: .utf8) ?? ""
+            throw MistralError.http(http.statusCode, text)
+        }
+
+        for try await line in bytes.lines {
+            if let chunk = Self.parseSpeechStreamChunk(line: line) {
+                await onChunk(chunk)
+            }
+        }
+    }
 }
 
 // Testabilité : derrière ce protocol, l'app parle à l'API Mistral ; les tests
@@ -370,6 +474,8 @@ protocol CoachAPI {
     func ocrDocumentURL(_ url: String) async throws -> String
     func decipherMarkedHomework(pageJPEGs: [Data], ocrDraft: String, startingPage: Int) async throws -> String
     func voxtralSpeech(text: String, voiceId: String) async throws -> Data
+    func voxtralSpeech(text: String, voiceId: String, expressiveness: Double?) async throws -> Data
+    func voxtralSpeechStream(text: String, voiceId: String, expressiveness: Double?, onChunk: @escaping @Sendable (Data) async -> Void) async throws
 }
 
 extension CoachAPI {
@@ -381,6 +487,15 @@ extension CoachAPI {
 
     func decipherMarkedHomework(pageJPEGs: [Data], ocrDraft: String, startingPage: Int) async throws -> String {
         ""
+    }
+
+    func voxtralSpeech(text: String, voiceId: String, expressiveness: Double?) async throws -> Data {
+        try await voxtralSpeech(text: text, voiceId: voiceId)
+    }
+
+    func voxtralSpeechStream(text: String, voiceId: String, expressiveness: Double?, onChunk: @escaping @Sendable (Data) async -> Void) async throws {
+        let data = try await voxtralSpeech(text: text, voiceId: voiceId, expressiveness: expressiveness)
+        if !data.isEmpty { await onChunk(data) }
     }
 }
 

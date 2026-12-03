@@ -1359,6 +1359,80 @@ final class CoachHLPTests: XCTestCase {
             flagship
         )
     }
+
+    // MARK: - Voix expressive Voxtral 3, humeur situationnelle, personnalité et bulle optimiste
+
+    func testDetecteurHumeurEleveEtExpressiviteVoxtral() {
+        let frustre = DetecteurHumeurEleve.detecter(dans: "J'en ai marre, je comprends rien à Kant !")
+        XCTAssertEqual(frustre, .decouragement)
+        XCTAssertNotNil(frustre.promptHint)
+        XCTAssertGreaterThan(frustre.expressiveness(base: 1.55), 1.55)
+
+        let declic = DetecteurHumeurEleve.detecter(dans: "Ah oui trop bien, j'ai compris maintenant !")
+        XCTAssertEqual(declic, .reussite)
+        XCTAssertNotNil(declic.promptHint)
+
+        let doute = DetecteurHumeurEleve.detecter(dans: "J'hésite un peu sur cette idée…")
+        XCTAssertEqual(doute, .hesitation)
+
+        let neutre = DetecteurHumeurEleve.detecter(dans: "Quels sont les thèmes du programme ?")
+        XCTAssertEqual(neutre, .neutre)
+        XCTAssertNil(neutre.promptHint)
+    }
+
+    func testPersonnaliteCoachPersisteEtPreserveRegleAntiComplaisance() throws {
+        let ancienJSON = #"{"confort":false,"tts":"voxtral","voxtralVoice":"voice_592","voiceName":"","rate":0.95,"mode":"vocal","model":"mistral-large-4-0","ocr":"auto","theme":"Les expressions de la sensibilité"}"#
+        let dec = try JSONDecoder().decode(Settings.self, from: Data(ancienJSON.utf8))
+        XCTAssertEqual(dec.personality, .equilibre)
+        XCTAssertEqual(dec.voxtralExpressiveness, 1.55, accuracy: 0.01)
+
+        for p in CoachPersonality.allCases {
+            XCTAssertFalse(p.promptDirective.isEmpty)
+            XCTAssertFalse(p.testSamplePhrase.isEmpty)
+        }
+        XCTAssertTrue(CoachPersonality.chaleureux.promptDirective.contains("règle 13"))
+    }
+
+    func testParseSpeechStreamChunkDecodeAudioBase64SSE() {
+        let sampleBytes = Data([0x01, 0x02, 0x03, 0x04])
+        let b64 = sampleBytes.base64EncodedString()
+        let line = "data: {\"audio_data\":\"\(b64)\"}"
+        XCTAssertEqual(MistralClient.parseSpeechStreamChunk(line: line), sampleBytes)
+        XCTAssertNil(MistralClient.parseSpeechStreamChunk(line: "data: [DONE]"))
+        XCTAssertNil(MistralClient.parseSpeechStreamChunk(line: "event: speech.audio.delta"))
+    }
+
+    @MainActor
+    func testSubmitPendingHomeworkAfficheImmediatementLaQuestionEtLesPagesSansDoublon() async {
+        let fake = FakeCoachAPI()
+        fake.ocrReply = "Texte de la copie."
+        fake.handwritingReply = "[Page 1] → « confus »"
+        fake.chatReply = "Voici ta synthèse."
+        APIMode.override = fake
+        defer { APIMode.override = nil }
+
+        let suiteName = "coachhlp.tests.optimistic." + UUID().uuidString
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let store = AppStore(defaults: defaults)
+        store.settings.mode = "texte"
+        let p1 = DocumentPackager.extractPages(from: makeSyntheticPNG(width: 240, height: 320, red: 0.9), label: "P1")
+        let p2 = DocumentPackager.extractPages(from: makeSyntheticPNG(width: 240, height: 320, red: 0.85), label: "P2")
+        store.pendingHomeworkPages = p1 + p2
+
+        let ok = await store.submitPendingHomework(userNote: "Regarde surtout ma conclusion")
+        XCTAssertTrue(ok)
+        for _ in 0..<40 where store.chatSending {
+            try? await Task.sleep(nanoseconds: 25_000_000)
+        }
+
+        let userMessages = store.chat.filter { $0.role == .user }
+        XCTAssertEqual(userMessages.count, 1, "Un seul message utilisateur doit apparaître (pas de doublon optimiste)")
+        XCTAssertTrue(userMessages[0].text.contains("Regarde surtout ma conclusion"))
+        XCTAssertTrue(userMessages[0].text.contains("2 pages"))
+        XCTAssertTrue(store.pendingHomeworkPages.isEmpty)
+    }
 }
 
 final class StoreTests: XCTestCase {

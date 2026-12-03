@@ -155,7 +155,8 @@ final class AppStore {
     }
 
     /// Empaquette `pendingHomeworkPages` en un seul PDF, lance Mistral OCR + Vision manuscrit,
-    /// puis envoie le tout au Coach (utilisé aussi bien depuis le bouton Envoyer que depuis la voix).
+    /// puis envoie le tout au Coach. Affiche IMMÉDIATEMENT la bulle utilisateur (question + pages
+    /// envoyées) dès le clic sur Envoyer pour que ce qu'elle a écrit ou dicté ne disparaisse jamais.
     @MainActor
     @discardableResult
     func submitPendingHomework(
@@ -165,9 +166,24 @@ final class AppStore {
     ) async -> Bool {
         guard !pendingHomeworkPages.isEmpty, !isProcessingHomework else { return false }
         let pagesToProcess = pendingHomeworkPages
+        let pageCount = pagesToProcess.count
+        let pagesLabel = "\(pageCount) page\(pageCount > 1 ? "s" : "")"
+        let trimmedNote = userNote.trimmingCharacters(in: .whitespacesAndNewlines)
+        let displayHeader = trimmedNote.isEmpty
+            ? "Peux-tu analyser ce devoir corrigé (\(pagesLabel)) et les annotations de mon professeur ?"
+            : trimmedNote
+
+        // Bulle utilisateur immédiate (optimiste) + libération du champ de saisie.
+        let optimisticMessage = ChatMessage(
+            role: .user,
+            text: "\(displayHeader)\n\n(✓ \(pagesLabel) envoyée\(pageCount > 1 ? "s" : "") — lecture Mistral en cours…)"
+        )
+        chat.append(optimisticMessage)
+        saveChat()
+        pendingHomeworkPages = []
         homeworkWarningMessage = ""
         isProcessingHomework = true
-        homeworkProcessingMessage = "Assemblage de \(pagesToProcess.count) page\(pagesToProcess.count > 1 ? "s" : "") en un document…"
+        homeworkProcessingMessage = "Assemblage de \(pagesLabel) en un document…"
 
         let packaged = await Task.detached(priority: .userInitiated) {
             DocumentPackager.package(pages: pagesToProcess)
@@ -177,6 +193,9 @@ final class AppStore {
             isProcessingHomework = false
             homeworkProcessingMessage = ""
             homeworkWarningMessage = "Impossible d'assembler les pages en document PDF."
+            chat.removeAll { $0.id == optimisticMessage.id }
+            saveChat()
+            pendingHomeworkPages = pagesToProcess
             return false
         }
 
@@ -197,23 +216,32 @@ final class AppStore {
         homeworkProcessingMessage = ""
         guard ocrResult.hasContent else {
             homeworkWarningMessage = ocrResult.warning ?? "Aucun texte n'a pu être lu sur ces pages. Vérifie la netteté des photos."
+            chat.removeAll { $0.id == optimisticMessage.id }
+            saveChat()
+            pendingHomeworkPages = pagesToProcess
             return false
         }
         if let warn = ocrResult.warning {
             homeworkWarningMessage = warn
         }
-        pendingHomeworkPages = []
-        sendHomework(userNote: userNote, ocrResult: ocrResult, fromVoiceLoop: fromVoiceLoop, shouldSpeak: shouldSpeak)
+        sendHomework(
+            userNote: userNote,
+            ocrResult: ocrResult,
+            fromVoiceLoop: fromVoiceLoop,
+            existingUserMessageID: optimisticMessage.id,
+            shouldSpeak: shouldSpeak
+        )
         return true
     }
 
     /// Envoie un devoir corrigé multi-pages (ou un document importé) directement au Coach :
-    /// affiche une bulle utilisateur concise et transmet au modèle le texte OCR + les annotations
-    /// manuscrites déchiffrées avec une consigne de coaching claire et progressive.
+    /// affiche (ou met à jour) une bulle utilisateur concise et transmet au modèle le texte OCR +
+    /// les annotations manuscrites déchiffrées avec une consigne de synthèse exécutive + cartes [CHOIX].
     func sendHomework(
         userNote: String,
         ocrResult: MultiPageOCRResult,
         fromVoiceLoop: Bool = false,
+        existingUserMessageID: UUID? = nil,
         shouldSpeak: @escaping () -> Bool = { true }
     ) {
         let trimmedNote = userNote.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -221,7 +249,7 @@ final class AppStore {
         let displayHeader = trimmedNote.isEmpty
             ? "Peux-tu analyser ce devoir corrigé (\(pagesLabel)) et les annotations de mon professeur ?"
             : trimmedNote
-        let meta = "Devoir corrigé · \(pagesLabel) · \(ocrResult.engine.rawValue)"
+        let meta = "✓ \(pagesLabel) envoyée\(ocrResult.pageCount > 1 ? "s" : "") · \(ocrResult.engine.rawValue)"
 
         let coachingGuide = """
         \(displayHeader)
@@ -239,9 +267,10 @@ final class AppStore {
         """
         sendChat(
             coachingGuide,
-            pieceJointe: (nom: meta, texte: ocrResult.combinedForCoach),
+            pieceJointe: (nom: "Devoir corrigé · \(pagesLabel) · \(ocrResult.engine.rawValue)", texte: ocrResult.combinedForCoach),
             fromVoiceLoop: fromVoiceLoop,
             displayOverride: "\(displayHeader)\n\n(\(meta))",
+            existingUserMessageID: existingUserMessageID,
             shouldSpeak: shouldSpeak
         )
     }
@@ -281,7 +310,7 @@ final class AppStore {
         return "mistral-small-latest"
     }
 
-    func sendChat(_ text: String, pieceJointe: (nom: String, texte: String)? = nil, instructionSysteme: Bool = false, fromVoiceLoop: Bool = false, displayOverride: String? = nil, shouldSpeak: @escaping () -> Bool = { true }) {
+    func sendChat(_ text: String, pieceJointe: (nom: String, texte: String)? = nil, instructionSysteme: Bool = false, fromVoiceLoop: Bool = false, displayOverride: String? = nil, existingUserMessageID: UUID? = nil, shouldSpeak: @escaping () -> Bool = { true }) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         var apiText = trimmed
         var display = trimmed
@@ -298,7 +327,11 @@ final class AppStore {
             speech.stop()
             voice.suspendForExternalSend()
         }
-        chat.append(ChatMessage(role: .user, text: display, estInstruction: instructionSysteme))
+        if let existingID = existingUserMessageID, let idx = chat.firstIndex(where: { $0.id == existingID }) {
+            chat[idx].text = display
+        } else {
+            chat.append(ChatMessage(role: .user, text: display, estInstruction: instructionSysteme))
+        }
         saveChat()
         chatError = ""
         lastPromptForCopy = ""
@@ -320,6 +353,8 @@ final class AppStore {
         lastAckLatencyMs = nil
         lastFirstAdviceLatencyMs = nil
         lastEvidenceBundle = nil
+        let mood = DetecteurHumeurEleve.detecter(dans: trimmed)
+        let turnExpressiveness = mood.expressiveness(base: settings.voxtralExpressiveness)
         let tourDebut = Date()
         Task {
             @MainActor final class EtatFlux {
@@ -349,7 +384,7 @@ final class AppStore {
                         if self.settings.mode == "vocal", shouldSpeak() {
                             let phrase = EvidenceLookupService.phraseAttente(pour: apiText, dernierePhrase: self.dernierePhraseAttente)
                             self.dernierePhraseAttente = phrase
-                            self.speech.beginStreamingSpeak(settings: self.settings, apiKey: key)
+                            self.speech.beginStreamingSpeak(settings: self.settings, apiKey: key, expressiveness: turnExpressiveness)
                             self.speech.enqueueStreamingSegment(phrase)
                             etat.paroleDemarree = true
                             self.lastAckLatencyMs = Int(Date().timeIntervalSince(tourDebut) * 1000)
@@ -371,11 +406,26 @@ final class AppStore {
                         guard !Task.isCancelled, !etat.premierConseilEnregistre, !etat.paroleDemarree,
                               self.settings.mode == "vocal", shouldSpeak() else { return }
                         self.dernierePhraseAttente = plan.phrase
-                        self.speech.beginStreamingSpeak(settings: self.settings, apiKey: key)
+                        self.speech.beginStreamingSpeak(settings: self.settings, apiKey: key, expressiveness: turnExpressiveness)
                         self.speech.enqueueStreamingSegment(plan.phrase)
                         etat.paroleDemarree = true
                         self.lastAckLatencyMs = Int(Date().timeIntervalSince(tourDebut) * 1000)
                     }
+                }
+
+                // Personnalité du coach (si différente du défaut) + style oral naturel (mode vocal) + empathie situationnelle.
+                var directivesTon: [String] = []
+                if settings.personality != .equilibre {
+                    directivesTon.append(settings.personality.promptDirective)
+                }
+                if settings.mode == "vocal" {
+                    directivesTon.append(VOCAL_STYLE_PROMPT)
+                }
+                if let moodHint = mood.promptHint {
+                    directivesTon.append(moodHint)
+                }
+                if !directivesTon.isEmpty {
+                    history.append(ChatMessage(role: .user, text: "[Direction de ton]\n" + directivesTon.joined(separator: "\n")))
                 }
 
                 // Contexte manuel HLP renseigné par l'élève dans Réglages (évite au coach de deviner).
@@ -411,7 +461,7 @@ final class AppStore {
                                     self.lastFirstAdviceLatencyMs = Int(Date().timeIntervalSince(tourDebut) * 1000)
                                 }
                                 if !etat.paroleDemarree {
-                                    self.speech.beginStreamingSpeak(settings: self.settings, apiKey: key)
+                                    self.speech.beginStreamingSpeak(settings: self.settings, apiKey: key, expressiveness: turnExpressiveness)
                                     etat.paroleDemarree = true
                                 }
                                 for phrase in phrases {
@@ -444,7 +494,7 @@ final class AppStore {
                         let fin = etat.decoupeur.terminer()
                         if !fin.isEmpty {
                             if !etat.paroleDemarree {
-                                speech.beginStreamingSpeak(settings: settings, apiKey: key)
+                                speech.beginStreamingSpeak(settings: settings, apiKey: key, expressiveness: turnExpressiveness)
                                 etat.paroleDemarree = true
                             }
                             for phrase in fin {
