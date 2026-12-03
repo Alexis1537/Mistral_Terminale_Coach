@@ -7,6 +7,8 @@ import AppKit
 
 struct CoachView: View {
     @Environment(AppStore.self) var store: AppStore
+    /// Action optionnelle affichant un bouton `✕` en haut à droite pour revenir à la grille de widgets (#59).
+    var onCollapseToWidgets: (() -> Void)? = nil
     @State private var input = ""
     @State private var copiedPrompt = false
     @State private var copiedMessageID: UUID?
@@ -647,6 +649,24 @@ struct CoachView: View {
                 }
                 .buttonStyle(.plain)
                 .help("Démarrer une nouvelle conversation (celle-ci reste dans l'Historique)")
+            }
+
+            if let onCollapseToWidgets {
+                Button {
+                    onCollapseToWidgets()
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundColor(AppTheme.ink)
+                        .frame(width: 30, height: 30)
+                        .background(Color.white.opacity(0.95))
+                        .overlay(Circle().stroke(AppTheme.line, lineWidth: 1.2))
+                        .clipShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .help("Revenir à la grille de widgets")
+                .accessibilityLabel("Fermer le Coach et revenir aux widgets")
+                .accessibilityIdentifier("coachCollapseToWidgets")
             }
         }
         .padding(.horizontal, 20)

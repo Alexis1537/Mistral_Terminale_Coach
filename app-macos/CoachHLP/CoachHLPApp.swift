@@ -36,8 +36,6 @@ struct CoachHLPApp: App {
 
 enum Onglet: String, CaseIterable, Identifiable, Hashable {
     case accueil = "Accueil"
-    case coach = "Coach"
-    case session = "Session"
     case ressources = "Ressources"
     case reglages = "Réglages"
 
@@ -46,8 +44,6 @@ enum Onglet: String, CaseIterable, Identifiable, Hashable {
     var icon: String {
         switch self {
         case .accueil: return "house.fill"
-        case .coach: return "bubble.left.and.bubble.right"
-        case .session: return "timer"
         case .ressources: return "books.vertical"
         case .reglages: return "gearshape"
         }
@@ -99,7 +95,8 @@ struct ContentView: View {
             if store.reward.isPresented {
                 RewardView(message: store.reward.message) {
                     store.reward.dismiss()
-                    navigate(.session)
+                    store.openWidget(.session)
+                    navigate(.accueil)
                 }
             }
         }
@@ -158,20 +155,49 @@ struct ContentView: View {
     private var navigation: some View {
         #if os(macOS)
         NavigationSplitView {
-            List(Onglet.allCases, selection: $selection) { onglet in
-                HStack {
-                    Label(onglet.rawValue, systemImage: onglet.icon)
-                    if onglet == .reglages && updater.hasAvailableUpdate {
-                        Spacer()
-                        Circle()
-                            .fill(Color.red)
-                            .frame(width: 8, height: 8)
-                            .accessibilityLabel("Mise à jour disponible")
+            VStack(spacing: 0) {
+                List(Onglet.allCases, selection: $selection) { onglet in
+                    HStack {
+                        Label(onglet.rawValue, systemImage: onglet.icon)
+                        if onglet == .reglages && updater.hasAvailableUpdate {
+                            Spacer()
+                            Circle()
+                                .fill(Color.red)
+                                .frame(width: 8, height: 8)
+                                .accessibilityLabel("Mise à jour disponible")
+                        }
                     }
+                    .tag(onglet)
                 }
-                .tag(onglet)
+                .listStyle(.sidebar)
+
+                // Pilule minuteur actif quand un bloc 45 min tourne en arrière-plan (#59)
+                if store.sessionTimer.running {
+                    Button {
+                        store.openWidget(.session)
+                        selection = .accueil
+                    } label: {
+                        HStack(spacing: 7) {
+                            Circle()
+                                .fill(Color(hex: 0x16a34a))
+                                .frame(width: 8, height: 8)
+                            Text("Bloc : \(fmtTime(store.sessionTimer.remaining))")
+                                .font(.caption.weight(.bold))
+                                .foregroundColor(AppTheme.accentDark)
+                                .monospacedDigit()
+                            Spacer()
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 9)
+                        .background(AppTheme.accentSoft)
+                        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(AppTheme.accent.opacity(0.35), lineWidth: 1))
+                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                    .padding(10)
+                    .help("Revenir au bloc de 45 minutes en cours")
+                }
             }
-            .listStyle(.sidebar)
             .navigationTitle("Coach HLP — Terminale")
         } detail: {
             content(for: selection ?? .accueil)
@@ -196,9 +222,6 @@ struct ContentView: View {
             if onglet == .accueil {
                 HomeBentoView(navigate: navigate)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if onglet == .coach {
-                CoachView()
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
@@ -209,8 +232,11 @@ struct ContentView: View {
                                 Text("Conversation vocale active (\(store.voice.state.label))")
                                     .font(.footnote.weight(.medium))
                                 Spacer()
-                                Button("Aller au Coach") { navigate(.coach) }
-                                    .secondaryButton()
+                                Button("Aller au Coach") {
+                                    store.openWidget(.coach)
+                                    navigate(.accueil)
+                                }
+                                .secondaryButton()
                                 Button("Arrêter") { store.voice.stop() }
                                     .secondaryButton(AppTheme.warn)
                             }
@@ -245,8 +271,6 @@ struct ContentView: View {
     private func destination(for onglet: Onglet) -> some View {
         switch onglet {
         case .accueil: HomeBentoView(navigate: navigate)
-        case .coach: CoachView()
-        case .session: SessionView(navigate: navigate)
         case .ressources: RessourcesHubView(navigate: navigate)
         case .reglages: ReglagesView()
         }

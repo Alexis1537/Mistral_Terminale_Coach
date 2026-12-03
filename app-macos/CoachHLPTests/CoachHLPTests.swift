@@ -8,8 +8,8 @@ import UniformTypeIdentifiers
 
 final class CoachHLPTests: XCTestCase {
 
-    func testLesCinqOngletsSontDefinisSansDoublon() {
-        XCTAssertEqual(Onglet.allCases.count, 5)
+    func testLesTroisOngletsSontDefinisSansDoublon() {
+        XCTAssertEqual(Onglet.allCases.count, 3)
         XCTAssertEqual(Set(Onglet.allCases.map(\.rawValue)).count, Onglet.allCases.count)
     }
 
@@ -1726,4 +1726,38 @@ final class StoreTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: fileURL.path))
     }
     #endif
+
+    func testProgressionSepareNotesLyceeEtScoresQuizEntrainement() {
+        let store = AppStore(defaults: suite)
+        store.recordHomework(HomeworkRecord(
+            date: Date(),
+            title: "Devoir 1",
+            grade: 9.0,
+            pageCount: 3,
+            summary: "Annotations prof",
+            conversationID: nil
+        ))
+        store.recordHomework(HomeworkRecord(
+            date: Date(),
+            title: "Devoir 2",
+            grade: 12.0,
+            pageCount: 3,
+            summary: "En progrès",
+            conversationID: nil
+        ))
+        store.addSession(objectif: "Quiz", competence: "Problématiser", note: 14.0, bilan: "Bien")
+        store.addSession(objectif: "Plan", competence: "Argumenter", note: 15.0, bilan: "Solide")
+
+        XCTAssertEqual(store.schoolGrades.count, 2)
+        XCTAssertEqual(store.practiceGrades.count, 2)
+        XCTAssertEqual(store.schoolAverage ?? -1, 10.5, accuracy: 0.001)
+        XCTAssertEqual(store.practiceAverage ?? -1, 14.5, accuracy: 0.001)
+
+        // Vérifie aussi l'ouverture/fermeture des widgets extensibles (#59)
+        XCTAssertNil(store.expandedWidget)
+        store.openWidget(.coach)
+        XCTAssertEqual(store.expandedWidget, .coach)
+        store.openWidget(nil)
+        XCTAssertNil(store.expandedWidget)
+    }
 }

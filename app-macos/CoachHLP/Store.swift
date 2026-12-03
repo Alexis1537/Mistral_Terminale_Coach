@@ -10,6 +10,10 @@ final class AppStore {
     var homeworkRecords: [HomeworkRecord]
     var coachObservation: CoachObservation?
     var isRefreshingObservation = false
+    /// Widget actuellement agrandi in situ sur la page d'Accueil (#59).
+    var expandedWidget: HomeWidgetID? = nil
+    /// Minuteur partagé du Bloc 45 min : continue de tourner en arrière-plan quand le widget est réduit.
+    let sessionTimer = SessionTimer()
     var planning: [Int: DayPlan]
     var checklist: [Bool]
     var settings: Settings
@@ -437,16 +441,46 @@ final class AppStore {
         }
     }
 
-    /// Toutes les notes chronologiques (devoirs importés + sessions notées) pour le graphique Progression.
+    /// Ouvre un widget précis de l'Accueil en mode étendu (utilisé par les liens Ressources/Manuels/Barre latérale).
+    func openWidget(_ widget: HomeWidgetID?) {
+        expandedWidget = widget
+    }
+
+    /// Notes scolaires officielles (copies / contrôles du lycée importés dans le Coach) — distinctes des quiz (#59).
+    var schoolGrades: [(date: Date, grade: Double, label: String)] {
+        homeworkRecords
+            .compactMap { h -> (Date, Double, String)? in
+                guard let g = h.grade else { return nil }
+                return (h.date, g, h.title)
+            }
+            .sorted { $0.0 < $1.0 }
+    }
+
+    /// Scores d'entraînement & auto-évaluations (sessions 45 min & quiz Coach) — distincts des notes du lycée (#59).
+    var practiceGrades: [(date: Date, grade: Double, label: String)] {
+        sessions
+            .compactMap { s -> (Date, Double, String)? in
+                guard let n = s.note else { return nil }
+                return (s.date, n, s.competence)
+            }
+            .sorted { $0.0 < $1.0 }
+    }
+
+    var schoolAverage: Double? {
+        let g = schoolGrades.map(\.grade)
+        guard !g.isEmpty else { return nil }
+        return g.reduce(0, +) / Double(g.count)
+    }
+
+    var practiceAverage: Double? {
+        let g = practiceGrades.map(\.grade)
+        guard !g.isEmpty else { return nil }
+        return g.reduce(0, +) / Double(g.count)
+    }
+
+    /// Toutes les notes chronologiques (devoirs importés + sessions notées) pour rétrocompatibilité.
     var allProgressionGrades: [(date: Date, grade: Double, label: String)] {
-        var pts: [(Date, Double, String)] = []
-        for s in sessions {
-            if let n = s.note { pts.append((s.date, n, s.competence)) }
-        }
-        for h in homeworkRecords {
-            if let n = h.grade { pts.append((h.date, n, h.title)) }
-        }
-        return pts.sorted { $0.0 < $1.0 }
+        (schoolGrades + practiceGrades).sorted { $0.0 < $1.0 }
     }
 
     /// Analyse macro / tendances & causes racines à travers tous les devoirs, sessions et échanges (#53).

@@ -158,6 +158,22 @@ if [[ -n "$SPARKLE_BIN" && -x "$SPARKLE_BIN/generate_appcast" ]]; then
     echo "ERROR: appcast.xml is missing sparkle:edSignature! Check SUPublicEDKey & Keychain." >&2
     exit 1
   fi
+  if [[ -n "${RELEASE_NOTES_HTML:-}" && -f "${RELEASE_NOTES_HTML}" ]]; then
+    echo "    Embedding HTML release notes into appcast.xml from $RELEASE_NOTES_HTML..."
+    python3 - "$DIST/appcast.xml" "$RELEASE_NOTES_HTML" <<'PY'
+import sys
+appcast_path, notes_path = sys.argv[1], sys.argv[2]
+xml = open(appcast_path, encoding="utf-8").read()
+notes = open(notes_path, encoding="utf-8").read().strip()
+block = f"\n            <description><![CDATA[\n{notes}\n            ]]></description>"
+if "<description>" in xml:
+    import re
+    xml = re.sub(r"<description>[\s\S]*?</description>", block.strip(), xml, count=1)
+else:
+    xml = xml.replace("<enclosure ", block + "\n            <enclosure ", 1)
+open(appcast_path, "w", encoding="utf-8").write(xml)
+PY
+  fi
 else
   echo "6/6 Sparkle CLI tools not found in $DERIVED/SourcePackages/artifacts — skipping appcast signing."
 fi

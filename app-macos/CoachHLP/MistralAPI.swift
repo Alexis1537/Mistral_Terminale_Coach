@@ -500,6 +500,7 @@ enum APIMode {
 
 #if DEBUG
 final class FakeCoachAPI: CoachAPI {
+    private let lock = NSLock()
     var chatReply = "Réponse fictive du coach (test)."
     var ocrReply = "Texte extrait fictif (test OCR)."
     var handwritingReply = ""
@@ -512,13 +513,13 @@ final class FakeCoachAPI: CoachAPI {
     var dernierVisionPageCount: Int = 0
 
     func chat(messages: [ChatMessage]) async throws -> String {
-        derniersMessages = messages
+        lock.withLock { derniersMessages = messages }
         if failChat { throw MistralError.http(500, "{\"detail\":\"échec simulé\"}") }
         return chatReply
     }
     func checkKey() async throws -> Bool { true }
     func ocrDocument(data: Data) async throws -> String {
-        dernierOCRData = data
+        lock.withLock { dernierOCRData = data }
         if failOCR { throw MistralError.http(500, "{\"detail\":\"OCR simulé en échec\"}") }
         return ocrReply
     }
@@ -526,7 +527,7 @@ final class FakeCoachAPI: CoachAPI {
         try await ocrDocument(data: Data())
     }
     func decipherMarkedHomework(pageJPEGs: [Data], ocrDraft: String, startingPage: Int) async throws -> String {
-        dernierVisionPageCount += pageJPEGs.count
+        lock.withLock { dernierVisionPageCount += pageJPEGs.count }
         if failHandwriting { throw MistralError.http(500, "{\"detail\":\"Vision simulé en échec\"}") }
         return handwritingReply
     }

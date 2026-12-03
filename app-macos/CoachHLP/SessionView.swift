@@ -41,6 +41,13 @@ final class SessionTimer {
         remaining = phase.duree
     }
 
+    func selectPhase(_ index: Int) {
+        guard Phase.allCases.indices.contains(index) else { return }
+        pause()
+        phaseIndex = index
+        remaining = phase.duree
+    }
+
     func reset() {
         pause()
         phaseIndex = 0
@@ -102,7 +109,8 @@ struct SessionView: View {
                         .cornerRadius(999)
                     }
                     Button {
-                        navigate(.coach)
+                        store.openWidget(.coach)
+                        navigate(.accueil)
                     } label: {
                         Label("Discuter avec mon coach", systemImage: "mic.fill")
                             .displayFont(16, .bold)

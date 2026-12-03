@@ -81,7 +81,7 @@ struct RessourcesView: View {
                                 .font(.caption)
                         }
                         Button("Envoyer au Coach avec cette source") {
-                            navigate(.coach)
+                            store.openWidget(.coach); navigate(.accueil)
                             store.sendChat("Peux-tu m'expliquer « \(r.titre) » en t'appuyant sur cette source : \(r.url) ? Cite-la (règle des 2 sources : recoupe avec le BO/éduscol si c'est un fait de programme).")
                         }
                         .secondaryButton()
@@ -155,7 +155,7 @@ struct RessourcesView: View {
                 let extrait = String(texte.prefix(12000))
                 await MainActor.run {
                     gallicaBusy = false
-                    navigate(.coach)
+                    store.openWidget(.coach); navigate(.accueil)
                     store.sendChat("Voici le texte brut Gallica de « \(r.titre) » (\(urlTexte)) :\n\n\(extrait)\n\nPeux-tu m'en faire une analyse HLP (problématique, plan possible, citations exploitables) en citant cette source et en recoupant avec le BO/éduscol si pertinent ?")
                 }
             } catch {
@@ -182,7 +182,7 @@ struct RessourcesView: View {
                 let extrait = String(markdown.prefix(12000))
                 await MainActor.run {
                     gallicaBusy = false
-                    navigate(.coach)
+                    store.openWidget(.coach); navigate(.accueil)
                     store.sendChat("Voici le contenu OCR (Mistral OCR, \(MISTRAL_OCR_MODEL)) du PDF Gallica de « \(r.titre) » (\(urlPdf)) :\n\n\(extrait)\n\nPeux-tu m'en faire une analyse HLP (problématique, plan possible, citations exploitables) en citant cette source ?")
                 }
             } catch {

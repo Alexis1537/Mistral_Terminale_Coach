@@ -119,7 +119,8 @@ struct PhotosManuelView: View {
                         Spacer()
                         VStack(spacing: 8) {
                             Button("Envoyer au Coach") {
-                                navigate(.coach)
+                                store.openWidget(.coach)
+                                navigate(.accueil)
                                 store.sendChat(promptCoachManuel(extrait: extrait))
                             }
                             .secondaryButton(AppTheme.ok)

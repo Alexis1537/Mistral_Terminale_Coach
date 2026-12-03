@@ -125,6 +125,18 @@ struct ConversationThread: Codable, Identifiable, Equatable {
     }
 }
 
+/// Identifiant des 6 widgets extensibles sur la page d'Accueil Bento (#59).
+enum HomeWidgetID: String, Codable, CaseIterable, Identifiable, Hashable {
+    case bac
+    case planning
+    case session
+    case coach
+    case observation
+    case progression
+
+    var id: String { rawValue }
+}
+
 /// Trace structurée d'un devoir / test importé dans le Coach pour le suivi longitudinal (#53).
 struct HomeworkRecord: Codable, Identifiable, Equatable {
     var id: UUID = UUID()

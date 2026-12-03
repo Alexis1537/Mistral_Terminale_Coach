@@ -1,9 +1,14 @@
 import SwiftUI
 import UserNotifications
+#if os(macOS)
+import AppKit
+#endif
 
-/// Écran d'Accueil en grille Bento (Apple Santé × 21st.dev, issues #53 & #54) :
-/// réunit « Observation du coach », Progression vers 14/20 (Carnet), Planning de la semaine,
-/// Récents dans le Coach et lanceur rapide Bloc 45 min sur une seule vue claire.
+/// Accueil en grille de widgets dynamiques style Swapy / Apple iOS-macOS (#59) :
+/// - Ligne 1 équilibrée (3 + 5 + 4) : Bac HLP · Planning · Bloc 45 min (guidé)
+/// - Ligne 2 symétrique (4 + 4 + 4) : Coach HLP · Observation · Progression (Notes lycée vs Quiz)
+/// - Cliquer sur un widget l'agrandit dynamiquement in situ (avec bouton `✕` en haut à droite) ;
+///   Coach HLP passe en plein écran confortable (780 px) ; glisser-déposer permet d'échanger les widgets.
 struct HomeBentoView: View {
     @Environment(AppStore.self) var store: AppStore
     let navigate: (Onglet) -> Void
@@ -12,6 +17,18 @@ struct HomeBentoView: View {
     @State private var editDay: DaySelection?
     @State private var showCarnetSheet = false
     @State private var notifStatus = ""
+    @State private var row2Order: [HomeWidgetID] = [.coach, .observation, .progression]
+
+    // État local de la séance 45 min dans le widget Bloc 45 min étendu
+    @State private var sessionObjectif = ""
+    @State private var sessionCompetence = COMPETENCES[0]
+    @State private var sessionBilan = ""
+    @State private var sessionNote = ""
+    @State private var sessionSaveMessage = ""
+
+    private var joursBac: Int {
+        max(0, Calendar.current.dateComponents([.day], from: Date(), to: BAC_DATE).day ?? 0)
+    }
 
     private var todayPlan: DayPlan? {
         store.planning[weekday0Based()]
@@ -20,75 +37,53 @@ struct HomeBentoView: View {
     private var todaySubtitle: String {
         let jour = JOURS[weekday0Based()]
         if let plan = todayPlan, let label = TYPES[plan.type] {
-            return "\(jour) · Séance \(label) prévue à \(plan.heure)"
+            return "\(jour) · Séance \(label) à \(plan.heure) · Thème : \(store.settings.theme)"
         }
-        return "\(jour) · Journée libre — touche un jour dans ton planning pour planifier"
-    }
-
-    private var allGrades: [(date: Date, grade: Double, label: String)] {
-        store.allProgressionGrades
-    }
-
-    private var averageGrade: Double? {
-        guard !allGrades.isEmpty else { return nil }
-        return allGrades.map(\.grade).reduce(0, +) / Double(allGrades.count)
-    }
-
-    private var bestGrade: Double? {
-        allGrades.map(\.grade).max()
+        return "\(jour) · Thème : \(store.settings.theme)"
     }
 
     private var completedChecklistCount: Int {
         store.checklist.filter { $0 }.count
     }
 
+    private var isCoachExpanded: Bool {
+        store.expandedWidget == .coach
+    }
+
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                if store.needsOnboarding {
-                    onboardingBanner
-                }
-
-                greetingHeader
-
-                // Ligne 1 : Observation du coach (60 %) + Progression vers 14/20 (40 %)
-                ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .top, spacing: 16) {
-                        observationTile
-                            .frame(maxWidth: .infinity)
-                            .layoutPriority(1.45)
-                        progressionTile
-                            .frame(width: 315)
+        Group {
+            if isCoachExpanded {
+                // Coach HLP en plein écran confortable (zéro espace perdu, colonne 780 px) + bouton ✕
+                CoachView(onCollapseToWidgets: {
+                    withAnimation(.spring(response: 0.36, dampingFraction: 0.86)) {
+                        store.expandedWidget = nil
                     }
-                    VStack(spacing: 16) {
-                        observationTile
-                        progressionTile
-                    }
-                }
-
-                // Ligne 2 : Planning de la semaine + Récents dans le Coach + Bloc 45 min
-                ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .top, spacing: 16) {
-                        planningTile
-                            .frame(maxWidth: .infinity)
-                        recentCoachTile
-                            .frame(width: 285)
-                        sessionLauncherTile
-                            .frame(width: 225)
-                    }
-                    VStack(spacing: 16) {
-                        planningTile
-                        HStack(alignment: .top, spacing: 16) {
-                            recentCoachTile
-                            sessionLauncherTile
+                })
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .transition(.opacity.combined(with: .scale(scale: 0.97)))
+            } else {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 14) {
+                        if store.needsOnboarding {
+                            onboardingBanner
                         }
+
+                        topGreetingHeader
+
+                        // LIGNE 1 : Bac HLP (3) · Planning (5) · Bloc 45 min (4) — s'adapte si un widget s'agrandit
+                        row1Layout
+
+                        // LIGNE 2 : Coach HLP (4) · Observation (4) · Progression (4) — taille identique & swappable !
+                        row2Layout
                     }
+                    .padding(22)
+                    .frame(maxWidth: 1180)
+                    .frame(maxWidth: .infinity)
                 }
+                .transition(.opacity)
             }
-            .padding(24)
-            .frame(maxWidth: 1120)
-            .frame(maxWidth: .infinity)
         }
+        .animation(.spring(response: 0.36, dampingFraction: 0.86), value: store.expandedWidget)
         .sheet(isPresented: $showCarnetSheet) {
             NavigationStack {
                 ScrollView {
@@ -118,7 +113,58 @@ struct HomeBentoView: View {
         }
     }
 
-    // MARK: - Bandeau d'onboarding doux (si planning encore vide)
+    // MARK: - En-tête unique (1 seul badge ✨ Assistant IA conforme UE + Vue widgets)
+
+    private var topGreetingHeader: some View {
+        HStack(spacing: 12) {
+            CatMascotView(size: 46)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Bonjour Claudia")
+                    .displayFont(22, .bold)
+                    .foregroundColor(AppTheme.ink)
+                Text(todaySubtitle)
+                    .font(.caption)
+                    .foregroundColor(AppTheme.muted)
+                    .lineLimit(1)
+            }
+
+            Spacer()
+
+            // Badge unique de transparence IA (UE) — sans répétition dans chaque carte
+            HStack(spacing: 5) {
+                Image(systemName: "sparkles")
+                    .font(.system(size: 11, weight: .bold))
+                Text("Assistant IA")
+                    .font(.caption.weight(.semibold))
+            }
+            .padding(.horizontal, 11)
+            .padding(.vertical, 6)
+            .background(AppTheme.accentSoft)
+            .foregroundColor(AppTheme.accentDark)
+            .overlay(Capsule().stroke(AppTheme.accent.opacity(0.3), lineWidth: 1))
+            .clipShape(Capsule())
+            .accessibilityLabel("Assistant IA")
+
+            if store.expandedWidget != nil || row2Order != [.coach, .observation, .progression] {
+                Button {
+                    withAnimation(.spring(response: 0.36, dampingFraction: 0.85)) {
+                        store.expandedWidget = nil
+                        row2Order = [.coach, .observation, .progression]
+                    }
+                } label: {
+                    Label("Vue widgets", systemImage: "square.grid.2x2")
+                        .font(.caption.weight(.semibold))
+                        .padding(.horizontal, 11)
+                        .padding(.vertical, 6)
+                        .background(AppTheme.card)
+                        .foregroundColor(AppTheme.ink)
+                        .overlay(Capsule().stroke(AppTheme.line, lineWidth: 1.2))
+                        .clipShape(Capsule())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
 
     private var onboardingBanner: some View {
         HStack(spacing: 12) {
@@ -134,137 +180,749 @@ struct HomeBentoView: View {
                     .foregroundColor(AppTheme.muted)
             }
             Spacer()
-            Button("Plus tard") {
-                store.completeOnboarding()
-            }
-            .font(.caption.weight(.semibold))
-            .foregroundColor(AppTheme.accentDark)
-            .buttonStyle(.plain)
+            Button("Plus tard") { store.completeOnboarding() }
+                .font(.caption.weight(.semibold))
+                .foregroundColor(AppTheme.accentDark)
+                .buttonStyle(.plain)
         }
-        .padding(14)
+        .padding(12)
         .background(AppTheme.accentSoft.opacity(0.8))
         .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(AppTheme.accent.opacity(0.35), lineWidth: 1))
         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
-    // MARK: - En-tête Accueil
+    // MARK: - Ligne 1 dynamique : Bac (3) · Planning (5) · Bloc 45 min (4)
 
-    private var greetingHeader: some View {
-        HStack(spacing: 14) {
-            CatMascotView(size: 52)
-            VStack(alignment: .leading, spacing: 3) {
-                Text("Bonjour Claudia")
-                    .displayFont(24, .bold)
-                    .foregroundColor(AppTheme.ink)
-                HStack(spacing: 6) {
-                    Circle()
-                        .fill(todayPlan != nil ? AppTheme.accent : AppTheme.muted.opacity(0.5))
-                        .frame(width: 7, height: 7)
-                    Text(todaySubtitle)
+    @ViewBuilder
+    private var row1Layout: some View {
+        if store.expandedWidget == .session {
+            // Bloc 45 min étendu (studio guidé complet) + Bac & Planning empilés proprement à côté
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .top, spacing: 14) {
+                    sessionWidget
+                        .frame(maxWidth: .infinity)
+                        .layoutPriority(2)
+                    VStack(spacing: 14) {
+                        bacWidget
+                        planningWidget
+                    }
+                    .frame(width: 310)
+                }
+                VStack(spacing: 14) {
+                    sessionWidget
+                    HStack(spacing: 14) {
+                        bacWidget
+                        planningWidget
+                    }
+                }
+            }
+        } else if store.expandedWidget == .bac {
+            HStack(alignment: .top, spacing: 14) {
+                bacWidget.frame(maxWidth: .infinity).layoutPriority(1.6)
+                sessionWidget.frame(width: 320)
+            }
+            planningWidget
+        } else if store.expandedWidget == .planning {
+            HStack(alignment: .top, spacing: 14) {
+                planningWidget.frame(maxWidth: .infinity).layoutPriority(1.8)
+                bacWidget.frame(width: 240)
+            }
+            sessionWidget
+        } else {
+            // État compact équilibré 3 + 5 + 4 = 12
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .top, spacing: 14) {
+                    bacWidget.frame(width: 230, height: 164)
+                    planningWidget.frame(maxWidth: .infinity, minHeight: 164, maxHeight: 164)
+                    sessionWidget.frame(width: 315, height: 164)
+                }
+                VStack(spacing: 14) {
+                    HStack(spacing: 14) {
+                        bacWidget.frame(width: 210, height: 164)
+                        sessionWidget.frame(maxWidth: .infinity, minHeight: 164, maxHeight: 164)
+                    }
+                    planningWidget
+                }
+            }
+        }
+    }
+
+    // MARK: - Ligne 2 symétrique : Coach (4) · Observation (4) · Progression (4) + reflow dynamique 8+4
+
+    @ViewBuilder
+    private var row2Layout: some View {
+        if store.expandedWidget == .observation {
+            HStack(alignment: .top, spacing: 14) {
+                observationWidget.frame(maxWidth: .infinity).layoutPriority(2)
+                VStack(spacing: 14) {
+                    progressionWidget
+                    coachWidget
+                }
+                .frame(width: 330)
+            }
+        } else if store.expandedWidget == .progression {
+            HStack(alignment: .top, spacing: 14) {
+                progressionWidget.frame(maxWidth: .infinity).layoutPriority(2)
+                VStack(spacing: 14) {
+                    observationWidget
+                    coachWidget
+                }
+                .frame(width: 330)
+            }
+        } else {
+            // 3 cartes de taille strictement identique (4 + 4 + 4 = 12) + glisser-déposer Swapy !
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .top, spacing: 14) {
+                    ForEach(row2Order) { widgetID in
+                        row2CardView(for: widgetID)
+                            .frame(maxWidth: .infinity, minHeight: 360, alignment: .top)
+                            .draggable(widgetID.rawValue)
+                            .dropDestination(for: String.self) { items, _ in
+                                guard let draggedRaw = items.first,
+                                      let dragged = HomeWidgetID(rawValue: draggedRaw),
+                                      let fromIdx = row2Order.firstIndex(of: dragged),
+                                      let toIdx = row2Order.firstIndex(of: widgetID),
+                                      fromIdx != toIdx else { return false }
+                                withAnimation(.spring(response: 0.34, dampingFraction: 0.82)) {
+                                    row2Order.swapAt(fromIdx, toIdx)
+                                }
+                                return true
+                            }
+                    }
+                }
+                VStack(spacing: 14) {
+                    ForEach(row2Order) { widgetID in
+                        row2CardView(for: widgetID)
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func row2CardView(for id: HomeWidgetID) -> some View {
+        switch id {
+        case .coach: coachWidget
+        case .observation: observationWidget
+        case .progression: progressionWidget
+        default: EmptyView()
+        }
+    }
+
+    // MARK: - En-tête unifié de widget (icône ⤢ compacte, bouton ✕ quand agrandi)
+
+    private func widgetHeader(
+        title: String,
+        icon: String,
+        widget: HomeWidgetID,
+        darkSurface: Bool = false
+    ) -> some View {
+        let isExpanded = store.expandedWidget == widget
+        return HStack(spacing: 8) {
+            Image(systemName: icon)
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundColor(darkSurface ? Color(hex: 0xc4b5fd) : AppTheme.accent)
+            Text(title)
+                .displayFont(15, .bold)
+                .foregroundColor(darkSurface ? .white : AppTheme.ink)
+                .lineLimit(1)
+            Spacer()
+            Button {
+                withAnimation(.spring(response: 0.36, dampingFraction: 0.85)) {
+                    store.expandedWidget = isExpanded ? nil : widget
+                }
+            } label: {
+                Image(systemName: isExpanded ? "xmark" : "arrow.up.left.and.arrow.down.right")
+                    .font(.system(size: isExpanded ? 11.5 : 10.5, weight: .bold))
+                    .foregroundColor(
+                        isExpanded
+                            ? AppTheme.ink
+                            : (darkSurface ? .white : AppTheme.accentDark)
+                    )
+                    .frame(width: 28, height: 28)
+                    .background(
+                        isExpanded
+                            ? Color.white.opacity(0.95)
+                            : (darkSurface ? Color.white.opacity(0.16) : AppTheme.accentSoft.opacity(0.85))
+                    )
+                    .overlay(Circle().stroke(darkSurface ? Color.white.opacity(0.2) : AppTheme.line, lineWidth: 1))
+                    .clipShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .help(isExpanded ? "Réduire ce widget" : "Agrandir ce widget")
+            .accessibilityIdentifier("widgetToggle_\(widget.rawValue)")
+        }
+    }
+
+    // MARK: - WIDGET 1 : Bac HLP Countdown (déplacé depuis Session)
+
+    private var bacWidget: some View {
+        let isExpanded = store.expandedWidget == .bac
+        return VStack(alignment: .leading, spacing: 10) {
+            widgetHeader(title: "Bac HLP", icon: "graduationcap.fill", widget: .bac, darkSurface: true)
+
+            if isExpanded {
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Text("\(joursBac) jours")
+                        .displayFont(32, .bold)
+                        .foregroundColor(.white)
+                    Text("avant l'épreuve de spécialité HLP (coeff. 16)")
                         .font(.subheadline)
-                        .foregroundColor(AppTheme.muted)
+                        .foregroundColor(.white.opacity(0.85))
+                }
+                HStack(spacing: 10) {
+                    roadmapChip("Nov → Janv", "Méthode, quiz et maîtrise des notions clés", active: true)
+                    roadmapChip("Févr → Mai", "Brouillons guidés et plans détaillés", active: false)
+                    roadmapChip("Mai → Juin", "Devoirs complets en temps limité", active: false)
+                }
+            } else {
+                Text("J-\(joursBac)")
+                    .displayFont(34, .bold)
+                    .foregroundColor(.white)
+                Text("Épreuves · Juin 2027")
+                    .font(.caption)
+                    .foregroundColor(.white.opacity(0.82))
+                Spacer(minLength: 4)
+                GeometryReader { geo in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Color.white.opacity(0.2))
+                        Capsule().fill(Color(hex: 0x34d399))
+                            .frame(width: max(20, geo.size.width * 0.42))
+                    }
+                }
+                .frame(height: 6)
+            }
+        }
+        .padding(16)
+        .background(
+            LinearGradient(
+                colors: [Color(hex: 0x2d2244), Color(hex: 0x4c2d8a)],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+        )
+        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .shadow(color: Color(hex: 0x2d2244).opacity(0.22), radius: 12, y: 5)
+        .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .onTapGesture {
+            if !isExpanded {
+                withAnimation(.spring(response: 0.36, dampingFraction: 0.85)) { store.expandedWidget = .bac }
+            }
+        }
+    }
+
+    private func roadmapChip(_ period: String, _ desc: String, active: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(period)
+                .font(.caption.weight(.bold))
+                .foregroundColor(active ? Color(hex: 0x34d399) : Color(hex: 0xc4b5fd))
+            Text(desc)
+                .font(.caption2)
+                .foregroundColor(.white.opacity(0.9))
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(10)
+        .background(Color.white.opacity(active ? 0.18 : 0.10))
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+
+    // MARK: - WIDGET 2 : Planning compact en haut
+
+    private var planningWidget: some View {
+        let isExpanded = store.expandedWidget == .planning
+        let todayIdx = weekday0Based()
+
+        return VStack(alignment: .leading, spacing: 10) {
+            widgetHeader(title: "Planning", icon: "calendar", widget: .planning)
+
+            HStack(spacing: 6) {
+                ForEach(0..<7, id: \.self) { wd in
+                    let plan = store.planning[wd]
+                    let isToday = wd == todayIdx
+                    Button {
+                        editDay = DaySelection(id: wd)
+                    } label: {
+                        VStack(spacing: 3) {
+                            Text(isExpanded ? JOURS_COURTS[wd].uppercased() : String(JOURS_COURTS[wd].prefix(1)).uppercased())
+                                .font(.system(size: 11.5, weight: .bold))
+                                .foregroundColor(isToday ? .white : (plan != nil ? AppTheme.accentDark : AppTheme.muted))
+                            Text(plan.map { isExpanded ? "\(TYPES_SHORT[$0.type] ?? $0.type)\n\($0.heure)" : $0.heure } ?? "off")
+                                .font(.system(size: 9.5, weight: .semibold))
+                                .multilineTextAlignment(.center)
+                                .foregroundColor(isToday ? .white.opacity(0.9) : AppTheme.muted)
+                                .lineLimit(isExpanded ? 2 : 1)
+                                .minimumScaleFactor(0.75)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .frame(height: isExpanded ? 66 : 56)
+                        .background(
+                            isToday
+                                ? AppTheme.accent
+                                : (plan != nil ? AppTheme.accentSoft.opacity(0.75) : Color.white)
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(
+                                isToday ? AppTheme.accentDark : (plan != nil ? AppTheme.accent.opacity(0.35) : AppTheme.line),
+                                lineWidth: 1.2
+                            )
+                        )
+                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("bentoDay_\(wd)")
                 }
             }
 
-            Spacer()
+            if isExpanded {
+                HStack(spacing: 10) {
+                    Text("Thème HLP :")
+                        .font(.caption.weight(.semibold))
+                        .foregroundColor(AppTheme.muted)
+                    Picker("Thème HLP", selection: Binding(
+                        get: { store.settings.theme },
+                        set: { store.settings.theme = $0; store.saveSettings() }
+                    )) {
+                        ForEach(THEMES, id: \.self) { Text($0).tag($0) }
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.menu)
+                    Spacer()
+                    Button {
+                        activerRappels()
+                    } label: {
+                        Label("Activer les rappels", systemImage: "bell.badge")
+                            .font(.caption.weight(.semibold))
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .background(AppTheme.accentSoft)
+                            .foregroundColor(AppTheme.accentDark)
+                            .clipShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(10)
+                .background(AppTheme.accentSoft.opacity(0.35))
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
 
-            Button {
-                navigate(.coach)
-            } label: {
-                Label("Ouvrir le Coach", systemImage: "bubble.left.and.bubble.right.fill")
+                if !notifStatus.isEmpty {
+                    Text(notifStatus).font(.caption).foregroundColor(AppTheme.ok)
+                }
+            } else {
+                Spacer(minLength: 0)
+                HStack {
+                    if let plan = todayPlan, let type = TYPES[plan.type] {
+                        Text("Aujourd'hui : **\(type)** à **\(plan.heure)**")
+                            .font(.caption)
+                            .foregroundColor(AppTheme.ink)
+                    } else {
+                        Text("Touche un jour pour planifier ta semaine")
+                            .font(.caption)
+                            .foregroundColor(AppTheme.muted)
+                    }
+                    Spacer()
+                    Button { activerRappels() } label: {
+                        Label("Rappels", systemImage: "bell")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundColor(AppTheme.accentDark)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+        .padding(16)
+        .background(AppTheme.card)
+        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(AppTheme.line, lineWidth: 1.3))
+        .shadow(color: AppTheme.accentDark.opacity(0.06), radius: 12, y: 5)
+    }
+
+    // MARK: - WIDGET 3 : Bloc 45 min (Contexte clair + studio guidé in situ !)
+
+    private var sessionWidget: some View {
+        let isExpanded = store.expandedWidget == .session
+        let timer = store.sessionTimer
+
+        return VStack(alignment: .leading, spacing: 10) {
+            widgetHeader(title: "Bloc 45 min", icon: "timer", widget: .session)
+
+            if isExpanded {
+                // Encadré d'instruction clair lié directement à l'étape active & au bouton Lancer
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("ÉTAPE \(timer.phaseIndex + 1) SUR 5 · \(timer.phase.nom.uppercased()) (\(timer.phase.duree / 60) MIN)")
+                        .font(.caption2.weight(.heavy))
+                        .foregroundColor(AppTheme.accentDark)
+                    Text(timer.phaseIndex == 0
+                         ? "Avant de lancer le chrono : écris en une ligne ton objectif précis pour ces 45 minutes, choisis la compétence, puis clique sur « Lancer le chrono »."
+                         : timer.phase.desc)
+                        .font(.subheadline)
+                        .foregroundColor(AppTheme.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    if timer.phaseIndex == 0 {
+                        HStack(spacing: 8) {
+                            TextField("Ex. Bâtir une problématique + un plan sur Rousseau…", text: $sessionObjectif)
+                                .textFieldStyle(.roundedBorder)
+                            Picker("Compétence", selection: $sessionCompetence) {
+                                ForEach(COMPETENCES, id: \.self) { Text($0).tag($0) }
+                            }
+                            .labelsHidden()
+                            .pickerStyle(.menu)
+                            .frame(width: 200)
+                        }
+                    }
+                }
+                .padding(13)
+                .background(Color.white.opacity(0.95))
+                .overlay(RoundedRectangle(cornerRadius: 15, style: .continuous).stroke(AppTheme.accent.opacity(0.35), lineWidth: 1.2))
+                .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
+
+                HStack(alignment: .top, spacing: 14) {
+                    // Chrono actif
+                    VStack(spacing: 10) {
+                        Text(fmtTime(timer.remaining))
+                            .displayFont(38, .bold)
+                            .foregroundColor(AppTheme.ink)
+                            .monospacedDigit()
+                        ProgressView(value: timer.progress)
+                            .tint(AppTheme.accent)
+                        HStack(spacing: 8) {
+                            Button {
+                                timer.toggle()
+                            } label: {
+                                Label(timer.running ? "Pause" : "Lancer le chrono", systemImage: timer.running ? "pause.fill" : "play.fill")
+                                    .font(.caption.weight(.bold))
+                                    .padding(.horizontal, 14)
+                                    .padding(.vertical, 8)
+                                    .background(AppTheme.accent)
+                                    .foregroundColor(.white)
+                                    .clipShape(Capsule())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier("sessionStartPauseButton")
+
+                            Button {
+                                timer.next()
+                            } label: {
+                                Image(systemName: "forward.end.fill")
+                                    .font(.caption.weight(.bold))
+                                    .padding(8)
+                                    .background(Color.white)
+                                    .foregroundColor(AppTheme.accentDark)
+                                    .overlay(Circle().stroke(AppTheme.line, lineWidth: 1))
+                                    .clipShape(Circle())
+                            }
+                            .buttonStyle(.plain)
+                            .help("Passer à l'étape suivante")
+
+                            Button {
+                                timer.reset()
+                            } label: {
+                                Image(systemName: "arrow.counterclockwise")
+                                    .font(.caption.weight(.bold))
+                                    .padding(8)
+                                    .background(Color.white)
+                                    .foregroundColor(AppTheme.muted)
+                                    .overlay(Circle().stroke(AppTheme.line, lineWidth: 1))
+                                    .clipShape(Circle())
+                            }
+                            .buttonStyle(.plain)
+                            .help("Réinitialiser le bloc")
+                        }
+                    }
+                    .frame(width: 220)
+                    .padding(14)
+                    .background(Color.white.opacity(0.92))
+                    .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(AppTheme.line, lineWidth: 1))
+                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+
+                    // Liste cliquable des 5 phases
+                    VStack(spacing: 6) {
+                        ForEach(Phase.allCases) { p in
+                            let isCurrent = p.rawValue == timer.phaseIndex
+                            Button {
+                                timer.selectPhase(p.rawValue)
+                            } label: {
+                                HStack {
+                                    Text("\(p.rawValue + 1). \(p.nom)")
+                                        .font(.caption.weight(isCurrent ? .bold : .medium))
+                                        .foregroundColor(isCurrent ? AppTheme.accentDark : AppTheme.ink)
+                                    Spacer()
+                                    Text("\(p.duree / 60) min")
+                                        .font(.caption2.weight(.semibold))
+                                        .foregroundColor(isCurrent ? AppTheme.accentDark : AppTheme.muted)
+                                }
+                                .padding(.horizontal, 11)
+                                .padding(.vertical, 8)
+                                .background(isCurrent ? Color.white : Color.white.opacity(0.55))
+                                .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).stroke(isCurrent ? AppTheme.accent : Color.clear, lineWidth: 1.2))
+                                .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+
+                // Bilan & auto-évaluation (enregistré dans Quiz & entraînements — séparé des notes lycée !)
+                HStack(spacing: 8) {
+                    TextField("Ce que je retiens (bilan de la séance)…", text: $sessionBilan)
+                        .textFieldStyle(.roundedBorder)
+                    TextField("Note /20", text: $sessionNote)
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: 82)
+                    Button("Enregistrer le bilan") {
+                        let parsed = Double(sessionNote.replacingOccurrences(of: ",", with: "."))
+                        store.addSession(
+                            objectif: sessionObjectif.trimmingCharacters(in: .whitespacesAndNewlines),
+                            competence: sessionCompetence,
+                            note: parsed,
+                            bilan: sessionBilan.trimmingCharacters(in: .whitespacesAndNewlines),
+                            blocTermine: timer.blocTermine
+                        )
+                        sessionSaveMessage = "Bilan enregistré dans Quiz & entraînements !"
+                        sessionObjectif = ""
+                        sessionBilan = ""
+                        sessionNote = ""
+                    }
+                    .font(.caption.weight(.bold))
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 7)
+                    .background(AppTheme.ok)
+                    .foregroundColor(.white)
+                    .clipShape(Capsule())
+                    .buttonStyle(.plain)
+                }
+                if !sessionSaveMessage.isEmpty {
+                    Text(sessionSaveMessage).font(.caption).foregroundColor(AppTheme.ok)
+                }
+            } else {
+                Text("Séance guidée en 5 étapes : objectif, lecture, rédaction, auto-éval et bilan sans te disperser.")
+                    .font(.caption)
+                    .foregroundColor(Color(hex: 0x4c3575))
+                    .lineLimit(2)
+
+                Spacer(minLength: 2)
+
+                HStack(alignment: .bottom) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(timer.running ? fmtTime(timer.remaining) : "45:00")
+                            .displayFont(24, .bold)
+                            .foregroundColor(AppTheme.accentDark)
+                            .monospacedDigit()
+                        HStack(spacing: 4) {
+                            Image(systemName: "checkmark.circle.fill")
+                                .font(.caption2)
+                                .foregroundColor(Color(hex: 0x16a34a))
+                            Text("\(completedChecklistCount)/\(CHECKLIST_ITEMS.count) réflexes bac")
+                                .font(.caption2.weight(.bold))
+                                .foregroundColor(Color(hex: 0x15803d))
+                        }
+                    }
+                    Spacer()
+                    Button {
+                        withAnimation(.spring(response: 0.36, dampingFraction: 0.85)) {
+                            store.expandedWidget = .session
+                        }
+                    } label: {
+                        Label(timer.running ? "Reprendre" : "Démarrer", systemImage: "play.fill")
+                            .font(.caption.weight(.bold))
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 8)
+                            .background(AppTheme.accent)
+                            .foregroundColor(.white)
+                            .clipShape(Capsule())
+                            .shadow(color: AppTheme.accentDark.opacity(0.28), radius: 6, y: 3)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("bentoOpenSessionButton")
+                }
+            }
+        }
+        .padding(16)
+        .background(
+            LinearGradient(
+                colors: [Color(hex: 0xefe7ff), Color(hex: 0xe4d6ff)],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+        )
+        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(AppTheme.accent.opacity(0.25), lineWidth: 1.2))
+        .shadow(color: AppTheme.accentDark.opacity(0.08), radius: 12, y: 5)
+        .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .onTapGesture {
+            if !isExpanded {
+                withAnimation(.spring(response: 0.36, dampingFraction: 0.85)) { store.expandedWidget = .session }
+            }
+        }
+    }
+
+    // MARK: - WIDGET 4 : Coach HLP (4 cols compact -> Plein écran au clic !)
+
+    private var coachWidget: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            widgetHeader(title: "Coach HLP", icon: "bubble.left.and.bubble.right.fill", widget: .coach)
+
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Importe les photos d'un devoir corrigé, dicte une question ou lance un quiz vocal.")
+                    .font(.subheadline)
+                    .foregroundColor(AppTheme.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                HStack(spacing: 6) {
+                    quickCoachActionPill("Photos / PDF", icon: "paperclip") {
+                        openCoachExpanded()
+                    }
+                    quickCoachActionPill("Voix libre", icon: "waveform") {
+                        openCoachExpanded()
+                    }
+                    quickCoachActionPill("Quiz", icon: "brain.head.profile") {
+                        openCoachExpanded()
+                        if let quizPrompt = CHIPS.first(where: { $0.0 == "quiz" })?.1 {
+                            store.sendChat(quizPrompt, instructionSysteme: true)
+                        }
+                    }
+                }
+
+                Button {
+                    openCoachExpanded()
+                } label: {
+                    HStack {
+                        Text("Discuter avec le Coach")
+                        Image(systemName: "arrow.right")
+                    }
                     .font(.subheadline.weight(.bold))
-                    .padding(.horizontal, 16)
+                    .frame(maxWidth: .infinity)
                     .padding(.vertical, 10)
                     .background(AppTheme.accent)
                     .foregroundColor(.white)
                     .clipShape(Capsule())
-                    .shadow(color: AppTheme.accentDark.opacity(0.28), radius: 8, y: 3)
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("bentoOpenCoachButton")
+                    .shadow(color: AppTheme.accentDark.opacity(0.25), radius: 7, y: 3)
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("bentoOpenCoachButton")
 
-            Button {
-                navigate(.session)
-            } label: {
-                Label("Session 45 min", systemImage: "timer")
-                    .font(.subheadline.weight(.semibold))
-                    .padding(.horizontal, 15)
-                    .padding(.vertical, 10)
-                    .background(AppTheme.card)
-                    .foregroundColor(AppTheme.ink)
-                    .overlay(Capsule().stroke(AppTheme.line, lineWidth: 1.3))
-                    .clipShape(Capsule())
+                Divider().overlay(AppTheme.line)
+
+                VStack(alignment: .leading, spacing: 7) {
+                    Text("RÉCENTS")
+                        .font(.caption2.weight(.heavy))
+                        .foregroundColor(AppTheme.muted)
+                    if store.conversations.isEmpty {
+                        Text("Tes derniers devoirs analysés et questions apparaîtront ici.")
+                            .font(.caption)
+                            .foregroundColor(AppTheme.muted.opacity(0.85))
+                    } else {
+                        ForEach(store.conversations.prefix(2)) { thread in
+                            let grade = extractGradeOutOf20(from: thread.title)
+                            Button {
+                                store.openConversation(thread.id)
+                                openCoachExpanded()
+                            } label: {
+                                HStack(spacing: 8) {
+                                    Image(systemName: grade != nil ? "doc.text.fill" : "bubble.left.fill")
+                                        .font(.caption)
+                                        .foregroundColor(AppTheme.accent)
+                                    Text(thread.title)
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundColor(AppTheme.ink)
+                                        .lineLimit(1)
+                                    Spacer(minLength: 4)
+                                    if let grade {
+                                        Text(String(format: "%g/20", grade))
+                                            .font(.caption2.weight(.bold))
+                                            .foregroundColor(Color(hex: 0xb45309))
+                                    } else {
+                                        Text(heureString(thread.updatedAt))
+                                            .font(.caption2)
+                                            .foregroundColor(AppTheme.muted)
+                                    }
+                                }
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 8)
+                                .background(Color.white)
+                                .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).stroke(AppTheme.line, lineWidth: 1))
+                                .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
             }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("bentoOpenSessionButton")
+            .padding(13)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background(AppTheme.accentSoft.opacity(0.32))
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(AppTheme.line, lineWidth: 1))
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        }
+        .padding(18)
+        .background(AppTheme.card)
+        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(AppTheme.line, lineWidth: 1.3))
+        .shadow(color: AppTheme.accentDark.opacity(0.06), radius: 12, y: 5)
+        .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .onTapGesture { openCoachExpanded() }
+    }
+
+    private func openCoachExpanded() {
+        withAnimation(.spring(response: 0.36, dampingFraction: 0.86)) {
+            store.expandedWidget = .coach
         }
     }
 
-    // MARK: - Tuile 1 : Observation du coach (#53)
+    private func quickCoachActionPill(_ label: String, icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 4) {
+                Image(systemName: icon).font(.system(size: 11, weight: .semibold))
+                Text(label).font(.caption2.weight(.bold))
+            }
+            .padding(.horizontal, 9)
+            .padding(.vertical, 6)
+            .background(Color.white)
+            .foregroundColor(AppTheme.ink)
+            .overlay(Capsule().stroke(AppTheme.line, lineWidth: 1.1))
+            .clipShape(Capsule())
+        }
+        .buttonStyle(.plain)
+    }
 
-    private var observationTile: some View {
+    // MARK: - WIDGET 5 : Observation du coach (même gabarit 4 cols que Progression !)
+
+    private var observationWidget: some View {
+        let isExpanded = store.expandedWidget == .observation
         let obs = store.coachObservation
         let totalSources = store.homeworkRecords.count + store.conversations.count + store.sessions.count
 
-        return VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 8) {
-                Image(systemName: "safari.fill")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundColor(AppTheme.accent)
-                Text("Observation du coach")
-                    .displayFont(16, .bold)
-                    .foregroundColor(AppTheme.ink)
-                HStack(spacing: 3) {
-                    Image(systemName: "sparkles")
-                        .font(.system(size: 9.5, weight: .bold))
-                    Text("Assistant IA")
-                        .font(.caption2.weight(.semibold))
-                }
-                .padding(.horizontal, 7)
-                .padding(.vertical, 2.5)
-                .background(AppTheme.accentSoft)
-                .foregroundColor(AppTheme.accentDark)
-                .clipShape(Capsule())
-
-                Spacer()
-
-                if let obs {
-                    Text("Basé sur \(obs.homeworkCount) devoir\(obs.homeworkCount > 1 ? "s" : "") · \(obs.conversationCount) échange\(obs.conversationCount > 1 ? "s" : "")")
-                        .font(.caption2.weight(.semibold))
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 4)
-                        .background(AppTheme.accentSoft)
-                        .foregroundColor(AppTheme.accentDark)
-                        .clipShape(Capsule())
-                }
-
-                if totalSources > 0 {
-                    Button {
-                        Task { await store.refreshCoachObservation() }
-                    } label: {
-                        Group {
-                            if store.isRefreshingObservation {
-                                ProgressView().controlSize(.small)
-                            } else {
-                                Image(systemName: "arrow.clockwise")
-                                    .font(.system(size: 12, weight: .semibold))
-                                    .foregroundColor(AppTheme.accentDark)
-                            }
-                        }
-                        .frame(width: 26, height: 26)
-                        .background(AppTheme.accentSoft.opacity(0.7))
-                        .clipShape(Circle())
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(store.isRefreshingObservation)
-                    .help("Actualiser l'analyse macro à partir de tes devoirs et échanges")
-                    .accessibilityIdentifier("refreshObservationButton")
-                }
+        return VStack(alignment: .leading, spacing: 11) {
+            HStack(spacing: 6) {
+                widgetHeader(title: "Observation", icon: "safari.fill", widget: .observation)
             }
 
             if let obs {
                 VStack(alignment: .leading, spacing: 10) {
-                    observationRow(
+                    if isExpanded {
+                        HStack {
+                            Text("Synthèse longitudinale basée sur \(obs.homeworkCount) copie\(obs.homeworkCount > 1 ? "s" : "") et \(obs.conversationCount) échange\(obs.conversationCount > 1 ? "s" : "").")
+                                .font(.caption)
+                                .foregroundColor(AppTheme.muted)
+                            Spacer()
+                            Button {
+                                Task { await store.refreshCoachObservation() }
+                            } label: {
+                                Label(store.isRefreshingObservation ? "Analyse…" : "Actualiser", systemImage: "arrow.clockwise")
+                                    .font(.caption.weight(.semibold))
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 5)
+                                    .background(AppTheme.accentSoft)
+                                    .foregroundColor(AppTheme.accentDark)
+                                    .clipShape(Capsule())
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(store.isRefreshingObservation)
+                        }
+                    }
+
+                    obsCard(
                         label: "Ce qui progresse",
                         icon: "arrow.up.right.circle.fill",
                         text: obs.progressWin,
@@ -272,7 +930,7 @@ struct HomeBentoView: View {
                         bg: Color(hex: 0xecfdf3),
                         border: Color(hex: 0xbbf7d0)
                     )
-                    observationRow(
+                    obsCard(
                         label: "Tendance à surveiller",
                         icon: "exclamationmark.triangle.fill",
                         text: obs.watchTrend,
@@ -280,31 +938,28 @@ struct HomeBentoView: View {
                         bg: Color(hex: 0xfffbeb),
                         border: Color(hex: 0xfde68a)
                     )
-                    HStack(alignment: .center, spacing: 12) {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Label("Cap de la semaine", systemImage: "target")
-                                .font(.caption2.weight(.heavy))
-                                .textCase(.uppercase)
-                                .foregroundColor(AppTheme.accentDark)
-                            Text(obs.weeklyFocus)
-                                .font(.subheadline)
-                                .foregroundColor(AppTheme.ink)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        Spacer(minLength: 8)
+                    VStack(alignment: .leading, spacing: 8) {
+                        Label("Cap de la semaine", systemImage: "target")
+                            .font(.caption2.weight(.heavy))
+                            .textCase(.uppercase)
+                            .foregroundColor(AppTheme.accentDark)
+                        Text(obs.weeklyFocus)
+                            .font(.subheadline)
+                            .foregroundColor(AppTheme.ink)
+                            .fixedSize(horizontal: false, vertical: true)
                         Button {
                             let prompt = obs.drillPrompt.isEmpty
                                 ? "Aide-moi à travailler mon cap de la semaine : \(obs.weeklyFocus)"
                                 : obs.drillPrompt
-                            navigate(.coach)
+                            openCoachExpanded()
                             store.sendChat(prompt)
                         } label: {
-                            HStack(spacing: 5) {
+                            HStack(spacing: 4) {
                                 Text("Travailler ce point")
                                 Image(systemName: "arrow.right")
                             }
                             .font(.caption.weight(.bold))
-                            .padding(.horizontal, 13)
+                            .frame(maxWidth: .infinity)
                             .padding(.vertical, 8)
                             .background(AppTheme.accent)
                             .foregroundColor(.white)
@@ -318,75 +973,66 @@ struct HomeBentoView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
                 }
             } else {
-                VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: 12) {
                     Text(totalSources == 0
-                         ? "Importe ton premier devoir corrigé ou pose quelques questions au Coach : j'analyserai tes tendances globales (points forts, erreurs récurrentes et priorité de la semaine) directement ici."
-                         : "Tu as déjà \(totalSources) élément\(totalSources > 1 ? "s" : "") enregistré\(totalSources > 1 ? "s" : ""). Lance ton premier bilan macro pour voir ce qui progresse et ton cap de la semaine.")
+                         ? "Importe ton premier devoir corrigé ou pose quelques questions au Coach : j'afficherai ici tes tendances globales, causes racines et ton cap de la semaine."
+                         : "Tu as déjà \(totalSources) élément\(totalSources > 1 ? "s" : "") enregistré\(totalSources > 1 ? "s" : ""). Génère ta première observation macro.")
                         .font(.subheadline)
                         .foregroundColor(AppTheme.muted)
                         .fixedSize(horizontal: false, vertical: true)
 
-                    HStack(spacing: 10) {
-                        if totalSources > 0 {
-                            Button {
-                                Task { await store.refreshCoachObservation() }
-                            } label: {
-                                Label(
-                                    store.isRefreshingObservation ? "Analyse en cours…" : "Générer mon observation",
-                                    systemImage: "sparkles"
-                                )
+                    if totalSources > 0 {
+                        Button {
+                            Task { await store.refreshCoachObservation() }
+                        } label: {
+                            Label(store.isRefreshingObservation ? "Analyse en cours…" : "Générer mon observation", systemImage: "sparkles")
                                 .font(.caption.weight(.bold))
-                                .padding(.horizontal, 14)
-                                .padding(.vertical, 8)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 9)
                                 .background(AppTheme.accent)
                                 .foregroundColor(.white)
                                 .clipShape(Capsule())
-                            }
-                            .buttonStyle(.plain)
-                            .disabled(store.isRefreshingObservation)
                         }
-                        Button {
-                            navigate(.coach)
-                        } label: {
-                            Label("Importer un devoir corrigé", systemImage: "doc.text.magnifyingglass")
-                                .font(.caption.weight(.semibold))
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 8)
-                                .background(Color.white)
+                        .buttonStyle(.plain)
+                        .disabled(store.isRefreshingObservation)
+                    } else {
+                        Button { openCoachExpanded() } label: {
+                            Label("Importer mon premier devoir", systemImage: "doc.text.magnifyingglass")
+                                .font(.caption.weight(.bold))
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 9)
+                                .background(AppTheme.accentSoft)
                                 .foregroundColor(AppTheme.accentDark)
-                                .overlay(Capsule().stroke(AppTheme.line, lineWidth: 1))
                                 .clipShape(Capsule())
                         }
                         .buttonStyle(.plain)
                     }
+                    Spacer(minLength: 0)
                 }
-                .padding(.vertical, 6)
+                .padding(.top, 4)
             }
         }
-        .padding(20)
-        .background(AppTheme.card)
-        .overlay(alignment: .top) {
+        .padding(18)
+        .background(
             LinearGradient(
-                colors: [AppTheme.accent, Color(hex: 0xec4899), Color(hex: 0xf59e0b)],
-                startPoint: .leading,
-                endPoint: .trailing
+                colors: [AppTheme.card, Color(hex: 0xfdf5fa)],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
             )
-            .frame(height: 4)
+        )
+        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(AppTheme.line, lineWidth: 1.3))
+        .shadow(color: AppTheme.accentDark.opacity(0.06), radius: 12, y: 5)
+        .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .onTapGesture {
+            if !isExpanded {
+                withAnimation(.spring(response: 0.36, dampingFraction: 0.85)) { store.expandedWidget = .observation }
+            }
         }
-        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(AppTheme.line, lineWidth: 1.3))
-        .shadow(color: AppTheme.accentDark.opacity(0.07), radius: 14, y: 6)
     }
 
-    private func observationRow(
-        label: String,
-        icon: String,
-        text: String,
-        tint: Color,
-        bg: Color,
-        border: Color
-    ) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
+    private func obsCard(label: String, icon: String, text: String, tint: Color, bg: Color, border: Color) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
             Label(label, systemImage: icon)
                 .font(.caption2.weight(.heavy))
                 .textCase(.uppercase)
@@ -403,364 +1049,200 @@ struct HomeBentoView: View {
         .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
     }
 
-    // MARK: - Tuile 2 : Progression vers 14/20 (Anneau Apple Santé + Sparkline + Carnet)
+    // MARK: - WIDGET 6 : Progression (DISTINGUE Notes lycée vs Quiz & entraînements !)
 
-    private var progressionTile: some View {
-        let progressRatio = min(1.0, max(0.0, (averageGrade ?? 0) / 20.0))
+    private var progressionWidget: some View {
+        let isExpanded = store.expandedWidget == .progression
+        let schoolAvg = store.schoolAverage
+        let practiceAvg = store.practiceAverage
 
-        return VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                Image(systemName: "chart.line.uptrend.xyaxis")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundColor(AppTheme.ok)
-                Text("Progression vers 14/20")
-                    .displayFont(15.5, .bold)
-                    .foregroundColor(AppTheme.ink)
-                Spacer()
-            }
+        return VStack(alignment: .leading, spacing: 11) {
+            widgetHeader(title: "Progression", icon: "chart.line.uptrend.xyaxis", widget: .progression)
 
-            HStack(spacing: 16) {
-                ZStack {
-                    Circle()
-                        .stroke(AppTheme.accentSoft, lineWidth: 10)
-                    Circle()
-                        .trim(from: 0, to: progressRatio)
-                        .stroke(
-                            AngularGradient(
-                                colors: [AppTheme.accent, Color(hex: 0x22c55e), AppTheme.accent],
-                                center: .center
-                            ),
-                            style: StrokeStyle(lineWidth: 10, lineCap: .round)
-                        )
-                        .rotationEffect(.degrees(-90))
-                    // Repère discret à 14/20 (70 % du tour)
-                    Circle()
-                        .fill(Color(hex: 0xd97706))
-                        .frame(width: 7, height: 7)
-                        .offset(y: -41)
-                        .rotationEffect(.degrees(360 * 0.70))
-
-                    VStack(spacing: 1) {
-                        Text(averageGrade.map { String(format: "%.1f", $0) } ?? "—")
-                            .displayFont(20, .bold)
-                            .foregroundColor(AppTheme.ink)
-                        Text("/ 20")
-                            .font(.caption2)
-                            .foregroundColor(AppTheme.muted)
-                    }
-                }
-                .frame(width: 92, height: 92)
-
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("Courbe des notes")
-                        .font(.caption.weight(.semibold))
-                        .foregroundColor(AppTheme.muted)
-                    GradeSparklineView(grades: allGrades.map(\.grade))
-                        .frame(height: 54)
-                    Text("Repère ambre : cap 14/20")
-                        .font(.caption2)
-                        .foregroundColor(AppTheme.muted)
-                }
-            }
-
+            // 2 cartes bien distinctes : Notes scolaires du lycée vs Scores Quiz & entraînements
             HStack(spacing: 8) {
-                miniKPI("\(store.sessions.count)", "sessions")
-                miniKPI("\(store.homeworkRecords.count)", "copies")
-                miniKPI(bestGrade.map { String(format: "%g/20", $0) } ?? "—", "meilleure")
+                dualScoreBox(
+                    title: "Notes lycée",
+                    icon: "graduationcap.fill",
+                    average: schoolAvg,
+                    subtitle: "\(store.schoolGrades.count) copie\(store.schoolGrades.count > 1 ? "s" : "") prof",
+                    tint: Color(hex: 0x7c3aed),
+                    bg: Color(hex: 0xf3ecff)
+                )
+                dualScoreBox(
+                    title: "Quiz Coach",
+                    icon: "brain.head.profile",
+                    average: practiceAvg,
+                    subtitle: "\(store.practiceGrades.count) séance\(store.practiceGrades.count > 1 ? "s" : "")",
+                    tint: Color(hex: 0x0d9488),
+                    bg: Color(hex: 0xecfdf5)
+                )
             }
 
-            Button {
-                showCarnetSheet = true
-            } label: {
-                HStack(spacing: 4) {
-                    Text("Ouvrir le carnet complet & exporter JSON")
-                    Image(systemName: "arrow.right")
-                }
-                .font(.caption.weight(.bold))
-                .foregroundColor(AppTheme.accentDark)
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("openCarnetFromBento")
-        }
-        .padding(20)
-        .background(AppTheme.card)
-        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(AppTheme.line, lineWidth: 1.3))
-        .shadow(color: AppTheme.accentDark.opacity(0.07), radius: 14, y: 6)
-    }
-
-    private func miniKPI(_ value: String, _ label: String) -> some View {
-        VStack(spacing: 2) {
-            Text(value)
-                .font(.subheadline.weight(.bold))
-                .foregroundColor(AppTheme.ink)
-            Text(label)
-                .font(.caption2)
-                .foregroundColor(AppTheme.muted)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 8)
-        .background(AppTheme.accentSoft.opacity(0.45))
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(AppTheme.line, lineWidth: 1))
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-    }
-
-    // MARK: - Tuile 3 : Planning de la semaine (absorbe l'ancien onglet Planning)
-
-    private var planningTile: some View {
-        let todayIdx = weekday0Based()
-        return VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Image(systemName: "calendar")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundColor(AppTheme.accent)
-                Text("Planning de la semaine")
-                    .displayFont(15.5, .bold)
-                    .foregroundColor(AppTheme.ink)
-                Spacer()
-                Button {
-                    activerRappels()
-                } label: {
-                    Label("Rappels", systemImage: "bell.badge")
-                        .font(.caption.weight(.semibold))
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 4)
-                        .background(AppTheme.accentSoft.opacity(0.7))
-                        .foregroundColor(AppTheme.accentDark)
-                        .clipShape(Capsule())
-                }
-                .buttonStyle(.plain)
-            }
-
-            HStack(spacing: 6) {
-                ForEach(0..<7, id: \.self) { wd in
-                    let plan = store.planning[wd]
-                    let isToday = wd == todayIdx
-                    Button {
-                        editDay = DaySelection(id: wd)
-                    } label: {
-                        VStack(spacing: 4) {
-                            Text(JOURS_COURTS[wd].uppercased())
-                                .font(.system(size: 10, weight: .bold))
-                                .foregroundColor(isToday ? .white.opacity(0.9) : AppTheme.muted)
-                            Text(plan.map { TYPES_SHORT[$0.type] ?? $0.type } ?? "off")
-                                .font(.system(size: 12, weight: .bold))
-                                .foregroundColor(isToday ? .white : (plan != nil ? AppTheme.accentDark : AppTheme.ink))
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.75)
-                            Text(plan?.heure ?? "—")
-                                .font(.system(size: 10))
-                                .foregroundColor(isToday ? .white.opacity(0.85) : AppTheme.muted)
+            if isExpanded {
+                // Carnet détaillé en 2 colonnes séparées
+                HStack(alignment: .top, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Copies scolaires (Lycée)")
+                            .font(.caption.weight(.bold))
+                            .foregroundColor(Color(hex: 0x7c3aed))
+                        if store.schoolGrades.isEmpty {
+                            Text("Importe un devoir noté dans Coach pour suivre tes notes du lycée.")
+                                .font(.caption)
+                                .foregroundColor(AppTheme.muted)
+                        } else {
+                            ForEach(Array(store.schoolGrades.reversed().prefix(6).enumerated()), id: \.offset) { _, item in
+                                HStack {
+                                    Text(item.label).font(.caption).lineLimit(1)
+                                    Spacer()
+                                    Text(String(format: "%g/20", item.grade))
+                                        .font(.caption.weight(.bold))
+                                        .foregroundColor(Color(hex: 0x7c3aed))
+                                }
+                                Divider()
+                            }
                         }
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 76)
-                        .background(
-                            isToday
-                                ? AppTheme.accent
-                                : (plan != nil ? AppTheme.accentSoft.opacity(0.65) : Color.white)
-                        )
-                        .overlay(
-                            Capsule().stroke(
-                                isToday ? AppTheme.accentDark : (plan != nil ? AppTheme.accent.opacity(0.4) : AppTheme.line),
-                                lineWidth: isToday ? 1.5 : 1
-                            )
-                        )
-                        .clipShape(Capsule())
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(12)
+                    .background(Color.white)
+                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(AppTheme.line, lineWidth: 1))
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Quiz & sessions 45 min")
+                            .font(.caption.weight(.bold))
+                            .foregroundColor(Color(hex: 0x0d9488))
+                        if store.practiceGrades.isEmpty {
+                            Text("Enregistre une auto-évaluation en fin de bloc 45 min pour suivre tes entraînements.")
+                                .font(.caption)
+                                .foregroundColor(AppTheme.muted)
+                        } else {
+                            ForEach(Array(store.practiceGrades.reversed().prefix(6).enumerated()), id: \.offset) { _, item in
+                                HStack {
+                                    Text(item.label).font(.caption).lineLimit(1)
+                                    Spacer()
+                                    Text(String(format: "%g/20", item.grade))
+                                        .font(.caption.weight(.bold))
+                                        .foregroundColor(Color(hex: 0x0d9488))
+                                }
+                                Divider()
+                            }
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(12)
+                    .background(Color.white)
+                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(AppTheme.line, lineWidth: 1))
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                }
+
+                HStack {
+                    Button {
+                        showCarnetSheet = true
+                    } label: {
+                        Label("Ouvrir le carnet complet & exporter JSON", systemImage: "square.and.arrow.up")
+                            .font(.caption.weight(.bold))
+                            .foregroundColor(AppTheme.accentDark)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityIdentifier("bentoDay_\(wd)")
+                    Spacer()
                 }
-            }
-
-            HStack(spacing: 8) {
-                Text("Thème :")
-                    .font(.caption.weight(.semibold))
-                    .foregroundColor(AppTheme.muted)
-                Picker("Thème HLP", selection: Binding(
-                    get: { store.settings.theme },
-                    set: { store.settings.theme = $0; store.saveSettings() }
-                )) {
-                    ForEach(THEMES, id: \.self) { Text($0).tag($0) }
-                }
-                .labelsHidden()
-                .pickerStyle(.menu)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
-            .background(AppTheme.accentSoft.opacity(0.35))
-            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(AppTheme.line, lineWidth: 1))
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-
-            if !notifStatus.isEmpty {
-                Text(notifStatus)
-                    .font(.caption2)
-                    .foregroundColor(AppTheme.ok)
-            }
-        }
-        .padding(18)
-        .background(AppTheme.card)
-        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(AppTheme.line, lineWidth: 1.3))
-        .shadow(color: AppTheme.accentDark.opacity(0.06), radius: 12, y: 5)
-    }
-
-    // MARK: - Tuile 4 : Récents dans le Coach (pont vers Historique #49)
-
-    private var recentCoachTile: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Image(systemName: "clock.arrow.circlepath")
-                    .font(.system(size: 13.5, weight: .semibold))
-                    .foregroundColor(AppTheme.accent)
-                Text("Récents dans le Coach")
-                    .displayFont(15, .bold)
-                    .foregroundColor(AppTheme.ink)
-                Spacer()
-            }
-
-            if store.conversations.isEmpty {
-                Text("Tes derniers devoirs analysés et tes questions au Coach apparaîtront ici pour reprendre en 1 clic.")
-                    .font(.caption)
-                    .foregroundColor(AppTheme.muted)
-                    .padding(.vertical, 10)
-                Spacer(minLength: 0)
             } else {
-                VStack(spacing: 7) {
-                    ForEach(store.conversations.prefix(3)) { thread in
-                        let grade = extractGradeOutOf20(from: thread.title)
-                        Button {
-                            store.openConversation(thread.id)
-                            navigate(.coach)
-                        } label: {
-                            HStack(spacing: 8) {
-                                Image(systemName: grade != nil ? "doc.text.fill" : "bubble.left.fill")
-                                    .font(.system(size: 12))
-                                    .foregroundColor(AppTheme.accent)
-                                    .frame(width: 26, height: 26)
-                                    .background(AppTheme.accentSoft.opacity(0.8))
-                                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-
-                                VStack(alignment: .leading, spacing: 1) {
-                                    Text(thread.title)
-                                        .font(.caption.weight(.semibold))
-                                        .foregroundColor(AppTheme.ink)
-                                        .lineLimit(1)
-                                    Text("\(thread.questionCount) question\(thread.questionCount > 1 ? "s" : "") · \(heureString(thread.updatedAt))")
-                                        .font(.caption2)
-                                        .foregroundColor(AppTheme.muted)
-                                }
-                                Spacer(minLength: 4)
-                                if let grade {
-                                    Text(String(format: "%g/20", grade))
-                                        .font(.caption2.weight(.bold))
-                                        .padding(.horizontal, 6)
-                                        .padding(.vertical, 2)
-                                        .background(Color(hex: 0xfffbeb))
-                                        .foregroundColor(Color(hex: 0xb45309))
-                                        .clipShape(Capsule())
-                                }
-                            }
-                            .padding(.horizontal, 9)
-                            .padding(.vertical, 7)
-                            .background(Color.white)
-                            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(AppTheme.line, lineWidth: 1))
-                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                // Graphique double courbe : Lycée (violet plein) vs Quiz (turquoise pointillé) + Cap 14/20
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        HStack(spacing: 4) {
+                            Circle().fill(Color(hex: 0x7c3aed)).frame(width: 7, height: 7)
+                            Text("Lycée").font(.caption2.weight(.bold)).foregroundColor(Color(hex: 0x7c3aed))
                         }
-                        .buttonStyle(.plain)
+                        HStack(spacing: 4) {
+                            Circle().fill(Color(hex: 0x0d9488)).frame(width: 7, height: 7)
+                            Text("Quiz").font(.caption2.weight(.bold)).foregroundColor(Color(hex: 0x0d9488))
+                        }
+                        Spacer()
+                        Text("Cap 14/20")
+                            .font(.caption2.weight(.bold))
+                            .foregroundColor(Color(hex: 0xd97706))
                     }
+
+                    DualGradeSparklineView(
+                        schoolGrades: store.schoolGrades.map(\.grade),
+                        practiceGrades: store.practiceGrades.map(\.grade)
+                    )
+                    .frame(height: 112)
+
+                    Button {
+                        showCarnetSheet = true
+                    } label: {
+                        HStack(spacing: 4) {
+                            Text("Voir tout le carnet & exporter")
+                            Image(systemName: "arrow.right")
+                        }
+                        .font(.caption.weight(.bold))
+                        .foregroundColor(AppTheme.accentDark)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("openCarnetFromBento")
                 }
+                .padding(12)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .background(Color.white)
+                .overlay(RoundedRectangle(cornerRadius: 15, style: .continuous).stroke(AppTheme.line, lineWidth: 1))
+                .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
             }
-
-            Button {
-                navigate(.coach)
-            } label: {
-                Text("Ouvrir tout l'historique →")
-                    .font(.caption.weight(.bold))
-                    .foregroundColor(AppTheme.accentDark)
-            }
-            .buttonStyle(.plain)
-        }
-        .padding(18)
-        .background(AppTheme.card)
-        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(AppTheme.line, lineWidth: 1.3))
-        .shadow(color: AppTheme.accentDark.opacity(0.06), radius: 12, y: 5)
-    }
-
-    // MARK: - Tuile 5 : Lanceur Bloc 45 min
-
-    private var sessionLauncherTile: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Image(systemName: "timer")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundColor(AppTheme.accent)
-                Text("Bloc 45 min")
-                    .displayFont(15, .bold)
-                    .foregroundColor(AppTheme.ink)
-                Spacer()
-            }
-
-            // Barre des 5 phases (5 · 10 · 20 · 7 · 3 min)
-            HStack(spacing: 3) {
-                Capsule().fill(Color(hex: 0xc4b5fd)).frame(height: 7)
-                Capsule().fill(Color(hex: 0xa78bfa)).frame(height: 7)
-                Capsule().fill(AppTheme.accent).frame(height: 7)
-                Capsule().fill(Color(hex: 0xf472b6)).frame(height: 7)
-                Capsule().fill(Color(hex: 0x34d399)).frame(height: 7)
-            }
-
-            Text("5 phases guidées avec minuteur et récompense chat à la fin du bilan.")
-                .font(.caption)
-                .foregroundColor(AppTheme.muted)
-                .fixedSize(horizontal: false, vertical: true)
-
-            HStack {
-                Text("Réflexes 14/20")
-                    .font(.caption2.weight(.semibold))
-                    .foregroundColor(AppTheme.accentDark)
-                Spacer()
-                HStack(spacing: 3) {
-                    Image(systemName: "checkmark.circle.fill")
-                        .font(.caption2)
-                        .foregroundColor(Color(hex: 0x16a34a))
-                    Text("\(completedChecklistCount)/\(CHECKLIST_ITEMS.count)")
-                        .font(.caption2.weight(.bold))
-                        .foregroundColor(AppTheme.ink)
-                }
-            }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
-            .background(Color.white.opacity(0.85))
-            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(AppTheme.line, lineWidth: 1))
-            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-
-            Button {
-                navigate(.session)
-            } label: {
-                Label("Démarrer", systemImage: "play.fill")
-                    .font(.subheadline.weight(.bold))
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 10)
-                    .background(AppTheme.accent)
-                    .foregroundColor(.white)
-                    .clipShape(Capsule())
-                    .shadow(color: AppTheme.accentDark.opacity(0.28), radius: 6, y: 3)
-            }
-            .buttonStyle(.plain)
         }
         .padding(18)
         .background(
             LinearGradient(
-                colors: [AppTheme.card, AppTheme.accentSoft.opacity(0.55)],
+                colors: [AppTheme.card, Color(hex: 0xf1fbf8)],
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
             )
         )
-        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(AppTheme.line, lineWidth: 1.3))
+        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(AppTheme.line, lineWidth: 1.3))
         .shadow(color: AppTheme.accentDark.opacity(0.06), radius: 12, y: 5)
+        .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .onTapGesture {
+            if !isExpanded {
+                withAnimation(.spring(response: 0.36, dampingFraction: 0.85)) { store.expandedWidget = .progression }
+            }
+        }
+    }
+
+    private func dualScoreBox(
+        title: String,
+        icon: String,
+        average: Double?,
+        subtitle: String,
+        tint: Color,
+        bg: Color
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 4) {
+                Image(systemName: icon).font(.system(size: 10, weight: .bold))
+                Text(title).font(.caption2.weight(.heavy)).textCase(.uppercase)
+            }
+            .foregroundColor(tint)
+
+            HStack(alignment: .firstTextBaseline, spacing: 2) {
+                Text(average.map { String(format: "%.1f", $0) } ?? "—")
+                    .displayFont(21, .bold)
+                    .foregroundColor(tint)
+                Text("/20")
+                    .font(.caption2.weight(.bold))
+                    .foregroundColor(tint.opacity(0.75))
+            }
+            Text(subtitle)
+                .font(.caption2)
+                .foregroundColor(AppTheme.muted)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(10)
+        .background(bg)
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(tint.opacity(0.24), lineWidth: 1.1))
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
     private func activerRappels() {
@@ -796,9 +1278,10 @@ struct HomeBentoView: View {
     }
 }
 
-/// Courbe sparkline minimaliste façon Apple Santé pour l'évolution des notes sur 20.
-private struct GradeSparklineView: View {
-    let grades: [Double]
+/// Graphique double courbe : Notes lycée (violet plein) vs Quiz & entraînements (turquoise pointillé) + repère 14/20.
+private struct DualGradeSparklineView: View {
+    let schoolGrades: [Double]
+    let practiceGrades: [Double]
 
     var body: some View {
         GeometryReader { geo in
@@ -807,52 +1290,62 @@ private struct GradeSparklineView: View {
             let targetY = h * (1.0 - 14.0 / 20.0)
 
             ZStack {
-                // Ligne pointillée objectif 14/20
+                // Repère objectif 14/20
                 Path { p in
                     p.move(to: CGPoint(x: 0, y: targetY))
                     p.addLine(to: CGPoint(x: w, y: targetY))
                 }
-                .stroke(Color(hex: 0xd97706).opacity(0.55), style: StrokeStyle(lineWidth: 1.1, dash: [4, 4]))
+                .stroke(Color(hex: 0xd97706).opacity(0.6), style: StrokeStyle(lineWidth: 1.2, dash: [4, 4]))
 
-                if grades.count >= 2 {
-                    let points = grades.enumerated().map { idx, val -> CGPoint in
-                        let x = w * CGFloat(idx) / CGFloat(max(1, grades.count - 1))
-                        let clamped = max(0.0, min(20.0, val))
-                        let y = h * (1.0 - CGFloat(clamped / 20.0))
-                        return CGPoint(x: x, y: y)
-                    }
-                    Path { p in
-                        p.move(to: points[0])
-                        for pt in points.dropFirst() { p.addLine(to: pt) }
-                    }
-                    .stroke(
-                        LinearGradient(colors: [AppTheme.accent, Color(hex: 0x22c55e)], startPoint: .leading, endPoint: .trailing),
-                        style: StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round)
-                    )
-                    ForEach(Array(points.enumerated()), id: \.offset) { idx, pt in
-                        Circle()
-                            .fill(idx == points.count - 1 ? Color(hex: 0x16a34a) : Color.white)
-                            .frame(width: 7, height: 7)
-                            .overlay(Circle().stroke(AppTheme.accent, lineWidth: 1.8))
-                            .position(pt)
-                    }
-                } else if let only = grades.first {
-                    let y = h * (1.0 - CGFloat(max(0.0, min(20.0, only)) / 20.0))
-                    Circle()
-                        .fill(AppTheme.accent)
-                        .frame(width: 8, height: 8)
-                        .position(x: w * 0.5, y: y)
-                } else {
-                    Text("Ajoute un devoir ou une session notée")
+                if schoolGrades.isEmpty && practiceGrades.isEmpty {
+                    Text("Tes courbes Lycée et Quiz apparaîtront ici dès ta première copie ou session notée.")
                         .font(.caption2)
-                        .foregroundColor(AppTheme.muted.opacity(0.75))
+                        .foregroundColor(AppTheme.muted.opacity(0.8))
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 8)
+                } else {
+                    curveLayer(grades: practiceGrades, width: w, height: h, color: Color(hex: 0x0d9488), dashed: true)
+                    curveLayer(grades: schoolGrades, width: w, height: h, color: Color(hex: 0x7c3aed), dashed: false)
                 }
             }
         }
     }
+
+    @ViewBuilder
+    private func curveLayer(grades: [Double], width w: CGFloat, height h: CGFloat, color: Color, dashed: Bool) -> some View {
+        if grades.count >= 2 {
+            let pts = grades.enumerated().map { idx, val -> CGPoint in
+                let x = 6 + (w - 12) * CGFloat(idx) / CGFloat(max(1, grades.count - 1))
+                let clamped = max(0.0, min(20.0, val))
+                let y = 6 + (h - 12) * (1.0 - CGFloat(clamped / 20.0))
+                return CGPoint(x: x, y: y)
+            }
+            Path { p in
+                p.move(to: pts[0])
+                for pt in pts.dropFirst() { p.addLine(to: pt) }
+            }
+            .stroke(
+                color,
+                style: StrokeStyle(lineWidth: dashed ? 2.2 : 2.8, lineCap: .round, lineJoin: .round, dash: dashed ? [5, 3] : [])
+            )
+            ForEach(Array(pts.enumerated()), id: \.offset) { idx, pt in
+                Circle()
+                    .fill(idx == pts.count - 1 ? color : Color.white)
+                    .frame(width: dashed ? 6.5 : 8, height: dashed ? 6.5 : 8)
+                    .overlay(Circle().stroke(color, lineWidth: 2))
+                    .position(pt)
+            }
+        } else if let only = grades.first {
+            let y = 6 + (h - 12) * (1.0 - CGFloat(max(0.0, min(20.0, only)) / 20.0))
+            Circle()
+                .fill(color)
+                .frame(width: 8, height: 8)
+                .position(x: w * 0.5, y: y)
+        }
+    }
 }
 
-/// Feuille d'édition rapide d'un jour du planning depuis la tuile Bento.
+/// Feuille d'édition rapide d'un jour du planning depuis le widget Planning.
 private struct BentoDayEditSheet: View {
     @Environment(AppStore.self) var store: AppStore
     @Environment(\.dismiss) var dismiss
@@ -903,7 +1396,7 @@ private struct BentoDayEditSheet: View {
     }
 }
 
-/// Hub « Ressources » unifiant Méthode, Manuels & photos et Sources ouvertes en 3 sous-onglets (#54).
+/// Hub « Ressources » unifiant Méthode, Manuels & photos et Sources ouvertes en 3 sous-onglets.
 struct RessourcesHubView: View {
     enum Section: String, CaseIterable, Identifiable {
         case methode = "Méthode"
@@ -952,12 +1445,10 @@ struct FlippingBookMagnifierView: View {
 
             HStack(spacing: 12) {
                 ZStack {
-                    // Livre ouvert
                     Image(systemName: "book.pages.fill")
                         .font(.system(size: 22))
                         .foregroundStyle(AppTheme.accent.opacity(0.30))
 
-                    // Page qui tourne doucement
                     RoundedRectangle(cornerRadius: 2)
                         .fill(Color.white)
                         .overlay(
@@ -972,7 +1463,6 @@ struct FlippingBookMagnifierView: View {
                             anchor: .leading
                         )
 
-                    // Loupe qui balaie la page
                     Image(systemName: "magnifyingglass")
                         .font(.system(size: 16, weight: .bold))
                         .foregroundColor(AppTheme.accentDark)
