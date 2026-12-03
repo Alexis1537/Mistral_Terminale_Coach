@@ -56,6 +56,10 @@ func separerCorpsEtSources(_ texte: String) -> (corps: String, sources: [InlineS
 /// sont supprimés ; chaque élément de liste se termine par une virgule.
 func nettoyerPourLaVoix(_ texte: String) -> String {
     var t = texte
+    // Les blocs de choix interactifs [CHOIX]...[/CHOIX] ne se lisent jamais comme des balises brutes.
+    if let choiceRange = t.range(of: #"\[CHOIX\][\s\S]*?(?:\[/CHOIX\]|$)"#, options: [.regularExpression, .caseInsensitive]) {
+        t.removeSubrange(choiceRange)
+    }
     // Les sources ne se lisent JAMAIS à voix haute : URLs, notes entre crochets,
     // parenthèses de citation/réglementation, et toute section finale « Sources : ».
     t = t.replacingOccurrences(of: #"https?://[^\s)\]]+"#, with: "", options: .regularExpression)
@@ -87,6 +91,10 @@ func nettoyerPourLaVoix(_ texte: String) -> String {
     t = lignes.joined(separator: " ")
     // Ratios et notes : « Question 2/8 », « 14/20 » → « 2 sur 8 », « 14 sur 20 » (sans toucher aux dates).
     t = t.replacingOccurrences(of: #"(?<![/\d])(\d{1,3})\s*/\s*(\d{1,3})(?![/\d])"#, with: "$1 sur $2", options: .regularExpression)
+    // Barres obliques entre mots : « littérature/philosophie », « juste / presque juste » → « ou » (évite « slash » à l'oral).
+    while t.range(of: #"(?<=\p{L})\s*/\s*(?=\p{L})"#, options: .regularExpression) != nil {
+        t = t.replacingOccurrences(of: #"(?<=\p{L})\s*/\s*(?=\p{L})"#, with: " ou ", options: .regularExpression)
+    }
     t = t.replacingOccurrences(of: #"\s+([.,])"#, with: "$1", options: .regularExpression)
     t = t.replacingOccurrences(of: #"\s{2,}"#, with: " ", options: .regularExpression)
     return t.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -114,6 +122,14 @@ struct DecoupeurFluxParole {
     }
 
     private mutating func extraire(final: Bool) -> [String] {
+        // Coupe dès qu'un bloc [CHOIX] ou un titre de section Sources apparaît.
+        if let plageChoix = tampon.range(of: #"\[CHOIX\]"#, options: [.regularExpression, .caseInsensitive]) {
+            let avant = String(tampon[..<plageChoix.lowerBound])
+            tampon = ""
+            dansLesSources = true
+            let propre = nettoyerPourLaVoix(avant)
+            return propre.isEmpty ? [] : texteParlable(propre)
+        }
         // Coupe dès qu'un titre de section Sources apparaît (avec ou sans gras/markdown).
         if let plage = tampon.range(of: #"(?:^|\n)\s*(?:#{1,6}\s*)?(?:\*\*|__)?(?:sources?|références?|bibliographie|pour vérifier|voir aussi)\s*:(?:\*\*|__)?"#,
                                     options: [.regularExpression, .caseInsensitive]) {

@@ -503,7 +503,22 @@ final class VoiceConversationController {
                 liveTranscript = ""
                 source.suspendre()
                 state = .thinking
-                store.sendChat(texte, fromVoiceLoop: true, shouldSpeak: { [weak self] in self?.conversationID == id })
+                if !store.pendingHomeworkPages.isEmpty {
+                    let ok = await store.submitPendingHomework(
+                        userNote: texte,
+                        fromVoiceLoop: true,
+                        shouldSpeak: { [weak self] in self?.conversationID == id }
+                    )
+                    if !ok {
+                        if state != .off {
+                            state = .listening
+                            source.reprendre()
+                        }
+                        continue
+                    }
+                } else {
+                    store.sendChat(texte, fromVoiceLoop: true, shouldSpeak: { [weak self] in self?.conversationID == id })
+                }
                 if !store.chatSending {
                     // Pas de clé API : sendChat est parti en mode « prompt à copier »,
                     // inutile en conversation vocale — on le signale clairement.

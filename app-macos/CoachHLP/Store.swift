@@ -13,6 +13,11 @@ final class AppStore {
     var chatSending = false
     var chatError = ""
     var lastPromptForCopy = ""
+    /// Pages de devoir / manuel jointes dans le Coach (partagées entre saisie écrite, dictée et conversation vocale).
+    var pendingHomeworkPages: [PackagedPage] = []
+    var isProcessingHomework = false
+    var homeworkProcessingMessage = ""
+    var homeworkWarningMessage = ""
     /// Mesures distinctes (Spécification §4) : délai avant une éventuelle phrase d'attente
     /// et délai avant le premier conseil utile.
     var lastAckLatencyMs: Int?
@@ -121,6 +126,14 @@ final class AppStore {
         saveSessions()
     }
 
+    func clearChat() {
+        speech.stop()
+        chat = []
+        chatError = ""
+        lastPromptForCopy = ""
+        saveChat()
+    }
+
     func wipeAll() {
         sessions = []
         chat = []
@@ -128,6 +141,9 @@ final class AppStore {
         checklist = [Bool](repeating: false, count: CHECKLIST_ITEMS.count)
         settings = Settings()
         extraits = []
+        pendingHomeworkPages = []
+        homeworkProcessingMessage = ""
+        homeworkWarningMessage = ""
         reward = RewardState()
         hasCompletedOnboarding = false
         ["sessions", "chat", "planning", "checklist", "settings", "extraits", "hasCompletedOnboarding"].forEach {
@@ -138,29 +154,90 @@ final class AppStore {
         chatError = ""
     }
 
+    /// Empaquette `pendingHomeworkPages` en un seul PDF, lance Mistral OCR + Vision manuscrit,
+    /// puis envoie le tout au Coach (utilisé aussi bien depuis le bouton Envoyer que depuis la voix).
+    @MainActor
+    @discardableResult
+    func submitPendingHomework(
+        userNote: String,
+        fromVoiceLoop: Bool = false,
+        shouldSpeak: @escaping () -> Bool = { true }
+    ) async -> Bool {
+        guard !pendingHomeworkPages.isEmpty, !isProcessingHomework else { return false }
+        let pagesToProcess = pendingHomeworkPages
+        homeworkWarningMessage = ""
+        isProcessingHomework = true
+        homeworkProcessingMessage = "Assemblage de \(pagesToProcess.count) page\(pagesToProcess.count > 1 ? "s" : "") en un document…"
+
+        let packaged = await Task.detached(priority: .userInitiated) {
+            DocumentPackager.package(pages: pagesToProcess)
+        }.value
+
+        guard let packaged else {
+            isProcessingHomework = false
+            homeworkProcessingMessage = ""
+            homeworkWarningMessage = "Impossible d'assembler les pages en document PDF."
+            return false
+        }
+
+        let key = APIMode.override != nil ? nil : KeychainHelper.load()
+        let ocrResult = await OCRService.extractDocument(
+            packaged,
+            mode: settings.ocr,
+            apiKey: key,
+            visionModel: settings.model,
+            analyzeHandwriting: true
+        ) { step in
+            await MainActor.run {
+                self.homeworkProcessingMessage = step
+            }
+        }
+
+        isProcessingHomework = false
+        homeworkProcessingMessage = ""
+        guard ocrResult.hasContent else {
+            homeworkWarningMessage = ocrResult.warning ?? "Aucun texte n'a pu être lu sur ces pages. Vérifie la netteté des photos."
+            return false
+        }
+        if let warn = ocrResult.warning {
+            homeworkWarningMessage = warn
+        }
+        pendingHomeworkPages = []
+        sendHomework(userNote: userNote, ocrResult: ocrResult, fromVoiceLoop: fromVoiceLoop, shouldSpeak: shouldSpeak)
+        return true
+    }
+
     /// Envoie un devoir corrigé multi-pages (ou un document importé) directement au Coach :
     /// affiche une bulle utilisateur concise et transmet au modèle le texte OCR + les annotations
     /// manuscrites déchiffrées avec une consigne de coaching claire et progressive.
-    func sendHomework(userNote: String, ocrResult: MultiPageOCRResult) {
+    func sendHomework(
+        userNote: String,
+        ocrResult: MultiPageOCRResult,
+        fromVoiceLoop: Bool = false,
+        shouldSpeak: @escaping () -> Bool = { true }
+    ) {
         let trimmedNote = userNote.trimmingCharacters(in: .whitespacesAndNewlines)
         let pagesLabel = "\(ocrResult.pageCount) page\(ocrResult.pageCount > 1 ? "s" : "")"
         let displayHeader = trimmedNote.isEmpty
             ? "Peux-tu analyser ce devoir corrigé (\(pagesLabel)) et les annotations de mon professeur ?"
             : trimmedNote
-        let meta = "Devoir corrigé (\(pagesLabel), \(ocrResult.engine.rawValue))"
+        let meta = "Devoir corrigé · \(pagesLabel) · \(ocrResult.engine.rawValue)"
 
         let coachingGuide = """
         \(displayHeader)
 
-        Consignes d'analyse (format progressif, fond avant la forme) :
-        - Commence par un résumé court et encourageant (3 à 5 puces max) : ce qui fonctionne déjà bien, les 2–3 remarques clés du professeur (en les expliquant simplement), et 1 action prioritaire concrète.
+        Consignes d'analyse (directe, progressive, fond avant la forme) :
+        - Entre directement dans l'analyse : aucune auto-présentation, aucun préambule ni rappel de ton rôle.
+        - Commence par un résumé structuré court et encourageant (3 à 5 puces max) : ce qui fonctionne déjà bien, les 2–3 remarques clés du professeur expliquées clairement, et 1 action prioritaire concrète.
         - Si une annotation manuscrite du professeur est signalée comme peu lisible, dis-le honnêtement sans inventer.
-        - Ne rédige rien à ma place, puis demande-moi par quel point je veux commencer ou si je souhaite aller plus dans le détail.
+        - Ne rédige rien à ma place, puis propose 2 à 3 pistes courtes dans un bloc [CHOIX] pour choisir par quel point commencer.
         """
         sendChat(
             coachingGuide,
             pieceJointe: (nom: meta, texte: ocrResult.combinedForCoach),
-            displayOverride: "\(displayHeader)\n\n(\(meta))"
+            fromVoiceLoop: fromVoiceLoop,
+            displayOverride: "\(displayHeader)\n\n(\(meta))",
+            shouldSpeak: shouldSpeak
         )
     }
 
@@ -248,6 +325,15 @@ final class AppStore {
                         etat.paroleDemarree = true
                         self.lastAckLatencyMs = Int(Date().timeIntervalSince(tourDebut) * 1000)
                     }
+                }
+
+                // Contexte manuel HLP renseigné par l'élève dans Réglages (évite au coach de deviner).
+                let manuel = settings.manuelHLP.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !manuel.isEmpty {
+                    history.append(ChatMessage(
+                        role: .user,
+                        text: "[Contexte élève — manuel HLP principal]\nL'élève utilise ce manuel d'HLP : \(manuel). Appuie-toi dessus quand tu parles de son manuel, sans deviner un autre éditeur."
+                    ))
                 }
 
                 // Grounding contextuel : le bloc méthode n'est injecté que quand le

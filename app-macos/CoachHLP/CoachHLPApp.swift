@@ -163,32 +163,39 @@ struct ContentView: View {
     }
 
     private func content(for onglet: Onglet) -> some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                if store.voice.state != .off && onglet != .coach {
-                    HStack(spacing: 10) {
-                        Image(systemName: "waveform")
-                            .foregroundColor(AppTheme.accent)
-                        Text("Conversation vocale active (\(store.voice.state.label))")
-                            .font(.footnote.weight(.medium))
-                        Spacer()
-                        Button("Aller au Coach") { navigate(.coach) }
-                            .secondaryButton()
-                        Button("Arrêter") { store.voice.stop() }
-                            .secondaryButton(AppTheme.warn)
+        Group {
+            if onglet == .coach {
+                CoachView()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 0) {
+                        if store.voice.state != .off {
+                            HStack(spacing: 10) {
+                                Image(systemName: "waveform")
+                                    .foregroundColor(AppTheme.accent)
+                                Text("Conversation vocale active (\(store.voice.state.label))")
+                                    .font(.footnote.weight(.medium))
+                                Spacer()
+                                Button("Aller au Coach") { navigate(.coach) }
+                                    .secondaryButton()
+                                Button("Arrêter") { store.voice.stop() }
+                                    .secondaryButton(AppTheme.warn)
+                            }
+                            .padding(10)
+                            .background(AppTheme.accentSoft)
+                            .overlay(RoundedRectangle(cornerRadius: 12).stroke(AppTheme.accent.opacity(0.35), lineWidth: 1))
+                            .cornerRadius(12)
+                            .padding(.bottom, 12)
+                        }
+                        destination(for: onglet)
                     }
-                    .padding(10)
-                    .background(AppTheme.accentSoft)
-                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(AppTheme.accent.opacity(0.35), lineWidth: 1))
-                    .cornerRadius(12)
-                    .padding(.bottom, 12)
+                    .padding(20)
+                    .frame(maxWidth: 780, alignment: .leading)
                 }
-                destination(for: onglet)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            .padding(20)
-            .frame(maxWidth: 780, alignment: .leading)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(
             LinearGradient(
                 colors: [AppTheme.bgTop, AppTheme.bgMid, AppTheme.bgBottom],

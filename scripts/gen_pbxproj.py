@@ -40,6 +40,7 @@ SOURCES = [
     "RessourcesView.swift",
     "SessionView.swift",
     "CoachPromptBox.swift",
+    "MarkdownMessageView.swift",
     "CoachView.swift",
     "CarnetView.swift",
     "MethodeView.swift",

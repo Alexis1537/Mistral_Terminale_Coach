@@ -92,6 +92,25 @@ struct ReglagesView: View {
             }
             .card()
 
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Mon manuel d'HLP (facultatif)").font(.system(size: 17, weight: .bold))
+                Text("Indique ici ton manuel principal ou ton pré-bac d'HLP (éditeur, titre, édition ou notes) : le coach s'appuiera dessus automatiquement au lieu de deviner.")
+                    .font(.footnote)
+                    .foregroundColor(AppTheme.muted)
+                TextField(
+                    "ex. : Hatier HLP Terminale (éd. 2024), Magnard, pré-bac Nathan…",
+                    text: Binding(
+                        get: { store.settings.manuelHLP },
+                        set: { store.settings.manuelHLP = $0; store.saveSettings() }
+                    ),
+                    axis: .vertical
+                )
+                .lineLimit(2...4)
+                .textFieldStyle(.roundedBorder)
+                .accessibilityIdentifier("settingsManuelHLP")
+            }
+            .card()
+
             VStack(alignment: .leading, spacing: 12) {
                 Text("Connexion directe à Mistral (optionnel)").font(.system(size: 17, weight: .bold))
                 Text("Colle ici ta propre clé API Mistral (console.mistral.ai). Elle est stockée uniquement dans le trousseau de ce Mac et n'est jamais écrite dans le dépôt.")

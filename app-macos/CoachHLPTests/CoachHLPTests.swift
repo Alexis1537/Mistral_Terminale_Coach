@@ -1190,6 +1190,118 @@ final class CoachHLPTests: XCTestCase {
         let sanitized = EvidenceLookupService.sanitizeQuery(from: "Analyse mon devoir [Annotations manuscrites] texte privé")
         XCTAssertFalse(sanitized.contains("texte privé"))
     }
+
+    // MARK: - Rendu Markdown sans étoiles, choix cliquables, slash → ou, manuel HLP et zéro intro
+
+    func testMarkdownBlockParserSupprimeLesEtoilesBrutesEtGereLeStreaming() {
+        let md = """
+        ### Analyse de la page 3
+
+        - **Points forts :** bonnes références.
+        - *Transition* à préciser.
+
+        > « Le cheminement est confus »
+
+        1. Reformuler le lien entre Kant et Platon.
+        """
+        let blocks = MarkdownBlockParser.parse(md)
+        XCTAssertEqual(blocks.count, 4)
+        if case .heading(_, let level, let title) = blocks[0] {
+            XCTAssertEqual(level, 3)
+            XCTAssertEqual(title, "Analyse de la page 3")
+        } else {
+            XCTFail("Attendu un titre")
+        }
+        if case .bulletList(_, let items) = blocks[1] {
+            XCTAssertEqual(items.count, 2)
+        } else {
+            XCTFail("Attendu une liste à puces")
+        }
+        if case .blockquote(_, let quote) = blocks[2] {
+            XCTAssertTrue(quote.contains("cheminement est confus"))
+        } else {
+            XCTFail("Attendu une citation")
+        }
+        if case .numberedList(_, let items) = blocks[3] {
+            XCTAssertEqual(items.first?.number, "1")
+        } else {
+            XCTFail("Attendu une liste numérotée")
+        }
+
+        // Streaming avec ** non fermé : aucune étoile brute ne doit rester
+        let partial = MarkdownBlockParser.sanitizeStreamingLine("Voici un **point en cours")
+        XCTAssertFalse(partial.contains("**"))
+    }
+
+    func testSeparerCorpsEtChoixExtraitLesCartesCliquablesEtNettoieLaCopie() {
+        let raw = """
+        Bonne synthèse sur Platon !
+
+        [CHOIX]
+        - A | Reformuler la transition avant Kant
+        - B | Travailler la problématique
+        - C | Faire un quiz de 5 min
+        [/CHOIX]
+        """
+        let res = separerCorpsEtChoix(raw)
+        XCTAssertEqual(res.corps, "Bonne synthèse sur Platon !")
+        XCTAssertEqual(res.choix.count, 3)
+        XCTAssertEqual(res.choix[0].badge, "A")
+        XCTAssertEqual(res.choix[0].label, "Reformuler la transition avant Kant")
+
+        let msg = ChatMessage(role: .assistant, text: "**Bravo !** " + raw)
+        let copied = formatCoachAnswerForCopy(msg)
+        XCTAssertFalse(copied.contains("**"))
+        XCTAssertFalse(copied.contains("[CHOIX]"))
+        XCTAssertTrue(copied.contains("Bonne synthèse sur Platon !"))
+    }
+
+    func testVoixRemplaceSlashEntreMotsParOuEtIgnoreLesBalisesChoix() {
+        let texte = """
+        Tu peux comparer littérature/philosophie ou manuel / pré-bac : c'est juste / presque juste / partiellement juste.
+        Note visée : 14/20 avant le 14/06/2027.
+        [CHOIX]
+        - A | Option secrète
+        [/CHOIX]
+        """
+        let voix = nettoyerPourLaVoix(texte)
+        XCTAssertTrue(voix.contains("littérature ou philosophie"), "slash entre mots doit devenir 'ou' : \(voix)")
+        XCTAssertTrue(voix.contains("manuel ou pré-bac"), "slash espacé doit devenir 'ou' : \(voix)")
+        XCTAssertTrue(voix.contains("juste ou presque juste ou partiellement juste"), "slashes enchaînés : \(voix)")
+        XCTAssertTrue(voix.contains("14 sur 20"), "les notes restent 'sur' : \(voix)")
+        XCTAssertTrue(voix.contains("14/06/2027"), "les dates restent intactes : \(voix)")
+        XCTAssertFalse(voix.contains("CHOIX"))
+        XCTAssertFalse(voix.contains("Option secrète"))
+    }
+
+    func testSettingsManuelHLPEstInjecteDansLeContexteCoachEtRegle8SansBavardage() async {
+        let fake = FakeCoachAPI()
+        fake.chatReply = "On regarde le chapitre 2 de ton Hatier."
+        APIMode.override = fake
+        defer { APIMode.override = nil }
+
+        let suiteName = "coachhlp.tests.manuel." + UUID().uuidString
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let store = AppStore(defaults: defaults)
+        store.settings.mode = "texte"
+        store.settings.manuelHLP = "Hatier HLP Terminale éd. 2024"
+        store.saveSettings()
+
+        // Recharge pour vérifier la persistance
+        let reloaded = AppStore(defaults: defaults)
+        XCTAssertEqual(reloaded.settings.manuelHLP, "Hatier HLP Terminale éd. 2024")
+
+        reloaded.sendChat("On révise la sensibilité ?")
+        for _ in 0..<40 where reloaded.chatSending {
+            try? await Task.sleep(nanoseconds: 25_000_000)
+        }
+        let allTexts = (fake.derniersMessages ?? []).map(\.text).joined(separator: "\n")
+        XCTAssertTrue(allTexts.contains("Hatier HLP Terminale éd. 2024"))
+        XCTAssertTrue(SYS_PROMPT.contains("Ne te présente PAS"))
+        XCTAssertTrue(coachDemandeImportDocument("Peux-tu me montre-moi les pages du manuel sur ce thème ?"))
+    }
 }
 
 final class StoreTests: XCTestCase {

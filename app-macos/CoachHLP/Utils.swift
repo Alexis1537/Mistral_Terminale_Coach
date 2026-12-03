@@ -59,13 +59,14 @@ let dateHeureFormatter: DateFormatter = {
 }()
 
 /// Formate une réponse du coach pour l'export en Markdown (.md) ou texte brut (.txt),
-/// en incluant les éventuelles sources vérifiées.
+/// en retirant les balises techniques `[CHOIX]` et en incluant les éventuelles sources vérifiées.
 func formatCoachAnswerForExport(_ message: ChatMessage, asMarkdown: Bool) -> String {
+    let sansChoix = separerCorpsEtChoix(message.text).corps
     let corps: String
     if asMarkdown {
-        corps = message.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        corps = sansChoix.trimmingCharacters(in: .whitespacesAndNewlines)
     } else {
-        corps = stripMarkdownForPlainText(message.text)
+        corps = stripMarkdownForPlainText(sansChoix)
     }
     guard !message.sources.isEmpty else { return corps + "\n" }
     let entete = asMarkdown ? "\n\n## Sources vérifiées\n" : "\n\nSources vérifiées :\n"
@@ -77,6 +78,14 @@ func formatCoachAnswerForExport(_ message: ChatMessage, asMarkdown: Bool) -> Str
         }
     }.joined(separator: "\n")
     return corps + entete + lignes + "\n"
+}
+
+/// Formate une réponse du coach pour le bouton « Copier » : texte propre sans étoiles brutes
+/// ni balises `[CHOIX]`, prêt à être collé dans un document de travail.
+func formatCoachAnswerForCopy(_ message: ChatMessage) -> String {
+    let sansSources = separerCorpsEtSources(message.text).corps
+    let sansChoix = separerCorpsEtChoix(sansSources).corps
+    return stripMarkdownForPlainText(sansChoix)
 }
 
 /// Formate toute la conversation du coach pour l'export en Markdown (.md) ou texte brut (.txt).

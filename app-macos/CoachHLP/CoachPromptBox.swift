@@ -40,7 +40,7 @@ enum CoachComposerMode: String, Equatable {
 
     var placeholder: String {
         switch self {
-        case .devoir: return "Ajoute une question sur ce devoir, ou envoie directement…"
+        case .devoir: return "Ajoute ou dicte une question sur ce devoir, ou clique sur Envoyer…"
         case .quiz: return "Sur quel thème ou notion veux-tu un quiz ? (ou envoie pour un quiz HLP)"
         case .plan: return "Colle ou décris ta problématique et ton plan à vérifier…"
         }
@@ -64,68 +64,71 @@ private struct PromptBoxDivider: View {
     }
 }
 
-/// Visualiseur vocal intégré dans la boîte d'interaction pendant la conversation mains libres.
-private struct PromptVoiceVisualizer: View {
+/// Bandeau compact pour la conversation vocale mains libres (coexiste avec les vignettes et la saisie).
+private struct CompactLiveVoiceStrip: View {
     let state: VoiceConversationState
     let liveTranscript: String
+    let hasAttachedPages: Bool
     let onCommitNow: () -> Void
     let onInterrupt: () -> Void
 
     @State private var startedAt = Date()
 
     var body: some View {
-        VStack(spacing: 10) {
-            TimelineView(.periodic(from: startedAt, by: 0.14)) { context in
+        VStack(alignment: .leading, spacing: 6) {
+            TimelineView(.periodic(from: startedAt, by: 0.16)) { context in
                 let elapsed = max(0, Int(context.date.timeIntervalSince(startedAt)))
                 let phase = context.date.timeIntervalSinceReferenceDate
-                VStack(spacing: 8) {
-                    HStack(spacing: 8) {
-                        Circle()
-                            .fill(state == .listening ? AppTheme.warn : AppTheme.accent)
-                            .frame(width: 8, height: 8)
-                            .scaleEffect(1.0 + 0.25 * sin(phase * 5))
-                        Text(state.label)
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundColor(AppTheme.ink)
-                            .accessibilityIdentifier("voiceState")
-                        Text(fmtTime(elapsed))
-                            .font(.system(.caption, design: .monospaced))
-                            .foregroundColor(AppTheme.muted)
-                        Spacer()
-                        if state == .speaking {
-                            Button {
-                                onInterrupt()
-                            } label: {
-                                Label("Interrompre", systemImage: "stop.circle.fill")
-                                    .font(.caption.weight(.semibold))
-                                    .padding(.horizontal, 10)
-                                    .padding(.vertical, 5)
-                                    .background(AppTheme.warnSoft)
-                                    .foregroundColor(AppTheme.warn)
-                                    .clipShape(Capsule())
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityIdentifier("voiceInterrupt")
-                        }
-                    }
+                HStack(spacing: 8) {
+                    Circle()
+                        .fill(state == .listening ? AppTheme.warn : AppTheme.accent)
+                        .frame(width: 8, height: 8)
+                        .scaleEffect(1.0 + 0.22 * sin(phase * 5))
+                    Text(state.label)
+                        .font(.caption.weight(.bold))
+                        .foregroundColor(AppTheme.ink)
+                        .accessibilityIdentifier("voiceState")
+                    Text(fmtTime(elapsed))
+                        .font(.system(.caption2, design: .monospaced))
+                        .foregroundColor(AppTheme.muted)
 
-                    HStack(alignment: .center, spacing: 3) {
-                        ForEach(0..<28, id: \.self) { index in
+                    HStack(alignment: .center, spacing: 2.5) {
+                        ForEach(0..<10, id: \.self) { index in
                             let active = (state == .listening || state == .speaking)
                             let wave = active
-                                ? 0.25 + 0.75 * abs(sin(phase * 3.8 + Double(index) * 0.48))
-                                : 0.18
+                                ? 0.25 + 0.75 * abs(sin(phase * 4.0 + Double(index) * 0.55))
+                                : 0.2
                             Capsule()
-                                .fill(
-                                    state == .listening
-                                        ? AppTheme.accent.opacity(0.65)
-                                        : AppTheme.accentDark.opacity(0.55)
-                                )
-                                .frame(width: 3, height: max(5, CGFloat(wave) * 28))
+                                .fill(state == .listening ? AppTheme.accent.opacity(0.75) : AppTheme.accentDark.opacity(0.55))
+                                .frame(width: 2.5, height: max(4, CGFloat(wave) * 16))
                         }
                     }
-                    .frame(height: 30)
-                    .frame(maxWidth: .infinity)
+                    .frame(height: 18)
+
+                    if hasAttachedPages && state == .listening {
+                        Text("Parle : tes pages partiront avec ta question")
+                            .font(.caption2)
+                            .foregroundColor(AppTheme.accentDark)
+                            .lineLimit(1)
+                    }
+
+                    Spacer()
+
+                    if state == .speaking {
+                        Button {
+                            onInterrupt()
+                        } label: {
+                            Label("Interrompre", systemImage: "stop.circle.fill")
+                                .font(.caption2.weight(.semibold))
+                                .padding(.horizontal, 9)
+                                .padding(.vertical, 4)
+                                .background(AppTheme.warnSoft)
+                                .foregroundColor(AppTheme.warn)
+                                .clipShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("voiceInterrupt")
+                    }
                 }
             }
 
@@ -135,29 +138,31 @@ private struct PromptVoiceVisualizer: View {
                         .font(.footnote)
                         .italic()
                         .foregroundColor(AppTheme.ink)
-                        .lineLimit(3)
+                        .lineLimit(2)
                         .accessibilityIdentifier("voiceLiveTranscript")
                     Spacer()
                     Button("Envoyer maintenant") {
                         onCommitNow()
                     }
-                    .font(.caption.weight(.semibold))
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
+                    .font(.caption2.weight(.semibold))
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 4)
                     .background(AppTheme.accent)
                     .foregroundColor(.white)
                     .clipShape(Capsule())
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("voiceCommitNow")
                 }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 7)
-                .background(AppTheme.accentSoft.opacity(0.65))
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             }
         }
-        .padding(.vertical, 6)
-        .padding(.horizontal, 4)
+        .padding(.horizontal, 11)
+        .padding(.vertical, 8)
+        .background(AppTheme.accentSoft.opacity(0.72))
+        .overlay(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .stroke(AppTheme.accent.opacity(0.35), lineWidth: 1)
+        )
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         .onAppear { startedAt = Date() }
     }
 }
@@ -215,9 +220,11 @@ func pagePlatformImage(_ data: Data) -> Image {
 }
 
 /// Boîte d'interaction unifiée du Coach HLP :
-/// réplique la structure épurée de 21st.dev (@jahed/ai-prompt-box) dans la palette StudyBloom,
-/// avec import multi-pages ordonné depuis Photos (iPhone synchronisé via iCloud) ou fichiers/PDF,
-/// glisser-déposer, modes animés (Devoir / Quiz / Plan) et conversation vocale intégrée.
+/// - Style 21st.dev @jahed/ai-prompt-box adapté StudyBloom ;
+/// - Les vignettes multi-pages RESTENT TOUJOURS VISIBLES (même pendant la dictée ou la conversation vocale) ;
+/// - Distinction nette entre **Dicter** (alternative à la saisie clavier, grisée en mode conversation)
+///   et **Conversation vocale** (couche mains libres dans l'en-tête) ;
+/// - Mise en valeur douce du bouton d'import quand le coach demande des pages ou photos.
 struct CoachPromptBox: View {
     @Binding var input: String
     @Binding var attachedPages: [PackagedPage]
@@ -227,11 +234,16 @@ struct CoachPromptBox: View {
     let warningMessage: String
     let voiceState: VoiceConversationState
     let liveTranscript: String
+    let isDictating: Bool
+    let dictationTranscript: String
+    let highlightUpload: Bool
+    let onPickerOpening: () -> Void
+    let onPickerClosed: () -> Void
     let onAddPhotosItems: ([PhotosPickerItem]) -> Void
     let onImportFiles: () -> Void
     let onDropURLs: ([URL]) -> Void
     let onSubmit: () -> Void
-    let onToggleVoice: () -> Void
+    let onToggleDictation: () -> Void
     let onCommitVoice: () -> Void
     let onInterruptSpeech: () -> Void
 
@@ -248,7 +260,9 @@ struct CoachPromptBox: View {
 
     private var borderColor: Color {
         if isDropTargeted { return AppTheme.accent }
-        if voiceState != .off { return AppTheme.warn.opacity(0.65) }
+        if isDictating { return AppTheme.accent }
+        if voiceState != .off { return AppTheme.warn.opacity(0.6) }
+        if highlightUpload && attachedPages.isEmpty { return AppTheme.accent.opacity(0.75) }
         if let mode = activeMode { return mode.tint.opacity(0.55) }
         return AppTheme.line
     }
@@ -256,31 +270,40 @@ struct CoachPromptBox: View {
     private var placeholderText: String {
         if let mode = activeMode { return mode.placeholder }
         if !attachedPages.isEmpty {
-            return "Ajoute une question sur ces pages, ou clique sur la flèche pour analyser…"
+            return "Écris ou dicte une question sur ces pages, ou clique sur la flèche pour analyser…"
         }
-        return "Pose ta question ou importe les photos de ton devoir…"
+        return "Écris ta question, dicte-la ou importe les photos de ton devoir…"
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            // 1. Bandeau de vignettes multi-pages (visible dès qu'au moins une page est jointe)
-            if !attachedPages.isEmpty && voiceState == .off {
+            // 1. Bandeau de vignettes multi-pages — TOUJOURS VISIBLE même pendant la voix / dictée !
+            if !attachedPages.isEmpty {
                 attachedPagesStrip
                     .transition(.opacity.combined(with: .move(edge: .top)))
             }
 
-            // 2. Aide directe si mode Devoir actif et aucune page encore importée
-            if activeMode == .devoir && attachedPages.isEmpty && voiceState == .off {
+            // 2. Invitation contextuelle quand le coach demande des pages OU quand mode Devoir est actif
+            if attachedPages.isEmpty && (activeMode == .devoir || highlightUpload) {
                 HStack(spacing: 8) {
+                    if highlightUpload && activeMode != .devoir {
+                        Image(systemName: "sparkles")
+                            .font(.caption.weight(.bold))
+                            .foregroundColor(AppTheme.accentDark)
+                        Text("Le coach attend tes pages :")
+                            .font(.caption.weight(.semibold))
+                            .foregroundColor(AppTheme.accentDark)
+                    }
                     Button {
+                        onPickerOpening()
                         showPhotosPicker = true
                     } label: {
-                        Label("Choisir les photos du devoir", systemImage: "photo.on.rectangle.angled")
-                            .font(.footnote.weight(.semibold))
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 7)
-                            .background(AppTheme.accentSoft)
-                            .foregroundColor(AppTheme.accentDark)
+                        Label("Importer des photos (iPhone)", systemImage: "photo.on.rectangle.angled")
+                            .font(.caption.weight(.semibold))
+                            .padding(.horizontal, 11)
+                            .padding(.vertical, 6)
+                            .background(AppTheme.accent)
+                            .foregroundColor(.white)
                             .clipShape(Capsule())
                     }
                     .buttonStyle(.plain)
@@ -291,9 +314,9 @@ struct CoachPromptBox: View {
                         onImportFiles()
                     } label: {
                         Label("Importer un PDF…", systemImage: "doc.badge.plus")
-                            .font(.footnote.weight(.medium))
-                            .padding(.horizontal, 11)
-                            .padding(.vertical, 7)
+                            .font(.caption.weight(.semibold))
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
                             .background(Color(hex: 0xfaf9f5))
                             .foregroundColor(AppTheme.ink)
                             .overlay(Capsule().stroke(AppTheme.line, lineWidth: 1))
@@ -305,40 +328,75 @@ struct CoachPromptBox: View {
 
                     Spacer()
                 }
-                .padding(.horizontal, 4)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 7)
+                .background(AppTheme.accentSoft.opacity(0.65))
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .transition(.opacity)
             }
 
-            // 3. Zone centrale : champ texte auto-extensible OU visualiseur vocal en place
+            // 3. Bandeau compact de conversation vocale mains libres (coexiste avec le champ & les pages)
             if voiceState != .off {
-                PromptVoiceVisualizer(
+                CompactLiveVoiceStrip(
                     state: voiceState,
                     liveTranscript: liveTranscript,
+                    hasAttachedPages: !attachedPages.isEmpty,
                     onCommitNow: onCommitVoice,
                     onInterrupt: onInterruptSpeech
                 )
                 .transition(.opacity)
-            } else {
-                ZStack(alignment: .topLeading) {
-                    if input.isEmpty {
-                        Text(placeholderText)
-                            .font(.system(size: 15))
-                            .foregroundColor(AppTheme.muted.opacity(0.75))
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 8)
-                            .allowsHitTesting(false)
-                    }
-                    TextEditor(text: $input)
-                        .font(.system(size: 15))
-                        .scrollContentBackground(.hidden)
-                        .frame(minHeight: 44, maxHeight: 128)
-                        .padding(.horizontal, 4)
-                        .padding(.vertical, 2)
-                        .disabled(isBusy)
-                }
             }
 
-            // 4. Progression Mistral (assemblage PDF / OCR / déchiffrage manuscrit) ou avertissement
+            // 4. Champ de saisie texte (toujours accessible pour taper ou relire une dictée)
+            ZStack(alignment: .topLeading) {
+                if input.isEmpty {
+                    Text(placeholderText)
+                        .font(.system(size: 15))
+                        .foregroundColor(AppTheme.muted.opacity(0.75))
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 8)
+                        .allowsHitTesting(false)
+                }
+                TextEditor(text: $input)
+                    .font(.system(size: 15))
+                    .scrollContentBackground(.hidden)
+                    .frame(minHeight: 42, maxHeight: 120)
+                    .padding(.horizontal, 4)
+                    .padding(.vertical, 2)
+                    .disabled(isBusy)
+            }
+
+            // 5. Indicateur de dictée rapide en cours (remplit directement le champ ci-dessus)
+            if isDictating {
+                HStack(spacing: 8) {
+                    Circle()
+                        .fill(AppTheme.warn)
+                        .frame(width: 8, height: 8)
+                    Text(dictationTranscript.isEmpty
+                         ? "Dictée active — parle pour remplir le champ, puis clique sur « Terminer » ou sur la flèche."
+                         : "Dictée en cours : « \(dictationTranscript) »")
+                        .font(.caption)
+                        .foregroundColor(AppTheme.accentDark)
+                        .lineLimit(2)
+                    Spacer()
+                    Button("Terminer") {
+                        onToggleDictation()
+                    }
+                    .font(.caption.weight(.semibold))
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 4)
+                    .background(AppTheme.accent)
+                    .foregroundColor(.white)
+                    .clipShape(Capsule())
+                    .buttonStyle(.plain)
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(AppTheme.accentSoft.opacity(0.75))
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            }
+
+            // 6. Progression Mistral (assemblage PDF / OCR / déchiffrage manuscrit) ou avertissement
             if !processingMessage.isEmpty {
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
@@ -346,8 +404,8 @@ struct CoachPromptBox: View {
                         .font(.caption.weight(.medium))
                         .foregroundColor(AppTheme.accentDark)
                 }
-                .padding(.horizontal, 8)
-                .padding(.vertical, 4)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
                 .background(AppTheme.accentSoft.opacity(0.65))
                 .clipShape(Capsule())
             } else if !warningMessage.isEmpty {
@@ -357,146 +415,129 @@ struct CoachPromptBox: View {
                     .padding(.horizontal, 6)
             }
 
-            // 5. Barre d'actions inférieure (style @jahed/ai-prompt-box)
+            // 7. Barre d'actions inférieure (style @jahed/ai-prompt-box)
             HStack(spacing: 6) {
-                if voiceState == .off {
-                    // Trombone unifié : Photos iPhone (multi-sélection ordonnée) ou PDF/Fichiers
-                    Menu {
-                        Button {
-                            showPhotosPicker = true
-                        } label: {
-                            Label("Importer des photos (Photothèque / iPhone)", systemImage: "photo.on.rectangle.angled")
-                        }
-                        #if os(macOS)
-                        Button {
-                            onImportFiles()
-                        } label: {
-                            Label("Importer un PDF ou des fichiers…", systemImage: "doc.badge.plus")
-                        }
-                        #endif
+                // Trombone unifié : Photos iPhone (multi-sélection ordonnée) ou PDF/Fichiers
+                Menu {
+                    Button {
+                        onPickerOpening()
+                        showPhotosPicker = true
                     } label: {
-                        Image(systemName: "paperclip")
-                            .font(.system(size: 16, weight: .medium))
-                            .foregroundColor(attachedPages.isEmpty ? AppTheme.muted : AppTheme.accentDark)
-                            .frame(width: 34, height: 34)
-                            .background(attachedPages.isEmpty ? Color.clear : AppTheme.accentSoft)
-                            .clipShape(Circle())
+                        Label("Importer des photos (Photothèque / iPhone)", systemImage: "photo.on.rectangle.angled")
                     }
                     #if os(macOS)
-                    .menuStyle(.borderlessButton)
-                    .menuIndicator(.hidden)
+                    Button {
+                        onImportFiles()
+                    } label: {
+                        Label("Importer un PDF ou des fichiers…", systemImage: "doc.badge.plus")
+                    }
                     #endif
-                    .fixedSize()
-                    .disabled(isBusy)
-                    .help("Joindre des photos depuis ta Photothèque (iPhone) ou un PDF")
-                    .accessibilityLabel("Joindre des photos ou un PDF")
-                    .accessibilityIdentifier("promptAttachMenu")
-
-                    PromptBoxDivider()
-
-                    // 3 pilules de mode animées (Devoir | Quiz | Plan)
-                    modeToggleButton(.devoir)
-                    PromptBoxDivider()
-                    modeToggleButton(.quiz)
-                    PromptBoxDivider()
-                    modeToggleButton(.plan)
-                } else {
-                    Text("Conversation vocale active")
-                        .font(.caption.weight(.medium))
-                        .foregroundColor(AppTheme.muted)
-                        .padding(.leading, 6)
+                } label: {
+                    Image(systemName: "paperclip")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundColor((!attachedPages.isEmpty || highlightUpload) ? AppTheme.accentDark : AppTheme.muted)
+                        .frame(width: 34, height: 34)
+                        .background((!attachedPages.isEmpty || highlightUpload) ? AppTheme.accentSoft : Color.clear)
+                        .overlay(
+                            Circle().stroke(highlightUpload && attachedPages.isEmpty ? AppTheme.accent : Color.clear, lineWidth: 1.5)
+                        )
+                        .clipShape(Circle())
                 }
+                #if os(macOS)
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                #endif
+                .fixedSize()
+                .disabled(isBusy)
+                .help("Joindre des photos depuis ta Photothèque (iPhone) ou un PDF")
+                .accessibilityLabel("Joindre des photos ou un PDF")
+                .accessibilityIdentifier("promptAttachMenu")
+
+                PromptBoxDivider()
+
+                // 3 pilules de mode animées (Devoir | Quiz | Plan)
+                modeToggleButton(.devoir)
+                PromptBoxDivider()
+                modeToggleButton(.quiz)
+                PromptBoxDivider()
+                modeToggleButton(.plan)
 
                 Spacer()
 
-                // Bouton micro toujours accessible (et combiné au bouton circulaire quand le champ est vide)
-                if voiceState != .off {
-                    Button {
-                        onToggleVoice()
-                    } label: {
-                        Image(systemName: "stop.circle.fill")
-                            .font(.system(size: 20, weight: .semibold))
-                            .foregroundColor(AppTheme.warn)
-                            .frame(width: 36, height: 36)
-                            .background(AppTheme.warnSoft)
-                            .clipShape(Circle())
+                // Dictée rapide (alternative claire au clavier — grisée lorsque la Conversation vocale est active)
+                Button {
+                    onToggleDictation()
+                } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: isDictating ? "stop.circle.fill" : "mic.fill")
+                            .font(.system(size: 13.5, weight: .semibold))
+                        Text(isDictating ? "Arrêter" : "Dicter")
+                            .font(.caption.weight(.semibold))
                     }
-                    .buttonStyle(.plain)
-                    .help("Arrêter la conversation vocale")
-                    .accessibilityLabel("Arrêter la conversation")
-                    .accessibilityIdentifier("voiceToggle")
-                } else {
-                    if hasContent {
-                        Button {
-                            onToggleVoice()
-                        } label: {
-                            Image(systemName: "mic.fill")
-                                .font(.system(size: 15, weight: .medium))
-                                .foregroundColor(AppTheme.muted)
-                                .frame(width: 34, height: 34)
-                                .background(AppTheme.accentSoft.opacity(0.6))
-                                .clipShape(Circle())
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(isBusy)
-                        .help("Parler avec le coach")
-                        .accessibilityLabel("Conversation vocale")
-                        .accessibilityIdentifier("voiceToggle")
-
-                        Button {
-                            onSubmit()
-                        } label: {
-                            Group {
-                                if isBusy {
-                                    ProgressView()
-                                        .controlSize(.small)
-                                        .tint(.white)
-                                } else {
-                                    Image(systemName: "arrow.up")
-                                        .font(.system(size: 16, weight: .bold))
-                                        .foregroundColor(.white)
-                                }
-                            }
-                            .frame(width: 36, height: 36)
-                            .background(AppTheme.accent)
-                            .clipShape(Circle())
-                            .shadow(color: AppTheme.accentDark.opacity(0.28), radius: 4, y: 2)
-                        }
-                        .buttonStyle(.plain)
-                        .keyboardShortcut(.return, modifiers: .command)
-                        .disabled(isBusy)
-                        .help(attachedPages.isEmpty ? "Envoyer (⌘↩)" : "Analyser ces pages avec Mistral (⌘↩)")
-                        .accessibilityLabel("Envoyer")
-                        .accessibilityIdentifier("promptSendButton")
-                    } else {
-                        Button {
-                            onToggleVoice()
-                        } label: {
-                            Image(systemName: "mic.fill")
-                                .font(.system(size: 16, weight: .semibold))
-                                .foregroundColor(.white)
-                                .frame(width: 36, height: 36)
-                                .background(AppTheme.accent)
-                                .clipShape(Circle())
-                                .shadow(color: AppTheme.accentDark.opacity(0.28), radius: 4, y: 2)
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(isBusy)
-                        .help("Démarrer la conversation vocale mains libres")
-                        .accessibilityLabel("Conversation vocale")
-                        .accessibilityIdentifier("voiceToggle")
-                    }
+                    .padding(.horizontal, 11)
+                    .frame(height: 34)
+                    .background(
+                        voiceState != .off
+                            ? Color.gray.opacity(0.10)
+                            : (isDictating ? AppTheme.warnSoft : AppTheme.accentSoft.opacity(0.7))
+                    )
+                    .foregroundColor(
+                        voiceState != .off
+                            ? AppTheme.muted.opacity(0.55)
+                            : (isDictating ? AppTheme.warn : AppTheme.accentDark)
+                    )
+                    .overlay(
+                        Capsule().stroke(
+                            isDictating ? AppTheme.warn.opacity(0.65) : AppTheme.line,
+                            lineWidth: 1
+                        )
+                    )
+                    .clipShape(Capsule())
                 }
+                .buttonStyle(.plain)
+                .disabled(isBusy || voiceState != .off)
+                .help(voiceState != .off
+                      ? "La conversation vocale mains libres utilise déjà le micro"
+                      : "Dicter ta question dans le champ texte (compatible avec les photos jointes)")
+                .accessibilityLabel(isDictating ? "Arrêter la dictée" : "Dicter dans le champ")
+                .accessibilityIdentifier("voiceDictateButton")
+
+                // Bouton circulaire Envoyer (⌘↩)
+                Button {
+                    onSubmit()
+                } label: {
+                    Group {
+                        if isBusy {
+                            ProgressView()
+                                .controlSize(.small)
+                                .tint(.white)
+                        } else {
+                            Image(systemName: "arrow.up")
+                                .font(.system(size: 16, weight: .bold))
+                                .foregroundColor(.white)
+                        }
+                    }
+                    .frame(width: 36, height: 36)
+                    .background(hasContent && !isBusy ? AppTheme.accent : AppTheme.accent.opacity(0.35))
+                    .clipShape(Circle())
+                    .shadow(color: AppTheme.accentDark.opacity(hasContent && !isBusy ? 0.28 : 0), radius: 4, y: 2)
+                }
+                .buttonStyle(.plain)
+                .keyboardShortcut(.return, modifiers: .command)
+                .disabled(isBusy || !hasContent)
+                .help(attachedPages.isEmpty ? "Envoyer (⌘↩)" : "Envoyer tes pages et ta question à Mistral (⌘↩)")
+                .accessibilityLabel("Envoyer")
+                .accessibilityIdentifier("promptSendButton")
             }
             .padding(.top, 2)
         }
-        .padding(.horizontal, 12)
+        .padding(.horizontal, 13)
         .padding(.vertical, 10)
         .background(Color.white)
         .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .stroke(borderColor, lineWidth: isDropTargeted ? 2 : 1.35)
+                .stroke(borderColor, lineWidth: isDropTargeted || highlightUpload ? 1.8 : 1.35)
         )
         .shadow(
             color: AppTheme.accentDark.opacity(isDropTargeted ? 0.22 : 0.11),
@@ -506,6 +547,7 @@ struct CoachPromptBox: View {
         .animation(.spring(response: 0.28, dampingFraction: 0.82), value: activeMode)
         .animation(.spring(response: 0.28, dampingFraction: 0.85), value: attachedPages.count)
         .animation(.easeInOut(duration: 0.2), value: voiceState)
+        .animation(.easeInOut(duration: 0.2), value: isDictating)
         .photosPicker(
             isPresented: $showPhotosPicker,
             selection: $pickerItems,
@@ -513,6 +555,11 @@ struct CoachPromptBox: View {
             selectionBehavior: .ordered,
             matching: .images
         )
+        .onChange(of: showPhotosPicker) { _, isPresented in
+            if !isPresented {
+                onPickerClosed()
+            }
+        }
         .onChange(of: pickerItems) { _, newItems in
             guard !newItems.isEmpty else { return }
             let picked = newItems
@@ -577,17 +624,16 @@ struct CoachPromptBox: View {
                             pagePlatformImage(page.jpegData)
                                 .resizable()
                                 .scaledToFill()
-                                .frame(width: 66, height: 84)
-                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                .frame(width: 62, height: 78)
+                                .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
                                 .overlay(
-                                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    RoundedRectangle(cornerRadius: 11, style: .continuous)
                                         .stroke(AppTheme.line, lineWidth: 1)
                                 )
                                 .onTapGesture {
                                     previewTarget = (page, idx)
                                 }
 
-                            // Bouton supprimer
                             Button {
                                 attachedPages.remove(at: idx)
                             } label: {
@@ -602,7 +648,6 @@ struct CoachPromptBox: View {
                             .padding(4)
                             .help("Retirer cette page")
 
-                            // Numéro de page + flèches d'ordre en bas
                             VStack {
                                 Spacer()
                                 HStack(spacing: 2) {
@@ -647,26 +692,26 @@ struct CoachPromptBox: View {
                                 }
                                 .padding(4)
                             }
-                            .frame(width: 66, height: 84)
+                            .frame(width: 62, height: 78)
                         }
                     }
 
-                    // Tuile "+" pour ajouter d'autres pages
                     Button {
+                        onPickerOpening()
                         showPhotosPicker = true
                     } label: {
                         VStack(spacing: 4) {
                             Image(systemName: "plus")
-                                .font(.system(size: 18, weight: .semibold))
+                                .font(.system(size: 17, weight: .semibold))
                             Text("Page")
                                 .font(.caption2.weight(.medium))
                         }
                         .foregroundColor(AppTheme.accentDark)
-                        .frame(width: 62, height: 84)
+                        .frame(width: 58, height: 78)
                         .background(AppTheme.accentSoft.opacity(0.55))
-                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
                         .overlay(
-                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            RoundedRectangle(cornerRadius: 11, style: .continuous)
                                 .strokeBorder(AppTheme.accent.opacity(0.45), style: StrokeStyle(lineWidth: 1.2, dash: [4]))
                         )
                     }
@@ -679,7 +724,7 @@ struct CoachPromptBox: View {
             }
 
             HStack {
-                Text("\(attachedPages.count) page\(attachedPages.count > 1 ? "s" : "") prête\(attachedPages.count > 1 ? "s" : "") — Mistral assemblera le document et lira les annotations du professeur.")
+                Text("\(attachedPages.count) page\(attachedPages.count > 1 ? "s" : "") jointe\(attachedPages.count > 1 ? "s" : "") — écris, dicte ou parle pour les analyser avec Mistral.")
                     .font(.caption)
                     .foregroundColor(AppTheme.muted)
                 Spacer()

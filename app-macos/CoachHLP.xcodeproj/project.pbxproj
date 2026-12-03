@@ -31,6 +31,7 @@
 		A88E34D60338065D33AC3DF0 /* RessourcesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C36B9AE1D37228E4FF833614 /* RessourcesView.swift */; };
 		9AE755AD18A819EEBB5D138B /* SessionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95EDB7F7FD9B62ED2C50B937 /* SessionView.swift */; };
 		CF2ED6B1681C86B93953BCE0 /* CoachPromptBox.swift in Sources */ = {isa = PBXBuildFile; fileRef = 38D35FFF726021F66D031A70 /* CoachPromptBox.swift */; };
+		3EF5904D55CBF1677AD9C5E4 /* MarkdownMessageView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4375377725E4F64315F0FF4D /* MarkdownMessageView.swift */; };
 		2E41143753D7F84D8663DDFB /* CoachView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D273357821FABD02FE47D11 /* CoachView.swift */; };
 		0D2C86784B77A7352574ABCC /* CarnetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 018EFB764E2B2677AB3D5D57 /* CarnetView.swift */; };
 		F5F94E07718C330CE2E79EE8 /* MethodeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 36E03B905ABF629556F68CBB /* MethodeView.swift */; };
@@ -85,6 +86,7 @@
 		C36B9AE1D37228E4FF833614 /* RessourcesView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = RessourcesView.swift; sourceTree = "<group>"; };
 		95EDB7F7FD9B62ED2C50B937 /* SessionView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = SessionView.swift; sourceTree = "<group>"; };
 		38D35FFF726021F66D031A70 /* CoachPromptBox.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = CoachPromptBox.swift; sourceTree = "<group>"; };
+		4375377725E4F64315F0FF4D /* MarkdownMessageView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = MarkdownMessageView.swift; sourceTree = "<group>"; };
 		8D273357821FABD02FE47D11 /* CoachView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = CoachView.swift; sourceTree = "<group>"; };
 		018EFB764E2B2677AB3D5D57 /* CarnetView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = CarnetView.swift; sourceTree = "<group>"; };
 		36E03B905ABF629556F68CBB /* MethodeView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = MethodeView.swift; sourceTree = "<group>"; };
@@ -175,6 +177,7 @@
 				C36B9AE1D37228E4FF833614 /* RessourcesView.swift */,
 				95EDB7F7FD9B62ED2C50B937 /* SessionView.swift */,
 				38D35FFF726021F66D031A70 /* CoachPromptBox.swift */,
+				4375377725E4F64315F0FF4D /* MarkdownMessageView.swift */,
 				8D273357821FABD02FE47D11 /* CoachView.swift */,
 				018EFB764E2B2677AB3D5D57 /* CarnetView.swift */,
 				36E03B905ABF629556F68CBB /* MethodeView.swift */,
@@ -347,6 +350,7 @@
 				A88E34D60338065D33AC3DF0 /* RessourcesView.swift in Sources */,
 				9AE755AD18A819EEBB5D138B /* SessionView.swift in Sources */,
 				CF2ED6B1681C86B93953BCE0 /* CoachPromptBox.swift in Sources */,
+				3EF5904D55CBF1677AD9C5E4 /* MarkdownMessageView.swift in Sources */,
 				2E41143753D7F84D8663DDFB /* CoachView.swift in Sources */,
 				0D2C86784B77A7352574ABCC /* CarnetView.swift in Sources */,
 				F5F94E07718C330CE2E79EE8 /* MethodeView.swift in Sources */,
