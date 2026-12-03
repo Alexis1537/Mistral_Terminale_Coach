@@ -224,41 +224,87 @@ struct EvidenceLookupService {
         )
     ]
 
-    /// Détermine si le message demande un fait vérifiable (règle d'épreuve, session, corrigé,
-    /// vérification explicite) justifiant une recherche documentaire.
+    /// Détermine si le message demande un fait vérifiable (règle d'épreuve, session, corrigé
+    /// d'annale/sujet zéro, vérification explicite) justifiant une recherche documentaire.
+    /// Ne se déclenche JAMAIS pour une demande d'analyse de la copie/devoir de l'élève
+    /// (« analyse mon devoir corrigé », « regarde ma copie ») sauf question réglementaire explicite.
     static func needsLookup(for message: String) -> Bool {
         let m = message.lowercased()
-        let declencheurs = [
-            "session du bac", "session 2027", "encore celle", "toujours valable", "règle",
-            "note de service", "bulletin officiel", "éduscol", "eduscol", "définition de l'épreuve",
-            "trois parties", "corrigé", "sujet zéro", "sujet 0", "valorisait",
-            "barème", "échelle d'évaluation", "coefficient", "vérifie", "source officielle"
+        let declencheursOfficielsForts = [
+            "session du bac", "session 2027", "encore celle", "toujours valable",
+            "note de service", "bulletin officiel", "éduscol", "eduscol",
+            "définition de l'épreuve", "trois parties", "sujet zéro", "sujet 0",
+            "valorisait", "barème", "échelle d'évaluation", "coefficient",
+            "source officielle", "corrigé officiel", "corrigé du bac"
         ]
-        return declencheurs.contains { m.contains($0) }
+        if declencheursOfficielsForts.contains(where: { m.contains($0) }) {
+            return true
+        }
+        // Si l'élève parle de son propre devoir/copie, pas de recherche officielle.
+        let indicesDevoirEleve = [
+            "mon devoir", "ce devoir", "devoir corrigé", "ma copie",
+            "mes pages", "annotations du prof", "mon professeur", "ma prof"
+        ]
+        if indicesDevoirEleve.contains(where: { m.contains($0) }) {
+            return false
+        }
+        let declencheursContextuels = ["règle", "le corrigé", "vérifie"]
+        return declencheursContextuels.contains { m.contains($0) }
     }
 
     static let phrasesAttenteReflexion: [String] = [
-        "Laisse-moi un instant pour réfléchir à ta question.",
-        "Je prends une seconde pour bien formuler ma réponse.",
-        "Bonne question, laisse-moi un petit instant.",
-        "Un instant, je réfléchis à la meilleure façon de t'aider.",
-        "D'accord, laisse-moi quelques secondes pour y réfléchir.",
-        "Je regarde ça tout de suite."
+        "Je regarde ça.",
+        "Un instant.",
+        "Je prépare ça.",
+        "Deux secondes, j'arrive."
+    ]
+
+    static let phrasesAttenteCopie: [String] = [
+        "Je parcours ta copie.",
+        "Je regarde tes pages et les remarques du prof.",
+        "Je lis ta copie, j'arrive.",
+        "Je regarde ce que ta prof a noté."
     ]
 
     static let phrasesAttenteRegle: [String] = [
-        "Laisse-moi vérifier la règle officielle pour ta session du bac.",
-        "Je vérifie ce que disent les textes officiels et je reviens tout de suite.",
-        "Un instant, je contrôle les textes de référence avant de te répondre.",
-        "Je consulte rapidement les consignes officielles pour ta session."
+        "Je vérifie la règle officielle pour ta session.",
+        "Je consulte les textes officiels, un instant.",
+        "Un instant, je vérifie les textes de référence.",
+        "Je regarde les consignes officielles pour ta session."
     ]
 
     static let phrasesAttenteSujet: [String] = [
-        "Je vérifie ce que dit le document officiel sur ce sujet et je reviens vers toi.",
-        "Un instant, je regarde les éléments d'évaluation sur ce sujet.",
-        "Je consulte la référence du sujet avant de te répondre.",
-        "Laisse-moi vérifier les attendus sur ce sujet, j'arrive tout de suite."
+        "Je vérifie le sujet officiel, un instant.",
+        "Je regarde les éléments d'évaluation sur ce sujet.",
+        "Je consulte la référence du sujet, j'arrive.",
+        "Un instant, je vérifie les attendus de ce sujet."
     ]
+
+    /// Décide si une brève phrase d'attente est pertinente pour ce message et après quel délai.
+    /// - Questions simples / courtes / réponses rapides / choix cliqués : `nil` (aucun remplissage).
+    /// - Devoir ou copie jointe : délai 2,0 s avec phrase dédiée à la lecture de la copie.
+    /// - Question analytique plus longue : délai 2,8 s avec phrase très sobre (« Je regarde ça. »).
+    static func fillerPlan(for message: String, hasAttachment: Bool, dernierePhrase: String? = nil) -> (delayNs: UInt64, phrase: String)? {
+        if hasAttachment {
+            return (2_000_000_000, choisirPhrase(dans: phrasesAttenteCopie, sauf: dernierePhrase))
+        }
+        let trimmed = message.trimmingCharacters(in: .whitespacesAndNewlines)
+        let lower = trimmed.lowercased()
+        let mots = trimmed.split { $0.isWhitespace || $0.isNewline }
+
+        // Aucun remplissage sur les salutations, réponses courtes, choix cliqués ou demandes simples.
+        let simples = [
+            "bonjour", "salut", "coucou", "merci", "oui", "non", "d'accord", "ok",
+            "option a", "option b", "option c", "option d",
+            "plus de détails", "va plus dans le détail", "continue", "suivant", "qui es-tu"
+        ]
+        if mots.count < 10 || simples.contains(where: { lower.hasPrefix($0) }) {
+            return nil
+        }
+
+        // Seulement si la question est réellement substantielle / analytique ET que le modèle met > 2,8 s.
+        return (2_800_000_000, choisirPhrase(dans: phrasesAttenteReflexion, sauf: dernierePhrase))
+    }
 
     private static func choisirPhrase(dans pool: [String], sauf derniere: String?) -> String {
         let candidates = pool.filter { $0 != derniere }

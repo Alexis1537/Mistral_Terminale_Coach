@@ -1302,6 +1302,31 @@ final class CoachHLPTests: XCTestCase {
         XCTAssertTrue(SYS_PROMPT.contains("Ne te présente PAS"))
         XCTAssertTrue(coachDemandeImportDocument("Peux-tu me montre-moi les pages du manuel sur ce thème ?"))
     }
+
+    func testFillerAdapteALaComplexiteEtDevoirNeDeclenchePasRechercheOfficielle() {
+        // « Analyse mon devoir corrigé » ne doit PAS déclencher une recherche dans les textes officiels.
+        XCTAssertFalse(EvidenceLookupService.needsLookup(for: "Je veux que tu analyses mon devoir corrigé."))
+        XCTAssertFalse(EvidenceLookupService.needsLookup(for: "Peux-tu analyser ce devoir corrigé et les annotations de mon professeur ?"))
+        // En revanche, une vraie question sur un corrigé d'annale / règle officielle le déclenche bien.
+        XCTAssertTrue(EvidenceLookupService.needsLookup(for: "Le corrigé officiel du sujet zéro valorisait quoi ?"))
+        XCTAssertTrue(EvidenceLookupService.needsLookup(for: "Est-ce que cette règle est encore celle de ma session du bac 2027 ?"))
+
+        // Question simple / courte / clic d'option → AUCUNE phrase de remplissage.
+        XCTAssertNil(EvidenceLookupService.fillerPlan(for: "Bonjour", hasAttachment: false))
+        XCTAssertNil(EvidenceLookupService.fillerPlan(for: "Option A : reformuler la transition", hasAttachment: false))
+        XCTAssertNil(EvidenceLookupService.fillerPlan(for: "C'est quoi une problématique ?", hasAttachment: false))
+
+        // Devoir joint → phrase naturelle dédiée à la lecture de la copie (jamais « textes officiels »).
+        let planCopie = EvidenceLookupService.fillerPlan(for: "Analyse mon devoir", hasAttachment: true)
+        XCTAssertNotNil(planCopie)
+        XCTAssertFalse(planCopie?.phrase.lowercased().contains("officiel") ?? true)
+
+        // Question analytique longue → phrase sobre après un délai long (>= 2,5 s).
+        let longue = "Peux-tu m'aider à comparer la conception de l'éducation chez Rousseau dans l'Émile et celle de Kant dans Réflexions sur l'éducation pour mon essai ?"
+        let planLong = EvidenceLookupService.fillerPlan(for: longue, hasAttachment: false)
+        XCTAssertNotNil(planLong)
+        XCTAssertGreaterThanOrEqual(planLong?.delayNs ?? 0, 2_500_000_000)
+    }
 }
 
 final class StoreTests: XCTestCase {

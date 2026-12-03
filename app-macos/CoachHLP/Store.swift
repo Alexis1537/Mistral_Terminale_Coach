@@ -311,17 +311,21 @@ final class AppStore {
                     let bundle = await EvidenceLookupService.lookup(for: apiText)
                     await MainActor.run { self.lastEvidenceBundle = bundle }
                     history.append(ChatMessage(role: .user, text: bundle.formatForCoachPrompt()))
-                } else if settings.mode == "vocal" {
-                    // Pour les questions sans recherche documentaire mais un peu lentes (> 1,5 s),
-                    // prononce une brève phrase d'attente en français sans avancer de fait incertain.
+                } else if settings.mode == "vocal",
+                          let plan = EvidenceLookupService.fillerPlan(
+                              for: trimmed,
+                              hasAttachment: pieceJointe != nil,
+                              dernierePhrase: self.dernierePhraseAttente
+                          ) {
+                    // Phrase d'attente calibrée uniquement pour une copie jointe ou une question
+                    // analytique longue dépassant son seuil (jamais de remplissage pompeux sur une question simple).
                     tacheAttente = Task { @MainActor in
-                        try? await Task.sleep(nanoseconds: 1_500_000_000)
+                        try? await Task.sleep(nanoseconds: plan.delayNs)
                         guard !Task.isCancelled, !etat.premierConseilEnregistre, !etat.paroleDemarree,
                               self.settings.mode == "vocal", shouldSpeak() else { return }
-                        let phrase = EvidenceLookupService.phraseReflexion(dernierePhrase: self.dernierePhraseAttente)
-                        self.dernierePhraseAttente = phrase
+                        self.dernierePhraseAttente = plan.phrase
                         self.speech.beginStreamingSpeak(settings: self.settings, apiKey: key)
-                        self.speech.enqueueStreamingSegment(phrase)
+                        self.speech.enqueueStreamingSegment(plan.phrase)
                         etat.paroleDemarree = true
                         self.lastAckLatencyMs = Int(Date().timeIntervalSince(tourDebut) * 1000)
                     }
