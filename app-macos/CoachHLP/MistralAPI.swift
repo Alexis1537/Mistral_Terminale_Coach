@@ -230,25 +230,33 @@ struct MistralClient {
 
     /// Passe multimodale (Vision) pour déchiffrer l'écriture manuscrite du professeur
     /// dans les marges et interlignes et relier chaque remarque au passage exact de la copie.
+    /// Réessaie automatiquement sur les modèles Vision Mistral en cas d'erreur sur le modèle configuré.
     func decipherMarkedHomework(pageJPEGs: [Data], ocrDraft: String, startingPage: Int = 1) async throws -> String {
         guard !pageJPEGs.isEmpty else { return "" }
-        let visionModel = model.lowercased().contains("magistral") ? "mistral-large-4-0" : model
-        let fallbackModel = "mistral-large-latest"
-        do {
-            return try await callVisionDecipher(
-                modelName: visionModel,
-                pageJPEGs: pageJPEGs,
-                ocrDraft: ocrDraft,
-                startingPage: startingPage
-            )
-        } catch MistralError.http(let code, _) where (code == 400 || code == 404) && visionModel != fallbackModel {
-            return try await callVisionDecipher(
-                modelName: fallbackModel,
-                pageJPEGs: pageJPEGs,
-                ocrDraft: ocrDraft,
-                startingPage: startingPage
-            )
+        let primary = model.lowercased().contains("magistral") ? "mistral-large-4-0" : model
+        var candidates: [String] = [primary]
+        for fallback in ["mistral-large-latest", "mistral-medium-latest"] where !candidates.contains(fallback) {
+            candidates.append(fallback)
         }
+
+        var lastError: Error?
+        for candidate in candidates {
+            do {
+                let res = try await callVisionDecipher(
+                    modelName: candidate,
+                    pageJPEGs: pageJPEGs,
+                    ocrDraft: ocrDraft,
+                    startingPage: startingPage
+                )
+                if !res.isEmpty {
+                    return res
+                }
+            } catch {
+                lastError = error
+            }
+        }
+        if let lastError { throw lastError }
+        return ""
     }
 
     private func callVisionDecipher(
@@ -257,22 +265,21 @@ struct MistralClient {
         ocrDraft: String,
         startingPage: Int
     ) async throws -> String {
-        let pageEnd = startingPage + pageJPEGs.count - 1
-        let pageSpan = pageJPEGs.count == 1 ? "la page \(startingPage)" : "les pages \(startingPage) à \(pageEnd)"
-        let draftExcerpt = ocrDraft.count > 10_000 ? String(ocrDraft.prefix(10_000)) + "\n[…]" : ocrDraft
+        let draftExcerpt = ocrDraft.count > 12_000 ? String(ocrDraft.prefix(12_000)) + "\n[…]" : ocrDraft
 
         let instruction = """
-        Tu examines \(pageSpan) d'une copie de devoir d'HLP (Terminale) corrigée par un professeur.
-        Un premier brouillon OCR du texte principal est fourni ci-dessous.
-        Ne recopie PAS toute la copie de l'élève : concentre-toi uniquement sur :
-        1. Note / appréciation générale / énoncé du sujet (s'ils apparaissent sur ces pages).
-        2. TOUTES les annotations manuscrites du professeur (marge gauche/droite, remarques au-dessus des mots, mots soulignés, entourés, accolades, flèches, coches) :
-           - Pour chaque annotation, indique : `[Page X — emplacement]` → **« annotation déchiffrée »** → *passage exact de la copie visé*.
-        3. Si une phrase manuscrite de l'élève a été mal lue par l'OCR, signale brièvement la correction.
-        4. Règle stricte d'honnêteté : si un mot manuscrit est vraiment illisible, écris `[peu lisible : hypothèse ?]` sans jamais inventer de remarque.
-        Si aucune annotation manuscrite du professeur n'est visible sur ces pages, réponds simplement : `Aucune annotation manuscrite visible sur ces pages.`
+        Tu es un expert en lecture de copies de lycée françaises corrigées à la main par un professeur d'HLP.
+        On te fournit des images à partir de la page \(startingPage) : pour chaque page, tu peux recevoir la page entière ET un zoom contrasté sur la marge gauche.
+        Un brouillon OCR du texte imprimé/principal est fourni ci-dessous pour t'aider à repérer les phrases exactes.
 
-        Brouillon OCR :
+        TA MISSION CRITIQUE (ne recopie PAS toute la copie imprimée) :
+        1. Examine TRÈS ATTENTIVEMENT la marge gauche, la marge droite, les interlignes (au-dessus des mots), le haut et le bas de page : l'écriture du professeur est souvent en cursive rapide ou au crayon gris pâle (ex. « confus », « le cheminement est confus », « maladroit », « titre à souligner », « vous ne traitez pas complètement le sujet », questions dans la marge, accolades, traits verticaux, mots soulignés/entourés, coche « vu »).
+        2. Relève ABSOLUMENT TOUTES les traces manuscrites du professeur, même pâles ou partielles :
+           - Format par annotation : `[Page X — emplacement précis]` → **« texte manuscrit déchiffré »** → *passage/phrase exacte de la copie qui est visée (accolade, soulignement ou alignement horizontal)*.
+        3. Indique aussi la note, le barème, le numéro de page (« Page 3 sur 4 ») ou l'appréciation générale s'ils apparaissent.
+        4. Honnêteté stricte : si un mot manuscrit reste partiellement incertain, propose ta lecture la plus probable suivie de `(?)` en précisant les lettres lisibles — ne prétends jamais qu'il n'y a aucune annotation si tu vois des traits, accolades, soulignements ou écriture manuscrite dans la marge.
+
+        Brouillon OCR du texte principal :
         \(draftExcerpt)
         """
 
@@ -289,7 +296,7 @@ struct MistralClient {
 
         let payload: [String: Any] = [
             "model": modelName,
-            "temperature": 0.2,
+            "temperature": 0.15,
             "messages": [
                 [
                     "role": "user",

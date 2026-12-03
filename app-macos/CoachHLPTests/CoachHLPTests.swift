@@ -961,12 +961,12 @@ final class CoachHLPTests: XCTestCase {
             XCTAssertFalse(det.feed(rms: 0.001, duree: 0.1, transcript: "Je voulais savoir comment faire une problématique sur le"))
         }
 
-        // Question complète avec ponctuation finale → conclut vers 1,2 s.
-        XCTAssertEqual(EndpointDetector.silenceRequis(pour: "Peux-tu me faire un quiz ?"), 1.2, accuracy: 0.01)
-        // Réponse courte autonome → conclut vers 1,0 s.
-        XCTAssertEqual(EndpointDetector.silenceRequis(pour: "Oui"), 1.0, accuracy: 0.01)
-        // Phrase neutre sans ponctuation → pause confortable ~1,8 s.
-        XCTAssertEqual(EndpointDetector.silenceRequis(pour: "J'aimerais réviser Rousseau et la sensibilité"), 1.8, accuracy: 0.01)
+        // Question complète avec ponctuation finale → conclut vers 0,95 s.
+        XCTAssertEqual(EndpointDetector.silenceRequis(pour: "Peux-tu me faire un quiz ?"), 0.95, accuracy: 0.01)
+        // Réponse courte autonome → conclut vers 0,75 s.
+        XCTAssertEqual(EndpointDetector.silenceRequis(pour: "Oui"), 0.75, accuracy: 0.01)
+        // Phrase neutre sans ponctuation → pause naturelle ~1,35 s.
+        XCTAssertEqual(EndpointDetector.silenceRequis(pour: "J'aimerais réviser Rousseau et la sensibilité"), 1.35, accuracy: 0.01)
     }
 
     @MainActor
@@ -1131,7 +1131,7 @@ final class CoachHLPTests: XCTestCase {
         XCTAssertEqual(result.pageCount, 2)
         XCTAssertNil(result.warning)
         XCTAssertTrue(DocumentPackager.isPDF(fake.dernierOCRData ?? Data()), "Mistral OCR doit recevoir le PDF unique assemblé")
-        XCTAssertEqual(fake.dernierVisionPageCount, 2, "Mistral Vision doit examiner les 2 pages pour les annotations manuscrites")
+        XCTAssertEqual(fake.dernierVisionPageCount, 4, "Mistral Vision doit examiner les 2 pages complètes + leurs 2 zooms marge gauche")
         XCTAssertTrue(result.combinedForCoach.contains("Le cheminement est confus"))
         XCTAssertTrue(result.combinedForCoach.contains("Suite de la copie."))
     }
@@ -1326,6 +1326,38 @@ final class CoachHLPTests: XCTestCase {
         let planLong = EvidenceLookupService.fillerPlan(for: longue, hasAttachment: false)
         XCTAssertNotNil(planLong)
         XCTAssertGreaterThanOrEqual(planLong?.delayNs ?? 0, 2_500_000_000)
+    }
+
+    func testRoutageModeleRapideConversationnelEtModelePrincipalPourDevoirEtApprofondissement() {
+        let flagship = "mistral-large-4-0"
+        // Question conversationnelle simple → modèle rapide
+        XCTAssertEqual(
+            AppStore.choisirModelePourTour(message: "On travaille mon dernier devoir ?", defaultModel: flagship, hasAttachment: false, needsLookup: false, recentHistory: []),
+            "mistral-small-latest"
+        )
+        XCTAssertEqual(
+            AppStore.choisirModelePourTour(message: "Bonjour", defaultModel: flagship, hasAttachment: false, needsLookup: false, recentHistory: []),
+            "mistral-small-latest"
+        )
+        // Devoir joint, clic d'option A/B/C, demande approfondie ou suivi d'un devoir → modèle flagship
+        XCTAssertEqual(
+            AppStore.choisirModelePourTour(message: "Analyse", defaultModel: flagship, hasAttachment: true, needsLookup: false, recentHistory: []),
+            flagship
+        )
+        XCTAssertEqual(
+            AppStore.choisirModelePourTour(message: "Option A : Décrypter les annotations", defaultModel: flagship, hasAttachment: false, needsLookup: false, recentHistory: []),
+            flagship
+        )
+        XCTAssertEqual(
+            AppStore.choisirModelePourTour(
+                message: "Oui vas-y",
+                defaultModel: flagship,
+                hasAttachment: false,
+                needsLookup: false,
+                recentHistory: [ChatMessage(role: .user, text: "Analyse\n\n(Devoir corrigé · 3 pages · Mistral OCR + Vision)")]
+            ),
+            flagship
+        )
     }
 }
 

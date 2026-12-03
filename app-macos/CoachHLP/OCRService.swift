@@ -99,15 +99,18 @@ enum OCRService {
                 let cleanedText = texte.trimmingCharacters(in: .whitespacesAndNewlines)
 
                 var annotations = ""
+                var visionWarning: String?
                 if analyzeHandwriting && !document.pages.isEmpty {
-                    await onProgress?("Déchiffrage des annotations manuscrites par Mistral…")
+                    await onProgress?("Déchiffrage des annotations manuscrites du professeur…")
                     let visionClient = APIMode.client(apiKey: apiKey, model: visionModel)
-                    let jpegs = DocumentPackager.visionJPEGs(from: document)
-                    annotations = await runVisionHandwritingBatches(
+                    let inputs = DocumentPackager.visionPageInputs(from: document)
+                    let visionOut = await runVisionHandwritingBatches(
                         client: visionClient,
-                        pageJPEGs: jpegs,
+                        pageInputs: inputs,
                         ocrDraft: cleanedText
                     )
+                    annotations = visionOut.text
+                    visionWarning = visionOut.warning
                 }
 
                 if !cleanedText.isEmpty || !annotations.isEmpty {
@@ -117,7 +120,7 @@ enum OCRService {
                         teacherAnnotations: annotations,
                         pageCount: document.pageCount,
                         engine: engine,
-                        warning: nil
+                        warning: visionWarning
                     )
                 }
                 fallbackWarning = "Mistral OCR n'a retourné aucun texte — repli sur Vision local."
@@ -148,18 +151,26 @@ enum OCRService {
 
     private static func runVisionHandwritingBatches(
         client: CoachAPI,
-        pageJPEGs: [Data],
+        pageInputs: [(fullJPEG: Data, leftMarginJPEG: Data?)],
         ocrDraft: String
-    ) async -> String {
-        let batchSize = 6
+    ) async -> (text: String, warning: String?) {
+        // 3 pages par lot (chacune accompagnée de son zoom marge gauche contrasté → max 6 images/appel).
+        let batchSize = 3
         var parts: [String] = []
+        var firstError: String?
         var offset = 0
-        while offset < pageJPEGs.count {
-            let end = min(offset + batchSize, pageJPEGs.count)
-            let slice = Array(pageJPEGs[offset..<end])
+        while offset < pageInputs.count {
+            let end = min(offset + batchSize, pageInputs.count)
+            var batchImages: [Data] = []
+            for item in pageInputs[offset..<end] {
+                batchImages.append(item.fullJPEG)
+                if let margin = item.leftMarginJPEG {
+                    batchImages.append(margin)
+                }
+            }
             do {
                 let res = try await client.decipherMarkedHomework(
-                    pageJPEGs: slice,
+                    pageJPEGs: batchImages,
                     ocrDraft: ocrDraft,
                     startingPage: offset + 1
                 ).trimmingCharacters(in: .whitespacesAndNewlines)
@@ -167,11 +178,13 @@ enum OCRService {
                     parts.append(res)
                 }
             } catch {
-                // La passe Vision est un enrichissement : en cas d'erreur, on conserve l'OCR Mistral.
+                if firstError == nil {
+                    firstError = "Lecture Vision des marges indisponible (\(error.localizedDescription)) — seul le texte OCR a été transmis."
+                }
             }
             offset = end
         }
-        return parts.joined(separator: "\n\n")
+        return (parts.joined(separator: "\n\n"), parts.isEmpty ? firstError : nil)
     }
 
     static func mimeTypeOf(_ data: Data) -> String {

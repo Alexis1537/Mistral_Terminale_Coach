@@ -226,11 +226,16 @@ final class AppStore {
         let coachingGuide = """
         \(displayHeader)
 
-        Consignes d'analyse (directe, progressive, fond avant la forme) :
+        Consignes d'analyse (synthèse exécutive riche + approfondissement à la carte, fond avant la forme) :
         - Entre directement dans l'analyse : aucune auto-présentation, aucun préambule ni rappel de ton rôle.
-        - Commence par un résumé structuré court et encourageant (3 à 5 puces max) : ce qui fonctionne déjà bien, les 2–3 remarques clés du professeur expliquées clairement, et 1 action prioritaire concrète.
-        - Si une annotation manuscrite du professeur est signalée comme peu lisible, dis-le honnêtement sans inventer.
-        - Ne rédige rien à ma place, puis propose 2 à 3 pistes courtes dans un bloc [CHOIX] pour choisir par quel point commencer.
+        - Donne une **synthèse exécutive claire et substantielle** (structurée avec 3 petits titres, lisible d'un coup d'œil sans mur de texte) :
+          1. **Ce qui fonctionne déjà bien** : 2 forces précises en citant ses vrais arguments, auteurs ou passages.
+          2. **Annotations de ton professeur** : reprends **chaque** remarque manuscrite déchiffrée (marge et interligne), cite-la brièvement et indique le passage visé + ce que le prof attend. Si un mot est incertain `(?)`, dis-le honnêtement sans inventer.
+          3. **Priorité n° 1 pour viser 14–15/20** : 1 axe majeur concret (sans jamais rédiger à sa place, sans pinailler sur l'orthographe/grammaire).
+        - Termine par un bloc `[CHOIX]` de 3 cartes cliquables permettant à l'élève d'approfondir au choix :
+          - A | Décrypter en détail chaque annotation du professeur
+          - B | Travailler le fond, la progression et les transitions sur cette copie
+          - C | 3 actions concrètes et un mini-exercice ciblé pour le prochain devoir
         """
         sendChat(
             coachingGuide,
@@ -239,6 +244,41 @@ final class AppStore {
             displayOverride: "\(displayHeader)\n\n(\(meta))",
             shouldSpeak: shouldSpeak
         )
+    }
+
+    /// Route intelligemment selon la complexité du tour (« horses for courses ») :
+    /// - Tour conversationnel simple / court (sans devoir joint ni recherche officielle ni demande analytique)
+    ///   → `mistral-small-latest` pour une latence réellement conversationnelle ;
+    /// - Devoir joint, approfondissement, plan, quiz analytique ou suivi d'un devoir
+    ///   → modèle principal configuré (par défaut `mistral-large-4-0`).
+    static func choisirModelePourTour(
+        message: String,
+        defaultModel: String,
+        hasAttachment: Bool,
+        needsLookup: Bool,
+        recentHistory: [ChatMessage]
+    ) -> String {
+        guard !hasAttachment, !needsLookup else { return defaultModel }
+        let trimmed = message.trimmingCharacters(in: .whitespacesAndNewlines)
+        let lower = trimmed.lowercased()
+        let mots = trimmed.split { $0.isWhitespace || $0.isNewline }
+
+        // Tout clic d'option, approfondissement, plan, analyse, notion philosophique ou message >= 12 mots → modèle principal.
+        let indicesProfonds = [
+            "option ", "plus dans le détail", "plus de détails", "approfondi",
+            "explique", "analyse", "problématique", "plan", "transition",
+            "essai", "dissertation", "commentaire", "interprétation", "compar",
+            "kant", "platon", "rousseau", "aristote", "descartes", "montaigne",
+            "hugo", "perec", "renan", "quiz", "exercice", "barème", "annotation"
+        ]
+        if mots.count >= 12 || indicesProfonds.contains(where: { lower.contains($0) }) {
+            return defaultModel
+        }
+        // Si un devoir a été partagé dans les 4 derniers tours, on garde le modèle principal pour le suivi.
+        if recentHistory.suffix(4).contains(where: { $0.text.contains("Devoir corrigé") }) {
+            return defaultModel
+        }
+        return "mistral-small-latest"
     }
 
     func sendChat(_ text: String, pieceJointe: (nom: String, texte: String)? = nil, instructionSysteme: Bool = false, fromVoiceLoop: Bool = false, displayOverride: String? = nil, shouldSpeak: @escaping () -> Bool = { true }) {
@@ -291,7 +331,14 @@ final class AppStore {
             let etat = await MainActor.run { EtatFlux() }
             var tacheAttente: Task<Void, Never>?
             do {
-                let client = APIMode.client(apiKey: key, model: settings.model)
+                let modeleTour = Self.choisirModelePourTour(
+                    message: trimmed,
+                    defaultModel: settings.model,
+                    hasAttachment: pieceJointe != nil,
+                    needsLookup: EvidenceLookupService.needsLookup(for: apiText),
+                    recentHistory: chat
+                )
+                let client = APIMode.client(apiKey: key, model: modeleTour)
                 var history = chat.dropLast().map { ChatMessage(role: $0.role, text: $0.text, estInstruction: $0.estInstruction) }
 
                 // Vérification documentaire F13 si la question porte sur une règle, session ou corrigé.

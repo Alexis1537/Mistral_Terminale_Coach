@@ -368,7 +368,7 @@ struct EndpointDetector {
         // Réponse courte autonome (« oui », « d'accord », « merci »…).
         let sansPonctuation = normalise.trimmingCharacters(in: CharacterSet(charactersIn: ".!?…,:; "))
         if reponsesCourtesAutonomes.contains(sansPonctuation) {
-            return 1.0
+            return 0.75
         }
 
         // Points de suspension ou ponctuation suspensive → l'élève réfléchit encore.
@@ -392,7 +392,7 @@ struct EndpointDetector {
 
         // Ponctuation finale claire (., ?, !) sur une phrase complète.
         if let dernier = normalise.last, ".!?".contains(dernier) {
-            return 1.2
+            return 0.95
         }
 
         // Fragment très court (1 ou 2 mots) non autonome sans ponctuation finale → attendre.
@@ -400,8 +400,8 @@ struct EndpointDetector {
             return 2.6
         }
 
-        // Énoncé neutre sans ponctuation finale (ex. reconnaissance locale) → pause confortable.
-        return 1.8
+        // Énoncé neutre sans ponctuation finale (ex. reconnaissance locale) → pause naturelle.
+        return 1.35
     }
 
     /// À appeler quand le serveur de transcription produit encore du texte provisoire :

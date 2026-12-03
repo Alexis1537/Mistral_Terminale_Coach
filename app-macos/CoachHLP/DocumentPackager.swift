@@ -1,5 +1,6 @@
 import Foundation
 import CoreGraphics
+import CoreImage
 import ImageIO
 import PDFKit
 import UniformTypeIdentifiers
@@ -105,15 +106,47 @@ enum DocumentPackager {
         return package(pages: pages, maxPDFBytes: maxPDFBytes)
     }
 
-    /// Prépare des JPEG plus légers (1600 px) pour la passe Vision multimodale
-    /// afin d'accélérer l'envoi tout en gardant les annotations manuscrites lisibles.
-    static func visionJPEGs(from document: PackagedDocument, maxLongEdge: CGFloat = 1600, quality: CGFloat = 0.80) -> [Data] {
+    /// Prépare les images haute résolution (2200 px) pour la passe Vision multimodale,
+    /// accompagnées d'un zoom contrasté de la marge gauche (0–32 % de la largeur) où les
+    /// professeurs écrivent leurs remarques au crayon gris ou en cursive serrée.
+    static func visionPageInputs(from document: PackagedDocument) -> [(fullJPEG: Data, leftMarginJPEG: Data?)] {
         document.pages.map { page in
-            if max(page.width, page.height) <= Int(maxLongEdge) {
-                return page.jpegData
-            }
-            return normalizeImage(page.jpegData, label: page.label, maxLongEdge: maxLongEdge, quality: quality)?.jpegData ?? page.jpegData
+            let marginCrop = enhancedLeftMarginJPEG(from: page.jpegData)
+            return (fullJPEG: page.jpegData, leftMarginJPEG: marginCrop)
         }
+    }
+
+    /// Conservé pour compatibilité : renvoie les JPEG pleine résolution (2200 px) sans perte inutile.
+    static func visionJPEGs(from document: PackagedDocument) -> [Data] {
+        document.pages.map(\.jpegData)
+    }
+
+    /// Extrait la bande de marge gauche (32 % de la largeur) et renforce légèrement le contraste
+    /// pour rendre les annotations manuscrites pâles au crayon parfaitement lisibles par Mistral Vision.
+    static func enhancedLeftMarginJPEG(from jpegData: Data) -> Data? {
+        guard let src = CGImageSourceCreateWithData(jpegData as CFData, nil),
+              let full = CGImageSourceCreateImageAtIndex(src, 0, nil) else { return nil }
+        let cropWidth = max(120, Int(Double(full.width) * 0.32))
+        let cropRect = CGRect(x: 0, y: 0, width: min(cropWidth, full.width), height: full.height)
+        guard let cropped = full.cropping(to: cropRect) else { return nil }
+
+        let ciImage = CIImage(cgImage: cropped)
+        let enhanced: CIImage
+        if let filter = CIFilter(name: "CIColorControls") {
+            filter.setValue(ciImage, forKey: kCIInputImageKey)
+            filter.setValue(1.42, forKey: kCIInputContrastKey)
+            filter.setValue(0.02, forKey: kCIInputBrightnessKey)
+            filter.setValue(0.35, forKey: kCIInputSaturationKey)
+            enhanced = filter.outputImage ?? ciImage
+        } else {
+            enhanced = ciImage
+        }
+
+        let context = CIContext(options: nil)
+        guard let outCG = context.createCGImage(enhanced, from: enhanced.extent) else {
+            return encodeJPEG(cropped, quality: 0.88)
+        }
+        return encodeJPEG(outCG, quality: 0.88)
     }
 
     static func isPDF(_ data: Data) -> Bool {
