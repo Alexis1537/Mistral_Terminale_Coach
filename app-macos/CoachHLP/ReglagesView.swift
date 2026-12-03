@@ -39,6 +39,11 @@ struct ReglagesView: View {
                         store.settings.tts = $0
                         store.settings.ttsUserChosen = true
                         store.saveSettings()
+                        store.showToast(
+                            $0 == "voxtral" ? "Voix Voxtral activée" : "Voix du Mac activée",
+                            icon: "waveform",
+                            style: .accent
+                        )
                     }
                 )) {
                     Text("Voix du Mac (hors ligne, gratuit)").tag("mac")
@@ -183,6 +188,12 @@ struct ReglagesView: View {
                             keyMessage = switchedToVoxtral
                                 ? "Clé enregistrée localement (\(maskKey(key))) — voix Voxtral activée par défaut."
                                 : "Clé enregistrée dans le trousseau de ce Mac uniquement : \(maskKey(key))"
+                            store.showToast(
+                                "Clé Mistral enregistrée",
+                                subtitle: switchedToVoxtral ? "Voix Voxtral activée par défaut" : maskKey(key),
+                                icon: switchedToVoxtral ? "waveform.circle.fill" : "key.fill",
+                                style: .accent
+                            )
                         } catch {
                             keyMessage = "Erreur trousseau : \(error.localizedDescription)"
                         }

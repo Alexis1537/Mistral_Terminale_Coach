@@ -129,6 +129,20 @@ struct ContentView: View {
                 }
             }
         }
+        .overlay(alignment: .bottom) {
+            if let toast = store.activeToast {
+                ToastBannerView(toast: toast) {
+                    withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
+                        store.dismissToast()
+                    }
+                }
+                .id(toast.id)
+                .padding(.bottom, 22)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+                .zIndex(99)
+            }
+        }
+        .animation(.spring(response: 0.34, dampingFraction: 0.78), value: store.activeToast?.id)
         .animation(.easeOut(duration: 0.25), value: store.reward.isPresented)
         .toolbar {
             if #available(macOS 26.0, iOS 26.0, *) {

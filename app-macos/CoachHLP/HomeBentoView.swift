@@ -153,11 +153,13 @@ struct HomeBentoView: View {
                         .clipShape(Capsule())
                 }
                 .buttonStyle(.plain)
+                .popPill()
             } else if row2Order != [.coach, .observation, .progression] {
                 Button {
                     withAnimation(.spring(response: 0.36, dampingFraction: 0.85)) {
                         row2Order = [.coach, .observation, .progression]
                     }
+                    store.showToast("Ordre des widgets réinitialisé", icon: "square.grid.2x2", style: .accent)
                 } label: {
                     Label("Réinitialiser l'ordre", systemImage: "arrow.counterclockwise")
                         .font(.caption.weight(.semibold))
@@ -169,6 +171,7 @@ struct HomeBentoView: View {
                         .clipShape(Capsule())
                 }
                 .buttonStyle(.plain)
+                .popPill()
                 .help("Remettre les 3 widgets dans leur ordre d'origine")
             }
         }
@@ -752,6 +755,7 @@ struct HomeBentoView: View {
                             .shadow(color: AppTheme.accentDark.opacity(0.28), radius: 6, y: 3)
                     }
                     .buttonStyle(.plain)
+                    .popPill(isFilled: true)
                     .accessibilityIdentifier("bentoOpenSessionButton")
                 }
             }
@@ -848,6 +852,7 @@ struct HomeBentoView: View {
                     .shadow(color: AppTheme.accentDark.opacity(0.25), radius: 7, y: 3)
                 }
                 .buttonStyle(.plain)
+                .popPill(isFilled: true)
                 .accessibilityIdentifier("bentoOpenCoachButton")
 
                 Divider().overlay(AppTheme.line)
@@ -893,6 +898,7 @@ struct HomeBentoView: View {
                                 .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
                             }
                             .buttonStyle(.plain)
+                            .popRow(cornerRadius: 11)
                         }
                     }
                 }
@@ -942,6 +948,7 @@ struct HomeBentoView: View {
             .clipShape(Capsule())
         }
         .buttonStyle(.plain)
+        .popPill()
     }
 
     // MARK: - WIDGET 5 : Observation du coach (même gabarit 4 cols que Progression !)
@@ -1024,6 +1031,7 @@ struct HomeBentoView: View {
                             .clipShape(Capsule())
                         }
                         .buttonStyle(.plain)
+                        .popPill(isFilled: true)
                     }
                     .padding(12)
                     .background(AppTheme.accentSoft.opacity(0.65))
@@ -1064,6 +1072,7 @@ struct HomeBentoView: View {
                                 .clipShape(Capsule())
                         }
                         .buttonStyle(.plain)
+                        .popPill(isFilled: true)
                     }
                     Spacer(minLength: 0)
                 }
@@ -1455,6 +1464,7 @@ private struct BentoDayEditSheet: View {
                     }
                     store.savePlanning()
                     store.completeOnboarding()
+                    store.showToast("Planning mis à jour", icon: "calendar.badge.checkmark", style: .success)
                     dismiss()
                 }
                 .primaryButton()

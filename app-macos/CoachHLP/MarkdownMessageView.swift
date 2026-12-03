@@ -1,4 +1,7 @@
 import SwiftUI
+#if os(macOS)
+import AppKit
+#endif
 
 // MARK: - Choix cliquables proposés par le Coach (A, B, C…)
 
@@ -498,22 +501,46 @@ struct CoachChoiceCardsView: View {
                             Image(systemName: "arrow.right")
                                 .font(.system(size: 12, weight: .semibold))
                                 .foregroundColor(isHovered ? AppTheme.accentDark : AppTheme.muted)
+                                .offset(x: isHovered ? 3 : 0)
                         }
                         .padding(.horizontal, 13)
                         .padding(.vertical, 11)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(isHovered ? AppTheme.accentSoft.opacity(0.65) : Color.white)
+                        .background(isHovered ? AppTheme.accentSoft.opacity(0.68) : Color.white)
                         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                         .overlay(
                             RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                .stroke(isHovered ? AppTheme.accent : AppTheme.line, lineWidth: isHovered ? 1.5 : 1)
+                                .stroke(
+                                    isHovered
+                                        ? AnyShapeStyle(LinearGradient(colors: [AppTheme.accent, Color(hex: 0xec4899)], startPoint: .leading, endPoint: .trailing))
+                                        : AnyShapeStyle(AppTheme.line),
+                                    lineWidth: isHovered ? 1.5 : 1
+                                )
                         )
-                        .shadow(color: AppTheme.accentDark.opacity(isHovered ? 0.14 : 0.05), radius: isHovered ? 8 : 4, y: 2)
+                        .shadow(color: AppTheme.accentDark.opacity(isHovered ? 0.16 : 0.05), radius: isHovered ? 10 : 4, y: isHovered ? 4 : 2)
+                        .offset(y: isHovered ? -2 : 0)
+                        .animation(.spring(response: 0.22, dampingFraction: 0.74), value: isHovered)
                     }
                     .buttonStyle(.plain)
                     .disabled(disabled)
                     .onHover { inside in
+                        let wasHovered = (hoveredID == option.id)
                         hoveredID = inside ? option.id : nil
+                        #if os(macOS)
+                        if inside && !wasHovered {
+                            NSCursor.pointingHand.push()
+                        } else if !inside && wasHovered {
+                            NSCursor.pop()
+                        }
+                        #endif
+                    }
+                    .onDisappear {
+                        #if os(macOS)
+                        if hoveredID == option.id {
+                            hoveredID = nil
+                            NSCursor.pop()
+                        }
+                        #endif
                     }
                     .accessibilityIdentifier("coachChoice_\(option.badge)")
                 }

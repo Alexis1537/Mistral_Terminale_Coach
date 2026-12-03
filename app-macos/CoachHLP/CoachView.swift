@@ -442,6 +442,7 @@ struct CoachView: View {
 
                 Button {
                     store.deleteConversation(thread.id)
+                    store.showToast("Conversation supprimée", icon: "trash.fill", style: .info)
                 } label: {
                     Image(systemName: "trash")
                         .font(.system(size: 11))
@@ -510,6 +511,10 @@ struct CoachView: View {
                 .clipShape(Capsule())
             }
             .buttonStyle(.plain)
+            .popPill(
+                accent: store.voice.state == .off ? AppTheme.accent : AppTheme.warn,
+                secondaryAccent: store.voice.state == .off ? Color(hex: 0xec4899) : Color(hex: 0xf97316)
+            )
             .help(store.voice.state == .off
                   ? "Mode mains libres continu : le coach t'écoute et te répond à voix haute"
                   : "Arrêter le mode conversation vocale mains libres")
@@ -544,6 +549,7 @@ struct CoachView: View {
                 .clipShape(Capsule())
             }
             .buttonStyle(.plain)
+            .popPill(isFilled: showHistory)
             .help("Afficher ou masquer l'historique des conversations")
             .accessibilityIdentifier("coachHistoryToggle")
 
@@ -559,6 +565,7 @@ struct CoachView: View {
                         )
                     )
                     copiedWholeThread = true
+                    store.showToast("Conversation copiée", icon: "doc.on.doc.fill", style: .success)
                     DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
                         copiedWholeThread = false
                     }
@@ -573,6 +580,7 @@ struct CoachView: View {
                         .clipShape(Capsule())
                 }
                 .buttonStyle(.plain)
+                .popPill(accent: copiedWholeThread ? AppTheme.ok : AppTheme.accent)
                 .help("Copier toute la conversation")
 
                 Button {
@@ -588,6 +596,7 @@ struct CoachView: View {
                         .clipShape(Capsule())
                 }
                 .buttonStyle(.plain)
+                .popPill()
                 .help("Exporter toute la conversation (.md ou .txt)")
                 .popover(isPresented: $showHeaderExportPopover, arrowEdge: .bottom) {
                     let active = store.activeConversation
@@ -631,6 +640,12 @@ struct CoachView: View {
                 Button {
                     store.startNewConversation()
                     exportStatus = ""
+                    store.showToast(
+                        "Nouvelle conversation prête",
+                        subtitle: "L'échange précédent est conservé dans l'Historique.",
+                        icon: "sparkles",
+                        style: .accent
+                    )
                 } label: {
                     Label("Nouveau", systemImage: "square.and.pencil")
                         .font(.caption.weight(.semibold))
@@ -642,6 +657,7 @@ struct CoachView: View {
                         .clipShape(Capsule())
                 }
                 .buttonStyle(.plain)
+                .popPill()
                 .help("Démarrer une nouvelle conversation (celle-ci reste dans l'Historique)")
             }
 
@@ -658,6 +674,7 @@ struct CoachView: View {
                         .clipShape(Circle())
                 }
                 .buttonStyle(.plain)
+                .popPill(cornerRadius: 15)
                 .help("Revenir à la grille de widgets")
                 .accessibilityLabel("Fermer le Coach et revenir aux widgets")
                 .accessibilityIdentifier("coachCollapseToWidgets")
@@ -754,6 +771,7 @@ struct CoachView: View {
                             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                         }
                         .buttonStyle(.plain)
+                        .popRow(cornerRadius: 14)
                     }
                 }
                 .frame(maxWidth: 540)
@@ -768,8 +786,8 @@ struct CoachView: View {
         Button(action: action) {
             Label(title, systemImage: icon)
                 .font(.caption.weight(.semibold))
-                .padding(.horizontal, 13)
-                .padding(.vertical, 9)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
                 .background(Color.white)
                 .foregroundColor(AppTheme.accentDark)
                 .overlay(Capsule().stroke(AppTheme.line, lineWidth: 1.2))
@@ -777,6 +795,7 @@ struct CoachView: View {
                 .shadow(color: AppTheme.accentDark.opacity(0.06), radius: 5, y: 2)
         }
         .buttonStyle(.plain)
+        .popPill()
         .disabled(store.chatSending || store.isProcessingHomework)
     }
 
@@ -1003,6 +1022,7 @@ struct CoachView: View {
             do {
                 try contenu.write(to: url, atomically: true, encoding: .utf8)
                 exportStatus = "Exporté : \(url.lastPathComponent)"
+                store.showToast("Conversation exportée", subtitle: url.lastPathComponent, icon: "square.and.arrow.up.fill", style: .success)
             } catch {
                 exportStatus = "Erreur d'export : \(error.localizedDescription)"
             }

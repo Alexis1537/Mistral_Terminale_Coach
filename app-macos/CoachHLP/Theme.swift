@@ -96,26 +96,212 @@ extension View {
     }
 }
 
+// MARK: - Micro-animations 21st.dev : boutons dynamiques, survol net (sans flou) et toasts animés (#64)
+
+private struct InteractiveHoverShell<Content: View>: View {
+    let isPressed: Bool
+    let isEnabled: Bool
+    let accent: Color
+    let secondaryAccent: Color
+    let cornerRadius: CGFloat
+    let isFilled: Bool
+    @ViewBuilder let content: (_ isHovered: Bool) -> Content
+
+    @State private var isHovered = false
+    @State private var shimmerPhase: CGFloat = -1.35
+
+    var body: some View {
+        let activeHover = isEnabled && isHovered
+        content(activeHover)
+            .overlay {
+                if isEnabled {
+                    GeometryReader { geo in
+                        let w = max(geo.size.width, 40)
+                        LinearGradient(
+                            colors: [
+                                .clear,
+                                Color.white.opacity(isFilled ? 0.34 : 0.65),
+                                secondaryAccent.opacity(isFilled ? 0.16 : 0.18),
+                                .clear
+                            ],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                        .frame(width: max(36, w * 0.42))
+                        .rotationEffect(.degrees(18))
+                        .offset(x: shimmerPhase * w)
+                        .opacity(activeHover ? 1 : 0)
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+                    .allowsHitTesting(false)
+                }
+            }
+            .overlay {
+                if activeHover {
+                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                        .strokeBorder(
+                            LinearGradient(
+                                colors: [accent.opacity(0.9), secondaryAccent.opacity(0.75)],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            ),
+                            lineWidth: isFilled ? 1.4 : 1.6
+                        )
+                        .allowsHitTesting(false)
+                }
+            }
+            .shadow(
+                color: activeHover ? accent.opacity(isFilled ? 0.34 : 0.22) : .clear,
+                radius: activeHover ? 12 : 0,
+                y: activeHover ? 5 : 0
+            )
+            .offset(y: isPressed ? 1 : (activeHover ? -2 : 0))
+            .animation(.spring(response: 0.22, dampingFraction: 0.72), value: activeHover)
+            .animation(.spring(response: 0.14, dampingFraction: 0.8), value: isPressed)
+            #if os(macOS)
+            .onHover { hovering in
+                guard isEnabled else {
+                    if isHovered {
+                        isHovered = false
+                        NSCursor.pop()
+                    }
+                    return
+                }
+                if hovering != isHovered {
+                    isHovered = hovering
+                    if hovering {
+                        NSCursor.pointingHand.push()
+                        shimmerPhase = -1.35
+                        withAnimation(.easeOut(duration: 0.52)) {
+                            shimmerPhase = 1.45
+                        }
+                    } else {
+                        NSCursor.pop()
+                    }
+                }
+            }
+            .onDisappear {
+                if isHovered {
+                    isHovered = false
+                    NSCursor.pop()
+                }
+            }
+            #endif
+    }
+}
+
+struct PopPillModifier: ViewModifier {
+    var accent: Color = AppTheme.accent
+    var secondaryAccent: Color = Color(hex: 0xec4899)
+    var cornerRadius: CGFloat = 999
+    var isFilled: Bool = false
+    @Environment(\.isEnabled) private var isEnabled
+
+    func body(content: Content) -> some View {
+        InteractiveHoverShell(
+            isPressed: false,
+            isEnabled: isEnabled,
+            accent: accent,
+            secondaryAccent: secondaryAccent,
+            cornerRadius: cornerRadius,
+            isFilled: isFilled
+        ) { isHovered in
+            content
+                .overlay {
+                    if isHovered && !isFilled {
+                        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                            .fill(accent.opacity(0.06))
+                            .allowsHitTesting(false)
+                    }
+                }
+        }
+    }
+}
+
+struct PopRowModifier: ViewModifier {
+    var accent: Color = AppTheme.accent
+    var cornerRadius: CGFloat = 14
+    @State private var isHovered = false
+
+    func body(content: Content) -> some View {
+        content
+            .overlay {
+                if isHovered {
+                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                        .fill(accent.opacity(0.045))
+                        .allowsHitTesting(false)
+                }
+            }
+            .overlay {
+                if isHovered {
+                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                        .strokeBorder(
+                            LinearGradient(
+                                colors: [accent.opacity(0.65), Color(hex: 0xec4899).opacity(0.45)],
+                                startPoint: .leading,
+                                endPoint: .trailing
+                            ),
+                            lineWidth: 1.3
+                        )
+                        .allowsHitTesting(false)
+                }
+            }
+            .shadow(color: isHovered ? accent.opacity(0.14) : .clear, radius: isHovered ? 8 : 0, y: isHovered ? 3 : 0)
+            .offset(y: isHovered ? -1 : 0)
+            .animation(.spring(response: 0.22, dampingFraction: 0.78), value: isHovered)
+            #if os(macOS)
+            .onHover { hovering in
+                if hovering != isHovered {
+                    isHovered = hovering
+                    if hovering { NSCursor.pointingHand.push() } else { NSCursor.pop() }
+                }
+            }
+            .onDisappear {
+                if isHovered {
+                    isHovered = false
+                    NSCursor.pop()
+                }
+            }
+            #endif
+    }
+}
+
 struct PrimaryButtonStyle: ButtonStyle {
     var color: Color = AppTheme.accent
     var dark: Color = AppTheme.accentDark
     @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .displayFont(15, .semibold)
-            .lineLimit(1)
-            .minimumScaleFactor(0.85)
-            .multilineTextAlignment(.center)
-            .lineSpacing(0)
-            .foregroundColor(.white)
-            .padding(.horizontal, 20)
-            .padding(.vertical, 10)
-            .frame(minHeight: 46)
-            .background(Capsule().fill(color))
-            .opacity(isEnabled ? 1.0 : 0.45)
-            .shadow(color: dark.opacity(isEnabled ? 0.32 : 0.0), radius: 5, y: configuration.isPressed ? 1 : 4)
-            .offset(y: configuration.isPressed ? 3 : 0)
+        InteractiveHoverShell(
+            isPressed: configuration.isPressed,
+            isEnabled: isEnabled,
+            accent: color,
+            secondaryAccent: Color(hex: 0xec4899),
+            cornerRadius: 999,
+            isFilled: true
+        ) { isHovered in
+            configuration.label
+                .displayFont(15, .semibold)
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
+                .multilineTextAlignment(.center)
+                .lineSpacing(0)
+                .foregroundColor(.white)
+                .padding(.horizontal, 20)
+                .padding(.vertical, 10)
+                .frame(minHeight: 46)
+                .background(
+                    Capsule().fill(
+                        LinearGradient(
+                            colors: isHovered ? [color, Color(hex: 0xa855f7)] : [color, color],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
+                )
+                .opacity(isEnabled ? 1.0 : 0.45)
+                .shadow(color: dark.opacity(isEnabled ? 0.28 : 0.0), radius: 5, y: configuration.isPressed ? 1 : 4)
+        }
     }
 }
 
@@ -124,20 +310,28 @@ struct SecondaryButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.system(size: 14, weight: .semibold))
-            .lineLimit(1)
-            .minimumScaleFactor(0.82)
-            .multilineTextAlignment(.center)
-            .lineSpacing(0)
-            .foregroundColor(color)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 9)
-            .frame(minHeight: 44)
-            .background(Capsule().fill(Color.white))
-            .overlay(Capsule().stroke(color, lineWidth: 1.75))
-            .opacity(isEnabled ? 1.0 : 0.45)
-            .scaleEffect(configuration.isPressed ? 0.98 : 1.0)
+        InteractiveHoverShell(
+            isPressed: configuration.isPressed,
+            isEnabled: isEnabled,
+            accent: color,
+            secondaryAccent: Color(hex: 0xec4899),
+            cornerRadius: 999,
+            isFilled: false
+        ) { isHovered in
+            configuration.label
+                .font(.system(size: 14, weight: .semibold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.82)
+                .multilineTextAlignment(.center)
+                .lineSpacing(0)
+                .foregroundColor(color)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 9)
+                .frame(minHeight: 44)
+                .background(Capsule().fill(isHovered ? color.opacity(0.08) : Color.white))
+                .overlay(Capsule().stroke(color.opacity(isHovered ? 0.95 : 0.75), lineWidth: 1.75))
+                .opacity(isEnabled ? 1.0 : 0.45)
+        }
     }
 }
 
@@ -145,20 +339,144 @@ struct DangerButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.system(size: 14, weight: .semibold))
-            .lineLimit(1)
-            .minimumScaleFactor(0.82)
-            .multilineTextAlignment(.center)
-            .lineSpacing(0)
-            .foregroundColor(AppTheme.warn)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 9)
-            .frame(minHeight: 44)
-            .background(Capsule().fill(Color.white))
-            .overlay(Capsule().stroke(AppTheme.warn, lineWidth: 1.75))
-            .opacity(isEnabled ? 1.0 : 0.45)
-            .scaleEffect(configuration.isPressed ? 0.98 : 1.0)
+        InteractiveHoverShell(
+            isPressed: configuration.isPressed,
+            isEnabled: isEnabled,
+            accent: AppTheme.warn,
+            secondaryAccent: Color(hex: 0xf97316),
+            cornerRadius: 999,
+            isFilled: false
+        ) { isHovered in
+            configuration.label
+                .font(.system(size: 14, weight: .semibold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.82)
+                .multilineTextAlignment(.center)
+                .lineSpacing(0)
+                .foregroundColor(AppTheme.warn)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 9)
+                .frame(minHeight: 44)
+                .background(Capsule().fill(isHovered ? AppTheme.warnSoft : Color.white))
+                .overlay(Capsule().stroke(AppTheme.warn, lineWidth: 1.75))
+                .opacity(isEnabled ? 1.0 : 0.45)
+        }
+    }
+}
+
+/// Toast flottant animé (style 21st.dev / Sonner) avec icône bondissante et barre de durée (#64).
+struct ToastBannerView: View {
+    let toast: AppToast
+    let onDismiss: () -> Void
+
+    @State private var progress: CGFloat = 1.0
+
+    private var accentColor: Color {
+        switch toast.style {
+        case .success: return Color(hex: 0x16a34a)
+        case .accent: return AppTheme.accent
+        case .info: return Color(hex: 0x6366f1)
+        case .warning: return Color(hex: 0xd97706)
+        }
+    }
+
+    private var secondaryColor: Color {
+        switch toast.style {
+        case .success: return Color(hex: 0x10b981)
+        case .accent: return Color(hex: 0xec4899)
+        case .info: return AppTheme.accent
+        case .warning: return Color(hex: 0xf59e0b)
+        }
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 11) {
+                ZStack {
+                    Circle()
+                        .fill(
+                            LinearGradient(
+                                colors: [accentColor.opacity(0.18), secondaryColor.opacity(0.14)],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
+                        .frame(width: 32, height: 32)
+                    Image(systemName: toast.icon)
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundStyle(
+                            LinearGradient(
+                                colors: [accentColor, secondaryColor],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
+                        .symbolEffect(.bounce, value: toast.id)
+                }
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(toast.title)
+                        .font(.system(size: 13.5, weight: .bold))
+                        .foregroundColor(AppTheme.ink)
+                        .lineLimit(1)
+                    if let subtitle = toast.subtitle, !subtitle.isEmpty {
+                        Text(subtitle)
+                            .font(.caption)
+                            .foregroundColor(AppTheme.muted)
+                            .lineLimit(1)
+                    }
+                }
+
+                Spacer(minLength: 8)
+
+                Button(action: onDismiss) {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 10.5, weight: .bold))
+                        .foregroundColor(AppTheme.muted)
+                        .frame(width: 22, height: 22)
+                        .background(AppTheme.accentSoft.opacity(0.6))
+                        .clipShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .help("Fermer")
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 11)
+
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Color.clear
+                    LinearGradient(
+                        colors: [accentColor, secondaryColor],
+                        startPoint: .leading,
+                        endPoint: .trailing
+                    )
+                    .frame(width: max(0, geo.size.width * progress))
+                }
+            }
+            .frame(height: 3)
+        }
+        .frame(minWidth: 280, maxWidth: 420)
+        .background(AppTheme.card.opacity(0.98))
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .stroke(
+                    LinearGradient(
+                        colors: [accentColor.opacity(0.45), secondaryColor.opacity(0.32)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ),
+                    lineWidth: 1.2
+                )
+        )
+        .shadow(color: AppTheme.accentDark.opacity(0.18), radius: 22, y: 10)
+        .onAppear {
+            progress = 1.0
+            withAnimation(.linear(duration: toast.duration)) {
+                progress = 0.0
+            }
+        }
     }
 }
 
@@ -173,5 +491,13 @@ extension View {
 
     func dangerButton() -> some View {
         buttonStyle(DangerButtonStyle())
+    }
+
+    func popPill(accent: Color = AppTheme.accent, secondaryAccent: Color = Color(hex: 0xec4899), cornerRadius: CGFloat = 999, isFilled: Bool = false) -> some View {
+        modifier(PopPillModifier(accent: accent, secondaryAccent: secondaryAccent, cornerRadius: cornerRadius, isFilled: isFilled))
+    }
+
+    func popRow(accent: Color = AppTheme.accent, cornerRadius: CGFloat = 14) -> some View {
+        modifier(PopRowModifier(accent: accent, cornerRadius: cornerRadius))
     }
 }

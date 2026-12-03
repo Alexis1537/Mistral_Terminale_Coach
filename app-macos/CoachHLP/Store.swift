@@ -1,6 +1,23 @@
 import Foundation
 import Observation
 
+/// Notification toast flottante animée (style 21st.dev / Sonner, #64).
+struct AppToast: Identifiable, Equatable {
+    enum Style: Equatable {
+        case success
+        case accent
+        case info
+        case warning
+    }
+
+    let id = UUID()
+    let title: String
+    let subtitle: String?
+    let icon: String
+    let style: Style
+    let duration: Double
+}
+
 @Observable
 final class AppStore {
     var sessions: [SessionEntry]
@@ -19,6 +36,8 @@ final class AppStore {
     var settings: Settings
     var extraits: [ManuelExtrait]
     var reward = RewardState()
+    var activeToast: AppToast? = nil
+    private var toastDismissTask: Task<Void, Never>? = nil
     var chatSending = false
     var chatError = ""
     var lastPromptForCopy = ""
@@ -142,6 +161,34 @@ final class AppStore {
     func saveChecklist() { save("checklist", checklist) }
     func saveSettings() { save("settings", settings) }
     func saveExtraits() { save("extraits", extraits) }
+
+    /// Affiche un toast flottant animé en bas de l'écran avec fermeture automatique (#64).
+    @MainActor
+    func showToast(
+        _ title: String,
+        subtitle: String? = nil,
+        icon: String = "checkmark.circle.fill",
+        style: AppToast.Style = .success,
+        duration: Double = 2.8
+    ) {
+        toastDismissTask?.cancel()
+        let toast = AppToast(title: title, subtitle: subtitle, icon: icon, style: style, duration: duration)
+        activeToast = toast
+        toastDismissTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: UInt64(max(0.4, duration) * 1_000_000_000))
+            guard !Task.isCancelled else { return }
+            if self.activeToast?.id == toast.id {
+                self.activeToast = nil
+            }
+        }
+    }
+
+    @MainActor
+    func dismissToast() {
+        toastDismissTask?.cancel()
+        toastDismissTask = nil
+        activeToast = nil
+    }
 
     /// Bascule automatiquement le moteur vocal sur Voxtral dès qu'une clé API Mistral
     /// est enregistrée, sauf si l'élève a choisi manuellement un autre moteur dans Réglages (#63).

@@ -1822,4 +1822,16 @@ final class StoreTests: XCTestCase {
         XCTAssertTrue(afterUpdate.conversations.isEmpty, "les fils supprimés ne doivent jamais revenir après relance/mise à jour")
         XCTAssertTrue(afterUpdate.chat.isEmpty)
     }
+
+    @MainActor
+    func testToastFlottantSAfficheEtSeFermeProprement() {
+        let store = AppStore(defaults: suite)
+        XCTAssertNil(store.activeToast)
+        store.showToast("Conversation copiée", subtitle: "Prête à coller", icon: "doc.on.doc.fill", style: .success, duration: 5.0)
+        XCTAssertEqual(store.activeToast?.title, "Conversation copiée")
+        XCTAssertEqual(store.activeToast?.subtitle, "Prête à coller")
+        XCTAssertEqual(store.activeToast?.style, .success)
+        store.dismissToast()
+        XCTAssertNil(store.activeToast)
+    }
 }
