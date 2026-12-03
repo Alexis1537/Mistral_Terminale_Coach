@@ -74,3 +74,47 @@ Checkpointed the `v1.0.2` feedback batch locally (`9ca1d11`), then solved multi-
   - Polished Coach UI: instant optimistic user bubble on Send (showing typed/dictated text + `✓ N pages envoyées` immediately with live Mistral progress below), visible `📎` paperclip popover button, unclipped top-left thumbnail numbers, crisp busy Send indicator, and tinted section heading pills inside Coach cards.
 - **Automated checks passed.** `python3 scripts/gen_pbxproj.py` + `python3 scripts/check_static.py` (`RESULTAT: OK`, 31 Swift files, 0 secrets); full `CoachHLPTests` on macOS: **86 executed, 0 failures** (2 live-key tests skipped).
 - **Next:** Publish notarized `v1.0.2` (build 7) GitHub release (and merge branch into `main` when ready) so Claudia installs once with zero Gatekeeper prompt and receives all `v1.0.3+` updates automatically via Sparkle while preserving her Keychain API key.
+
+## Update, 3 December 2026 (evening) — `v1.0.3` → `v1.1.3` shipped on `main` & Handoff for Tomorrow
+
+All work is cleanly merged and pushed on **`main`** (HEAD at `22e6eed`, prior to this handoff commit). Claudia's branch (`vibe/hlp-coach-47a097` / PR `#1`) remains completely untouched. Every release below was Developer ID signed, Apple-notarized, stapled, Gatekeeper-verified (`spctl` `Notarized Developer ID`), and published with an EdDSA-signed Sparkle `appcast.xml`.
+
+### Releases Shipped Tonight (`main`)
+
+| Release | Build | Commit | Issues Closed | Highlights |
+|---|---|---|---|---|
+| **v1.0.3** | 8 | `de85056` | `#48`, `#49`, `#51`, `#52` | Fixed garbled Voxtral TTS PCM decoding (32-bit IEEE Float32 LE @ 24 kHz mono via `VoxtralPCMDecoder`), Coach conversation history sidebar (`Historique` with search, date groups, reopen, copy, export), proactive Sparkle update alerts (Dock badge, local notification, toolbar red-dot pill, sidebar dot), compact feedback dropdown popover. |
+| **v1.0.4** | 9 | `d33a1d0` | `#50`, `#53`, `#54`, `#55`, `#56`, `#57` | Looping `FlippingBookMagnifierView` OCR animation, longitudinal `HomeworkRecord` + `CoachObservation` macro trend synthesis, initial Bento Home (`HomeBentoView.swift`) + unified `RessourcesHubView` (`Méthode · Manuels · Sources`), homework upload latency slashed from ~4 min → ~10–12 s (parallel Mistral OCR + per-page `TaskGroup` Vision at 1500 px + immediate spoken ack), emerald upload confirmation pill & cursor fixes, EU AI sparkle icon. |
+| **v1.0.5** | 10 | `5c411ed` | `#58` | Persistent API key & GitHub token across Sparkle updates via `LocalSecretVault` (`CryptoKit` AES-256-GCM bound to macOS `IOPlatformUUID`, `0600` in `~/Library/Application Support/CoachHLP/.secrets.enc`) + clean Keychain migration. Verified live across updates. |
+| **v1.1.0** | 11 | `74adb4d` | `#59`, `#60` | Swapy-style dynamic expanding widget Home (`3+5+4` / `4+4+4` grid), Bac HLP `J-xxx` countdown on Home, compact top `Planning`, guided 5-step `Bloc 45 min` with shared background `SessionTimer` pill in sidebar, full-screen `Coach HLP` expansion with `✕`, `Notes lycée` vs. `Quiz Coach` dual-track Progression, collapsed 3-tab sidebar (`Accueil`, `Ressources`, `Réglages`), and Sparkle HTML release notes embedded into `appcast.xml`. |
+| **v1.1.1** | 12 | `d59e978` | `#61` | Fixed Row 2 vertical stacking (replaced `ViewThatFits` with 3-column `HStack`), Monday-first `L M M J V S D` planning strip, auto-refreshing `Observation`, non-truncated `Bloc 45 min` copy, and Dark Mode–safe semantic HTML Sparkle release notes (zero hardcoded CSS colors). |
+| **v1.1.2** | 13 | `bea379e` | `#62` | Forced `.preferredColorScheme(.light)` on `ContentView` (fixing invisible white `Coach HLP` title in macOS Dark Mode), replaced `"Assistant IA"` pill with violet→pink `sparkles` next to `Coach HLP`, applied Claudia's purple & light-pink color design system across all 6 widgets, equalized Row 2 card heights, hid `Cap 14/20` line on empty Progression state, and contextualized `Vue widgets` / `Réinitialiser l'ordre`. |
+| **v1.1.3** | 14 | `9f92689` + `22e6eed` | `#63`, `#64` | **Current live release** (notarization `7d927e2b-0557-40f2-b222-82d6eb15ca65`): Voxtral automatically defaults ON whenever a Mistral API key is saved or present (while respecting explicit manual switch back to Mac voice via `Settings.ttsUserChosen`), removed macOS 26 Liquid Glass box around `Coach HLP ✨` via `.sharedBackgroundVisibility(.hidden)`, balanced default window size (`1240 × 840`, min `1040 × 700`), razor-sharp magnetic widget hover (removed `rotation3DEffect`/`scaleEffect` text blur in favor of pixel-aligned lift + pointer-tracking luminous rim + directional shadow), persistent history deletions (hardened `deleteConversation` + isolated all 13 legacy unit tests and the XCTest host away from `UserDefaults.standard`), and 21st.dev-style hover shimmer micro-interactions + spring-animated floating `ToastBannerView` notifications. |
+
+### Automated Verification (`v1.1.3`, 3 December 2026)
+
+- `python3 scripts/check_static.py`: `RESULTAT: OK` (32 Swift files, 109 UUIDs, 0 secrets).
+- `xcodebuild -project app-macos/CoachHLP.xcodeproj -scheme CoachHLP -destination platform=macOS -only-testing:CoachHLPTests test`: **98 executed (including both live Mistral API tests), 1 skipped, 0 failures (`** TEST SUCCEEDED **`)**.
+- Release build `dist/release-1.1.3/`: Developer ID signed, Apple-notarized (`Accepted`), stapled, `spctl` `Notarized Developer ID`, EdDSA-signed `appcast.xml` live at `https://github.com/Alexis1537/Mistral_Terminale_Coach/releases/tag/v1.1.3`.
+
+### Critical Standing Rules & Technical Gotchas to Remember
+
+1. **Always file a GitHub issue (`bug` or `enhancement`)** on `Alexis1537/Mistral_Terminale_Coach` for every requested fix or feature, and close it when shipped.
+2. **Never touch Claudia's branch** (`vibe/hlp-coach-47a097` / PR `#1`).
+3. **Privacy**: Never put Claudia's real schoolwork, grades, or API keys in commits, issues, release notes, or logs.
+4. **Sparkle 2 HTML release notes (`RELEASE_NOTES_HTML`)**: Always use pure semantic HTML (`<h3>`, `<ul>`, `<li>`, `<strong>`) with **zero hardcoded CSS colors** so Sparkle renders cleanly in both macOS Light Mode and Dark Mode.
+5. **macOS text crispness**: Never apply `rotation3DEffect` or fractional `scaleEffect` to text-bearing SwiftUI cards/buttons — use integer `offset`, pointer-tracking gradient rim strokes, satin shimmer overlays, and directional shadows so CoreText stays 100% sharp.
+6. **Test isolation**: Always create `AppStore(defaults: ...)` with an isolated `UserDefaults(suiteName:)` in tests — never bare `AppStore()`, which writes to the live app's `UserDefaults.standard`.
+7. **Open GitHub issues** (only 3 open): `#2` (Epic), `#16` (SwiftData migration), and **`#65`** (tomorrow's feature below).
+
+### Resume Here Tomorrow — Issue `#65`: Adaptive Targeted Exercise Studio (« Atelier ciblé HLP »)
+
+Alexis's next priority for tomorrow (logged in **issue `#65`**, detailed design in artifact `adaptive_exercise_studio_proposal.md`):
+
+- **Goal**: Turn Coach HLP into a longitudinal deliberate-practice tutor focused on Claudia's **methodology and depth of reasoning** across the school year (through Bac June 2027).
+- **Core Loop (« Rappel → Transfert → Bloc 45 min → Correction & Débriefing »)**:
+  1. **Weakness Radar (`SkillMasteryProfile`)**: Continuously identify Claudia's weakest HLP rubric pillars (problématisation, interprétation fine, profondeur d'argumentation, lien exemple→thèse, transitions, conclusion) from her uploaded lycée copies (`homeworkRecords`), teacher margin annotations, and Coach threads — saving concrete **memory anchors** from her actual past work.
+  2. **Proactive Remember → Transfer Proposal**: Coach reminds her what she found, what she wrote, what went wrong, and the agreed structure, then proposes applying that exact method on a **fresh past paper** (never repeating the same copy, so it's genuine transfer rather than too-easy repetition).
+  3. **Official Bac HLP Annales Bank (`AnnalesBank.swift`) + Optional Prépabac Input**: Expand `SUJETS` into a curated, verified 2021–2026 Bac HLP past-paper corpus tagged by theme and target skill, and let the Coach optionally invite 1–2 photographed Prépabac / textbook pages via existing Mistral OCR.
+  4. **Native `Bloc 45 min` Execution + Marking & Walkthrough**: Plugs directly into the 5-phase `Bloc 45 min` widget (rappel 5 min → lecture active 10 min → focused production 20 min typed OR handwritten & photographed → Coach **marks** her submission with an indicative `/20` training score kept separate from lycée marks and walks her through what worked vs. what went wrong → bilan & mastery profile update).
+- **First step tomorrow morning**: Confirm 3 quick design choices with Alexis (typed + photo-handwritten submission support, indicative `/20` training score kept separate from lycée grades, and Phase 1 scope of ~20–25 curated verified past papers), then implement and ship as **`v1.2.0`**.
