@@ -5,6 +5,8 @@ import Observation
 final class AppStore {
     var sessions: [SessionEntry]
     var chat: [ChatMessage]
+    var conversations: [ConversationThread]
+    var activeConversationID: UUID?
     var planning: [Int: DayPlan]
     var checklist: [Bool]
     var settings: Settings
@@ -50,16 +52,35 @@ final class AppStore {
             || ProcessInfo.processInfo.arguments.contains("-uitest-onboarding-done")
         sessions = []
         chat = []
+        conversations = []
+        activeConversationID = nil
         planning = [:]
         checklist = [Bool](repeating: false, count: CHECKLIST_ITEMS.count)
         settings = Settings()
         extraits = []
         sessions = load("sessions", [SessionEntry].self, [])
         chat = load("chat", [ChatMessage].self, [])
+        conversations = load("conversations", [ConversationThread].self, [])
         planning = load("planning", [Int: DayPlan].self, [:])
         checklist = load("checklist", [Bool].self, [Bool](repeating: false, count: CHECKLIST_ITEMS.count))
         settings = load("settings", Settings.self, Settings())
         extraits = load("extraits", [ManuelExtrait].self, [])
+        if !chat.isEmpty {
+            if let existing = conversations.first(where: { $0.messages == chat }) {
+                activeConversationID = existing.id
+            } else {
+                let now = Date()
+                let migrated = ConversationThread(
+                    title: ConversationThread.makeTitle(from: chat, fallbackDate: now),
+                    createdAt: now,
+                    updatedAt: now,
+                    messages: chat
+                )
+                conversations.insert(migrated, at: 0)
+                activeConversationID = migrated.id
+                save("conversations", conversations)
+            }
+        }
         #if DEBUG
         // Tests UI : lancer l'app avec COACHHLP_FAKE_API=1 pour remplacer l'API Mistral par un fake.
         if ProcessInfo.processInfo.environment["COACHHLP_FAKE_API"] == "1" {
@@ -93,7 +114,11 @@ final class AppStore {
     }
 
     func saveSessions() { save("sessions", sessions) }
-    func saveChat() { save("chat", chat) }
+    func saveChat() {
+        save("chat", chat)
+        syncActiveConversation()
+    }
+    func saveConversations() { save("conversations", conversations) }
     func savePlanning() { save("planning", planning) }
     func saveChecklist() { save("checklist", checklist) }
     func saveSettings() { save("settings", settings) }
@@ -126,17 +151,98 @@ final class AppStore {
         saveSessions()
     }
 
-    func clearChat() {
+    /// Synchronise le fil actif `chat` dans l'historique persisté `conversations` (issue #49).
+    private func syncActiveConversation() {
+        guard !chat.isEmpty else { return }
+        let now = Date()
+        if let activeID = activeConversationID,
+           let idx = conversations.firstIndex(where: { $0.id == activeID }) {
+            conversations[idx].messages = chat
+            conversations[idx].updatedAt = now
+            if conversations[idx].title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                conversations[idx].title = ConversationThread.makeTitle(from: chat, fallbackDate: conversations[idx].createdAt)
+            }
+        } else {
+            let thread = ConversationThread(
+                title: ConversationThread.makeTitle(from: chat, fallbackDate: now),
+                createdAt: now,
+                updatedAt: now,
+                messages: chat
+            )
+            conversations.insert(thread, at: 0)
+            activeConversationID = thread.id
+        }
+        conversations.sort { $0.updatedAt > $1.updatedAt }
+        if conversations.count > 100 {
+            conversations = Array(conversations.prefix(100))
+        }
+        saveConversations()
+    }
+
+    /// Archive l'échange courant (déjà dans l'historique) et ouvre une nouvelle conversation vierge.
+    func startNewConversation() {
         speech.stop()
+        if !chat.isEmpty {
+            syncActiveConversation()
+        }
+        activeConversationID = nil
         chat = []
         chatError = ""
         lastPromptForCopy = ""
-        saveChat()
+        save("chat", chat)
+    }
+
+    /// Rouvre une conversation passée depuis l'historique.
+    func openConversation(_ id: UUID) {
+        guard let thread = conversations.first(where: { $0.id == id }) else { return }
+        speech.stop()
+        if !chat.isEmpty, activeConversationID != id {
+            syncActiveConversation()
+        }
+        activeConversationID = thread.id
+        chat = thread.messages
+        chatError = ""
+        lastPromptForCopy = ""
+        save("chat", chat)
+    }
+
+    /// Supprime un fil précis de l'historique (et vide l'écran si c'était le fil actif).
+    func deleteConversation(_ id: UUID) {
+        conversations.removeAll { $0.id == id }
+        saveConversations()
+        if activeConversationID == id {
+            speech.stop()
+            activeConversationID = nil
+            chat = []
+            chatError = ""
+            lastPromptForCopy = ""
+            save("chat", chat)
+        }
+    }
+
+    var activeConversation: ConversationThread? {
+        guard let id = activeConversationID else { return nil }
+        return conversations.first { $0.id == id }
+    }
+
+    func clearChat() {
+        speech.stop()
+        if let activeID = activeConversationID {
+            conversations.removeAll { $0.id == activeID }
+            saveConversations()
+        }
+        activeConversationID = nil
+        chat = []
+        chatError = ""
+        lastPromptForCopy = ""
+        save("chat", chat)
     }
 
     func wipeAll() {
         sessions = []
         chat = []
+        conversations = []
+        activeConversationID = nil
         planning = [:]
         checklist = [Bool](repeating: false, count: CHECKLIST_ITEMS.count)
         settings = Settings()
@@ -146,7 +252,7 @@ final class AppStore {
         homeworkWarningMessage = ""
         reward = RewardState()
         hasCompletedOnboarding = false
-        ["sessions", "chat", "planning", "checklist", "settings", "extraits", "hasCompletedOnboarding"].forEach {
+        ["sessions", "chat", "conversations", "planning", "checklist", "settings", "extraits", "hasCompletedOnboarding"].forEach {
             defaults.removeObject(forKey: "coachHLP." + $0)
         }
         KeychainHelper.delete()

@@ -221,7 +221,21 @@ struct ReglagesView: View {
 
             #if os(macOS)
             VStack(alignment: .leading, spacing: 10) {
-                Text("Mises à jour").font(.system(size: 17, weight: .bold))
+                HStack(spacing: 8) {
+                    Text("Mises à jour").font(.system(size: 17, weight: .bold))
+                    if let newVer = updater.availableUpdateVersion {
+                        HStack(spacing: 5) {
+                            Circle().fill(Color.red).frame(width: 7, height: 7)
+                            Text("v\(newVer) disponible")
+                                .font(.caption.weight(.semibold))
+                                .foregroundColor(.red)
+                        }
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(Color.red.opacity(0.12))
+                        .clipShape(Capsule())
+                    }
+                }
                 Text("Version installée : \(UpdateController.appVersionLabel)")
                     .font(.footnote)
                     .foregroundColor(AppTheme.muted)

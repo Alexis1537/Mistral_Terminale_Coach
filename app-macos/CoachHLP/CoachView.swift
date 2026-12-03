@@ -10,9 +10,14 @@ struct CoachView: View {
     @State private var input = ""
     @State private var copiedPrompt = false
     @State private var copiedMessageID: UUID?
+    @State private var copiedThreadID: UUID?
+    @State private var copiedWholeThread = false
+    @State private var showHistory = false
+    @State private var historySearch = ""
+    @State private var showHeaderExportPopover = false
+    @State private var exportPopoverThreadID: UUID?
     @State private var activeMode: CoachComposerMode? = nil
     @State private var exportStatus = ""
-    @State private var showClearConfirm = false
     @State private var pausedVoiceForPicker = false
     @State private var dictationBaseText = ""
 
@@ -25,8 +30,14 @@ struct CoachView: View {
 
     var body: some View {
         @Bindable var bindableStore = store
-        VStack(spacing: 0) {
-            slimHeaderBar
+        HStack(spacing: 0) {
+            if showHistory {
+                historySidebarPanel
+                    .transition(.move(edge: .leading).combined(with: .opacity))
+                Divider().overlay(AppTheme.line)
+            }
+            VStack(spacing: 0) {
+                slimHeaderBar
 
             // Fil de conversation pleine hauteur (colonne de lecture confortable centrée)
             ScrollViewReader { proxy in
@@ -187,6 +198,7 @@ struct CoachView: View {
                 )
             )
         }
+        }
         .onChange(of: store.speech.recognizer.transcript) { _, newValue in
             guard store.speech.recognizer.isRecording else { return }
             let trimmed = newValue.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -197,15 +209,265 @@ struct CoachView: View {
                 input = dictationBaseText + " " + trimmed
             }
         }
-        .alert("Nouvelle conversation ?", isPresented: $showClearConfirm) {
-            Button("Annuler", role: .cancel) {}
-            Button("Effacer le fil", role: .destructive) {
-                store.clearChat()
-                exportStatus = ""
-            }
-        } message: {
-            Text("Le fil actuel sera vidé sur cet appareil (ton carnet de bord reste intact).")
+    }
+
+    // MARK: - Panneau latéral d'historique des conversations (issue #49)
+
+    private var filteredConversations: [ConversationThread] {
+        store.conversations.filter { $0.matches(query: historySearch) }
+    }
+
+    private func historySectionLabel(for date: Date) -> String {
+        let cal = Calendar.current
+        if cal.isDateInToday(date) { return "Aujourd'hui" }
+        if cal.isDateInYesterday(date) { return "Hier" }
+        if let weekAgo = cal.date(byAdding: .day, value: -7, to: Date()), date >= weekAgo {
+            return "Cette semaine"
         }
+        return "Plus ancien"
+    }
+
+    private var groupedConversations: [(String, [ConversationThread])] {
+        let order = ["Aujourd'hui", "Hier", "Cette semaine", "Plus ancien"]
+        let dict = Dictionary(grouping: filteredConversations) { historySectionLabel(for: $0.updatedAt) }
+        return order.compactMap { key in
+            guard let items = dict[key], !items.isEmpty else { return nil }
+            return (key, items)
+        }
+    }
+
+    private var historySidebarPanel: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                Image(systemName: "clock.arrow.circlepath")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundColor(AppTheme.accentDark)
+                Text("Historique")
+                    .displayFont(15, .bold)
+                    .foregroundColor(AppTheme.ink)
+                Spacer()
+                Button {
+                    store.startNewConversation()
+                    exportStatus = ""
+                } label: {
+                    Image(systemName: "square.and.pencil")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundColor(AppTheme.accentDark)
+                        .frame(width: 26, height: 26)
+                        .background(AppTheme.accentSoft.opacity(0.8))
+                        .clipShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .help("Nouvelle conversation")
+                .accessibilityLabel("Nouvelle conversation")
+
+                Button {
+                    withAnimation(.easeInOut(duration: 0.2)) { showHistory = false }
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundColor(AppTheme.muted)
+                        .frame(width: 24, height: 24)
+                }
+                .buttonStyle(.plain)
+                .help("Fermer l'historique")
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 11)
+            .background(AppTheme.card.opacity(0.95))
+
+            Divider().overlay(AppTheme.line)
+
+            HStack(spacing: 7) {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 12))
+                    .foregroundColor(AppTheme.muted)
+                TextField("Rechercher une question…", text: $historySearch)
+                    .textFieldStyle(.plain)
+                    .font(.caption)
+                    .foregroundColor(AppTheme.ink)
+                if !historySearch.isEmpty {
+                    Button { historySearch = "" } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: 12))
+                            .foregroundColor(AppTheme.muted)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
+            .background(Color.white)
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(AppTheme.line, lineWidth: 1))
+            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+
+            if groupedConversations.isEmpty {
+                VStack(spacing: 8) {
+                    Spacer()
+                    Image(systemName: "text.bubble")
+                        .font(.system(size: 24))
+                        .foregroundColor(AppTheme.accent.opacity(0.55))
+                    Text(historySearch.isEmpty ? "Tes questions apparaîtront ici." : "Aucun échange trouvé.")
+                        .font(.caption)
+                        .foregroundColor(AppTheme.muted)
+                        .multilineTextAlignment(.center)
+                    Spacer()
+                }
+                .padding(.horizontal, 16)
+            } else {
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 12) {
+                        ForEach(groupedConversations, id: \.0) { sectionTitle, items in
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text(sectionTitle.uppercased())
+                                    .font(.system(size: 10, weight: .bold))
+                                    .foregroundColor(AppTheme.muted)
+                                    .padding(.horizontal, 6)
+
+                                ForEach(items) { thread in
+                                    historyThreadRow(thread)
+                                }
+                            }
+                        }
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.bottom, 16)
+                }
+            }
+        }
+        .frame(width: 288)
+        .background(AppTheme.card.opacity(0.92))
+        .accessibilityIdentifier("coachHistoryPanel")
+    }
+
+    private func historyThreadRow(_ thread: ConversationThread) -> some View {
+        let isActive = store.activeConversationID == thread.id
+        let isCopied = copiedThreadID == thread.id
+        return VStack(alignment: .leading, spacing: 6) {
+            Button {
+                store.openConversation(thread.id)
+                exportStatus = ""
+            } label: {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(thread.title)
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundColor(isActive ? AppTheme.accentDark : AppTheme.ink)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+
+                    if !thread.previewText.isEmpty {
+                        Text(thread.previewText)
+                            .font(.system(size: 11))
+                            .foregroundColor(AppTheme.muted)
+                            .lineLimit(2)
+                            .multilineTextAlignment(.leading)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            HStack(spacing: 6) {
+                Text("\(thread.questionCount) question\(thread.questionCount > 1 ? "s" : "") · \(heureString(thread.updatedAt))")
+                    .font(.system(size: 10))
+                    .foregroundColor(AppTheme.muted)
+
+                Spacer()
+
+                Button {
+                    let txt = formatConversationForExport(
+                        thread.messages,
+                        asMarkdown: false,
+                        title: thread.title,
+                        date: thread.updatedAt
+                    )
+                    copyToClipboard(txt)
+                    copiedThreadID = thread.id
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                        if copiedThreadID == thread.id { copiedThreadID = nil }
+                    }
+                } label: {
+                    Image(systemName: isCopied ? "checkmark" : "doc.on.doc")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundColor(isCopied ? AppTheme.ok : AppTheme.muted)
+                        .frame(width: 22, height: 22)
+                }
+                .buttonStyle(.plain)
+                .help("Copier tout l'échange")
+
+                Button {
+                    exportPopoverThreadID = thread.id
+                } label: {
+                    Image(systemName: "square.and.arrow.up")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundColor(AppTheme.muted)
+                        .frame(width: 22, height: 22)
+                }
+                .buttonStyle(.plain)
+                .help("Exporter cet échange")
+                .popover(isPresented: Binding(
+                    get: { exportPopoverThreadID == thread.id },
+                    set: { if !$0 { exportPopoverThreadID = nil } }
+                ), arrowEdge: .trailing) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Button {
+                            exportPopoverThreadID = nil
+                            exporterTexte(
+                                formatConversationForExport(thread.messages, asMarkdown: true, title: thread.title, date: thread.updatedAt),
+                                nomParDefaut: "conversation-coach-hlp.md",
+                                asMarkdown: true
+                            )
+                        } label: {
+                            Label("Exporter en Markdown (.md)", systemImage: "doc.richtext")
+                                .font(.caption.weight(.medium))
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 6)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .buttonStyle(.plain)
+
+                        Button {
+                            exportPopoverThreadID = nil
+                            exporterTexte(
+                                formatConversationForExport(thread.messages, asMarkdown: false, title: thread.title, date: thread.updatedAt),
+                                nomParDefaut: "conversation-coach-hlp.txt",
+                                asMarkdown: false
+                            )
+                        } label: {
+                            Label("Exporter en texte brut (.txt)", systemImage: "doc.plaintext")
+                                .font(.caption.weight(.medium))
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 6)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .padding(6)
+                    .frame(width: 215)
+                }
+
+                Button {
+                    store.deleteConversation(thread.id)
+                } label: {
+                    Image(systemName: "trash")
+                        .font(.system(size: 11))
+                        .foregroundColor(AppTheme.muted.opacity(0.8))
+                        .frame(width: 22, height: 22)
+                }
+                .buttonStyle(.plain)
+                .help("Supprimer de l'historique")
+            }
+        }
+        .padding(10)
+        .background(isActive ? AppTheme.accentSoft.opacity(0.65) : Color.white.opacity(0.85))
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .stroke(isActive ? AppTheme.accent.opacity(0.55) : AppTheme.line, lineWidth: isActive ? 1.3 : 1)
+        )
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
     // MARK: - Barre supérieure fine (libère toute la hauteur de la fenêtre)
@@ -263,11 +525,69 @@ struct CoachView: View {
             .accessibilityLabel(store.voice.state == .off ? "Conversation vocale" : "Arrêter la conversation")
             .accessibilityIdentifier("voiceToggle")
 
+            Button {
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    showHistory.toggle()
+                }
+            } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: "clock.arrow.circlepath")
+                        .font(.system(size: 12.5, weight: .semibold))
+                    Text("Historique")
+                        .font(.caption.weight(.semibold))
+                    if !store.conversations.isEmpty {
+                        Text("\(store.conversations.count)")
+                            .font(.system(size: 10, weight: .bold))
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 1)
+                            .background(showHistory ? Color.white.opacity(0.28) : AppTheme.accentSoft)
+                            .foregroundColor(showHistory ? .white : AppTheme.accentDark)
+                            .clipShape(Capsule())
+                    }
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 7)
+                .background(showHistory ? AppTheme.accent : Color.white.opacity(0.9))
+                .foregroundColor(showHistory ? .white : AppTheme.ink)
+                .overlay(Capsule().stroke(showHistory ? AppTheme.accentDark : AppTheme.line, lineWidth: 1))
+                .clipShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            .help("Afficher ou masquer l'historique des conversations")
+            .accessibilityIdentifier("coachHistoryToggle")
+
             if !store.chat.isEmpty {
                 Button {
-                    showClearConfirm = true
+                    let active = store.activeConversation
+                    copyToClipboard(
+                        formatConversationForExport(
+                            store.chat,
+                            asMarkdown: false,
+                            title: active?.title,
+                            date: active?.updatedAt ?? Date()
+                        )
+                    )
+                    copiedWholeThread = true
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                        copiedWholeThread = false
+                    }
                 } label: {
-                    Label("Nouveau", systemImage: "square.and.pencil")
+                    Label(copiedWholeThread ? "Copié" : "Copier", systemImage: copiedWholeThread ? "checkmark" : "doc.on.doc")
+                        .font(.caption.weight(.semibold))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 7)
+                        .background(copiedWholeThread ? AppTheme.ok.opacity(0.14) : Color.white.opacity(0.85))
+                        .foregroundColor(copiedWholeThread ? AppTheme.ok : AppTheme.muted)
+                        .overlay(Capsule().stroke(copiedWholeThread ? AppTheme.ok.opacity(0.4) : AppTheme.line, lineWidth: 1))
+                        .clipShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .help("Copier toute la conversation")
+
+                Button {
+                    showHeaderExportPopover.toggle()
+                } label: {
+                    Label("Exporter", systemImage: "square.and.arrow.up")
                         .font(.caption.weight(.semibold))
                         .padding(.horizontal, 10)
                         .padding(.vertical, 7)
@@ -277,7 +597,61 @@ struct CoachView: View {
                         .clipShape(Capsule())
                 }
                 .buttonStyle(.plain)
-                .help("Démarrer une nouvelle conversation")
+                .help("Exporter toute la conversation (.md ou .txt)")
+                .popover(isPresented: $showHeaderExportPopover, arrowEdge: .bottom) {
+                    let active = store.activeConversation
+                    VStack(alignment: .leading, spacing: 4) {
+                        Button {
+                            showHeaderExportPopover = false
+                            exporterTexte(
+                                formatConversationForExport(store.chat, asMarkdown: true, title: active?.title, date: active?.updatedAt ?? Date()),
+                                nomParDefaut: "conversation-coach-hlp.md",
+                                asMarkdown: true
+                            )
+                        } label: {
+                            Label("Conversation en Markdown (.md)", systemImage: "doc.richtext")
+                                .font(.caption.weight(.medium))
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 6)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .buttonStyle(.plain)
+
+                        Button {
+                            showHeaderExportPopover = false
+                            exporterTexte(
+                                formatConversationForExport(store.chat, asMarkdown: false, title: active?.title, date: active?.updatedAt ?? Date()),
+                                nomParDefaut: "conversation-coach-hlp.txt",
+                                asMarkdown: false
+                            )
+                        } label: {
+                            Label("Conversation en texte brut (.txt)", systemImage: "doc.plaintext")
+                                .font(.caption.weight(.medium))
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 6)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .padding(6)
+                    .frame(width: 230)
+                }
+
+                Button {
+                    store.startNewConversation()
+                    exportStatus = ""
+                } label: {
+                    Label("Nouveau", systemImage: "square.and.pencil")
+                        .font(.caption.weight(.semibold))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 7)
+                        .background(Color.white.opacity(0.85))
+                        .foregroundColor(AppTheme.accentDark)
+                        .overlay(Capsule().stroke(AppTheme.line, lineWidth: 1))
+                        .clipShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .help("Démarrer une nouvelle conversation (celle-ci reste dans l'Historique)")
             }
         }
         .padding(.horizontal, 20)
@@ -319,6 +693,62 @@ struct CoachView: View {
                         store.sendChat(notesPrompt, instructionSysteme: true)
                     }
                 }
+            }
+
+            if !store.conversations.isEmpty {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack {
+                        Label("Questions récentes", systemImage: "clock.arrow.circlepath")
+                            .font(.caption.weight(.bold))
+                            .foregroundColor(AppTheme.accentDark)
+                        Spacer()
+                        Button("Voir tout (\(store.conversations.count))") {
+                            withAnimation(.easeInOut(duration: 0.2)) { showHistory = true }
+                        }
+                        .font(.caption.weight(.semibold))
+                        .foregroundColor(AppTheme.accent)
+                        .buttonStyle(.plain)
+                    }
+
+                    ForEach(store.conversations.prefix(3)) { thread in
+                        Button {
+                            store.openConversation(thread.id)
+                        } label: {
+                            HStack(spacing: 10) {
+                                Image(systemName: "bubble.left.and.bubble.right")
+                                    .font(.system(size: 13))
+                                    .foregroundColor(AppTheme.accent)
+                                    .frame(width: 28, height: 28)
+                                    .background(AppTheme.accentSoft.opacity(0.75))
+                                    .clipShape(Circle())
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(thread.title)
+                                        .font(.system(size: 13, weight: .semibold))
+                                        .foregroundColor(AppTheme.ink)
+                                        .lineLimit(1)
+                                    if !thread.previewText.isEmpty {
+                                        Text(thread.previewText)
+                                            .font(.caption)
+                                            .foregroundColor(AppTheme.muted)
+                                            .lineLimit(1)
+                                    }
+                                }
+                                Spacer()
+                                Image(systemName: "chevron.right")
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .foregroundColor(AppTheme.muted.opacity(0.7))
+                            }
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 9)
+                            .background(Color.white.opacity(0.92))
+                            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(AppTheme.line, lineWidth: 1))
+                            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .frame(maxWidth: 540)
+                .padding(.top, 10)
             }
         }
         .frame(maxWidth: .infinity)

@@ -1495,4 +1495,141 @@ final class StoreTests: XCTestCase {
         """.data(using: .utf8)!
         XCTAssertEqual(try MistralClient.parseReply(data: json), "")
     }
+
+    // MARK: - Régression #48 (Voxtral PCM Float32 24 kHz) & #49 (Historique des conversations)
+
+    func testVoxtralPCMDecoderDecodeFloat32LittleEndianSansCorruptionMemeFragment() {
+        // Échantillons Float32 LE réalistes (format exact renvoyé par Voxtral TTS 3).
+        let expected: [Float] = [0.017333984, 0.01574707, 0.013916016, 0.012084961, -0.125, 0.42, -0.3125, 0.0]
+        var raw = Data()
+        for f in expected {
+            var le = f.bitPattern.littleEndian
+            withUnsafeBytes(of: &le) { raw.append(contentsOf: $0) }
+        }
+
+        // Coupe volontairement sur des frontières non alignées (5, 7, reste) pour tester le carry.
+        var decoder = VoxtralPCMDecoder()
+        var decoded: [Float] = []
+        decoded.append(contentsOf: decoder.decode(raw.subdata(in: 0..<5)))
+        decoded.append(contentsOf: decoder.decode(raw.subdata(in: 5..<12)))
+        decoded.append(contentsOf: decoder.decode(raw.subdata(in: 12..<raw.count)))
+
+        XCTAssertEqual(decoder.detectedEncoding, .float32LE)
+        XCTAssertEqual(decoded.count, expected.count)
+        for (a, b) in zip(decoded, expected) {
+            XCTAssertEqual(a, b, accuracy: 0.0001)
+        }
+    }
+
+    func testVoxtralPCMDecoderDetecteRepliInt16LEEtIgnoreEnteteWAV() {
+        // Construit un petit flux Int16 LE (qui interprété en Float32 contient des valeurs hors plage/subnormales).
+        let intSamples: [Int16] = [12000, -15000, 24000, -28000, 16384, -16384, 8192, -8192]
+        var raw = Data()
+        for s in intSamples {
+            var le = s.littleEndian
+            withUnsafeBytes(of: &le) { raw.append(contentsOf: $0) }
+        }
+        var decoder = VoxtralPCMDecoder()
+        let decoded = decoder.decode(raw)
+        XCTAssertEqual(decoder.detectedEncoding, .int16LE)
+        XCTAssertEqual(decoded.count, intSamples.count)
+        XCTAssertEqual(decoded[0], Float(12000) / 32768.0, accuracy: 0.0001)
+
+        // Vérifie aussi la suppression d'un en-tête RIFF/WAVE Float32 (audioFormat = 3).
+        var wav = Data("RIFF".utf8)
+        wav.append(contentsOf: [0, 0, 0, 0])
+        wav.append(Data("WAVE".utf8))
+        wav.append(Data("fmt ".utf8))
+        wav.append(contentsOf: [16, 0, 0, 0, 3, 0, 1, 0]) // PCM IEEE Float, mono
+        wav.append(Data(repeating: 0, count: 44 - wav.count))
+        var sample: UInt32 = Float(0.25).bitPattern.littleEndian
+        withUnsafeBytes(of: &sample) { wav.append(contentsOf: $0) }
+        var wavDecoder = VoxtralPCMDecoder()
+        let wavSamples = wavDecoder.decode(wav)
+        XCTAssertEqual(wavDecoder.detectedEncoding, .float32LE)
+        XCTAssertEqual(wavSamples.count, 1)
+        XCTAssertEqual(wavSamples[0], 0.25, accuracy: 0.0001)
+    }
+
+    func testHistoriqueConversationsArchiveRouvreFiltreEtExporte() {
+        let store = AppStore(defaults: suite)
+        store.chat = [
+            ChatMessage(role: .user, text: "Quelle problématique sur Rousseau et la sensibilité ?"),
+            ChatMessage(role: .assistant, text: "Bonne question.\n[CHOIX]\nA | Explorer Rousseau\nB | Faire un plan\n[/CHOIX]")
+        ]
+        store.saveChat()
+        XCTAssertEqual(store.conversations.count, 1)
+        let firstID = try! XCTUnwrap(store.activeConversationID)
+        XCTAssertTrue(store.conversations[0].title.contains("Rousseau"))
+
+        // Nouveau fil sans perdre le premier
+        store.startNewConversation()
+        XCTAssertTrue(store.chat.isEmpty)
+        XCTAssertEqual(store.conversations.count, 1)
+
+        // Second fil
+        store.chat = [
+            ChatMessage(role: .user, text: "Peux-tu m'expliquer l'essai de Montaigne ?"),
+            ChatMessage(role: .assistant, text: "Montaigne pratique une écriture réflexive.")
+        ]
+        store.saveChat()
+        XCTAssertEqual(store.conversations.count, 2)
+
+        // Persistance après relance
+        let reloaded = AppStore(defaults: suite)
+        XCTAssertEqual(reloaded.conversations.count, 2)
+
+        // Recherche insensible aux accents
+        let filtered = reloaded.conversations.filter { $0.matches(query: "sensibilite") }
+        XCTAssertEqual(filtered.count, 1)
+        XCTAssertEqual(filtered[0].id, firstID)
+
+        // Réouverture du premier fil
+        reloaded.openConversation(firstID)
+        XCTAssertEqual(reloaded.activeConversationID, firstID)
+        XCTAssertEqual(reloaded.chat.count, 2)
+        XCTAssertTrue(reloaded.chat[0].text.contains("Rousseau"))
+
+        // Export propre sans balises [CHOIX]
+        let md = formatConversationForExport(reloaded.chat, asMarkdown: true, title: reloaded.activeConversation?.title, date: Date())
+        XCTAssertTrue(md.contains("# Quelle problématique sur Rousseau"))
+        XCTAssertFalse(md.contains("[CHOIX]"))
+
+        // Suppression d'un fil
+        reloaded.deleteConversation(firstID)
+        XCTAssertEqual(reloaded.conversations.count, 1)
+        XCTAssertTrue(reloaded.chat.isEmpty)
+    }
+
+    func testAppcastParserDetecteDerniereVersionEtCompareLesBuilds() {
+        let xml = """
+        <?xml version="1.0" encoding="utf-8"?>
+        <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
+          <channel>
+            <item>
+              <sparkle:version>7</sparkle:version>
+              <sparkle:shortVersionString>1.0.2</sparkle:shortVersionString>
+            </item>
+            <item>
+              <sparkle:version>8</sparkle:version>
+              <sparkle:shortVersionString>1.0.3</sparkle:shortVersionString>
+            </item>
+          </channel>
+        </rss>
+        """
+        let latest = UpdateController.parseLatestAppcastRelease(xml: xml)
+        XCTAssertEqual(latest, AppcastRelease(build: "8", shortVersion: "1.0.3"))
+        XCTAssertTrue(UpdateController.isRemoteNewer(remoteBuild: "8", currentBuild: "7"))
+        XCTAssertFalse(UpdateController.isRemoteNewer(remoteBuild: "7", currentBuild: "7"))
+        XCTAssertFalse(UpdateController.isRemoteNewer(remoteBuild: "6", currentBuild: "7"))
+    }
+
+    func testFeedbackAreasInclutRetourGeneralEtAssocieLOngletActif() {
+        XCTAssertEqual(FeedbackService.areas.first, "Retour général")
+        XCTAssertTrue(FeedbackService.areas.contains("Coach & chat"))
+        XCTAssertTrue(FeedbackService.areas.contains("Voix & micro"))
+        XCTAssertEqual(FeedbackService.defaultArea(forTab: "Coach"), "Coach & chat")
+        XCTAssertEqual(FeedbackService.defaultArea(forTab: "Réglages"), "Réglages & mises à jour")
+        XCTAssertEqual(FeedbackService.defaultArea(forTab: "Inconnu"), "Retour général")
+    }
 }

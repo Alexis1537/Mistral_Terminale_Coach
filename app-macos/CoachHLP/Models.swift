@@ -68,6 +68,63 @@ struct ChatMessage: Codable, Identifiable, Equatable {
     }
 }
 
+/// Fil de conversation sauvegardé dans l'historique du Coach (issue #49).
+struct ConversationThread: Codable, Identifiable, Equatable {
+    var id: UUID = UUID()
+    var title: String
+    var createdAt: Date
+    var updatedAt: Date
+    var messages: [ChatMessage]
+
+    var questionCount: Int {
+        messages.filter { $0.role == .user }.count
+    }
+
+    /// Extrait un titre court et lisible à partir de la première question de l'élève.
+    static func makeTitle(from messages: [ChatMessage], fallbackDate: Date = Date()) -> String {
+        let firstUser = messages.first(where: { $0.role == .user })?.text
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let cleaned = firstUser
+            .replacingOccurrences(of: "\r\n", with: "\n")
+            .components(separatedBy: .newlines)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .first(where: { !$0.isEmpty }) ?? ""
+        guard !cleaned.isEmpty else {
+            return "Échange du \(dateHeureFormatter.string(from: fallbackDate))"
+        }
+        let maxLen = 58
+        if cleaned.count <= maxLen { return cleaned }
+        let idx = cleaned.index(cleaned.startIndex, offsetBy: maxLen - 1)
+        return String(cleaned[..<idx]).trimmingCharacters(in: .whitespacesAndNewlines) + "…"
+    }
+
+    /// Aperçu court (réponse du coach ou dernière question) pour l'affichage dans l'historique.
+    var previewText: String {
+        if let lastAssistant = messages.last(where: { $0.role == .assistant }) {
+            let clean = formatCoachAnswerForCopy(lastAssistant)
+                .replacingOccurrences(of: "\n", with: " ")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            if !clean.isEmpty {
+                return clean.count <= 96 ? clean : String(clean.prefix(95)) + "…"
+            }
+        }
+        if let lastUser = messages.last(where: { $0.role == .user }) {
+            let clean = lastUser.text.replacingOccurrences(of: "\n", with: " ").trimmingCharacters(in: .whitespacesAndNewlines)
+            return clean.count <= 96 ? clean : String(clean.prefix(95)) + "…"
+        }
+        return ""
+    }
+
+    /// Vrai si le titre ou un message du fil correspond à la recherche (insensible à la casse et aux accents).
+    func matches(query: String) -> Bool {
+        let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !q.isEmpty else { return true }
+        let opts: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive]
+        if title.range(of: q, options: opts) != nil { return true }
+        return messages.contains { $0.text.range(of: q, options: opts) != nil }
+    }
+}
+
 struct SessionEntry: Codable, Identifiable, Equatable {
     var id = UUID()
     var date: Date

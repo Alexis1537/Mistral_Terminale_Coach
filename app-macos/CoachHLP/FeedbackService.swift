@@ -30,6 +30,35 @@ enum FeedbackService {
     static let defaultFilePath = "FEEDBACK_CLAUDIA.md"
     static let defaultBranch = "main"
     static let categories = ["Réponses du coach", "Voix", "Interface", "Bug", "Idée"]
+    /// Zones sélectionnables dans le menu déroulant de feedback (issue #52).
+    static let areas = [
+        "Retour général",
+        "Coach & chat",
+        "Voix & micro",
+        "Devoir & photos",
+        "Session 45 min",
+        "Carnet de bord",
+        "Planning",
+        "Méthode",
+        "Manuels & photos",
+        "Ressources",
+        "Réglages & mises à jour"
+    ]
+
+    /// Associe l'onglet actif à une zone par défaut pertinente dans le menu déroulant.
+    static func defaultArea(forTab tabName: String) -> String {
+        switch tabName {
+        case "Coach": return "Coach & chat"
+        case "Session": return "Session 45 min"
+        case "Carnet de bord": return "Carnet de bord"
+        case "Planning": return "Planning"
+        case "Méthode": return "Méthode"
+        case "Manuels & photos": return "Manuels & photos"
+        case "Ressources": return "Ressources"
+        case "Réglages": return "Réglages & mises à jour"
+        default: return "Retour général"
+        }
+    }
     private static let localStorageKey = "coachHLP.feedbackLog"
 
     static func formatMarkdownEntry(_ entry: FeedbackEntry) -> String {
@@ -165,150 +194,220 @@ struct FeedbackSheetView: View {
 
     let ongletCourant: String
 
-    @State private var categorie = FeedbackService.categories[0]
+    @State private var zoneSelectionnee: String
     @State private var texte = ""
+    @State private var dictationBaseText = ""
     @State private var sending = false
     @State private var statusMessage = ""
     @State private var isError = false
     @State private var lastSavedEntry: FeedbackEntry?
     @State private var recognizer = SpeechRecognizerController()
 
+    init(ongletCourant: String) {
+        self.ongletCourant = ongletCourant
+        _zoneSelectionnee = State(initialValue: FeedbackService.defaultArea(forTab: ongletCourant))
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                Label("Donner mon avis sur l'app", systemImage: "megaphone.fill")
-                    .displayFont(18, .bold)
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 8) {
+                Image(systemName: "megaphone.fill")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundColor(AppTheme.accentDark)
+                Text("Donner mon avis")
+                    .displayFont(15, .bold)
+                    .foregroundColor(AppTheme.ink)
                 Spacer()
-                Button("Fermer") {
+                Button {
                     recognizer.stop()
                     dismiss()
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundColor(AppTheme.muted)
+                        .frame(width: 22, height: 22)
                 }
-                .secondaryButton()
+                .buttonStyle(.plain)
+                .help("Fermer")
             }
 
-            Text("Dicte ou écris ce qui te gêne ou ce que tu aimerais améliorer. Ton retour est enregistré dans le fichier FEEDBACK_CLAUDIA.md du dépôt GitHub.")
-                .font(.footnote)
-                .foregroundColor(AppTheme.muted)
-
-            Picker("Sujet", selection: $categorie) {
-                ForEach(FeedbackService.categories, id: \.self) { cat in
-                    Text(cat).tag(cat)
+            // Menu déroulant de zone concernée ou retour général
+            HStack(spacing: 8) {
+                Text("Zone")
+                    .font(.caption.weight(.semibold))
+                    .foregroundColor(AppTheme.muted)
+                Picker("Zone concernée", selection: $zoneSelectionnee) {
+                    ForEach(FeedbackService.areas, id: \.self) { area in
+                        Text(area).tag(area)
+                    }
                 }
+                .labelsHidden()
+                .pickerStyle(.menu)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityIdentifier("feedbackAreaPicker")
             }
-            .pickerStyle(.segmented)
 
-            HStack(spacing: 10) {
-                Button {
-                    Task {
-                        if recognizer.isRecording {
-                            recognizer.stop()
-                            let dictee = recognizer.transcript.trimmingCharacters(in: .whitespacesAndNewlines)
-                            if !dictee.isEmpty {
-                                texte = texte.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                                    ? dictee
-                                    : "\(texte.trimmingCharacters(in: .whitespacesAndNewlines)) \(dictee)"
-                            }
-                        } else {
-                            if store.voice.state != .off {
-                                store.voice.stop()
-                            }
-                            await recognizer.start()
+            // Boîte unifiée : saisie clavier OU dictée vocale en direct + bouton micro + envoyer
+            VStack(spacing: 8) {
+                ZStack(alignment: .topLeading) {
+                    if texte.isEmpty {
+                        Text("Écris ou dicte ce qui te gêne ou ton idée…")
+                            .font(.subheadline)
+                            .foregroundColor(AppTheme.muted.opacity(0.75))
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 9)
+                            .allowsHitTesting(false)
+                    }
+                    TextEditor(text: $texte)
+                        .font(.subheadline)
+                        .scrollContentBackground(.hidden)
+                        .frame(minHeight: 88, maxHeight: 140)
+                        .padding(5)
+                }
+
+                HStack(spacing: 8) {
+                    Button {
+                        toggleDictation()
+                    } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: recognizer.isRecording ? "stop.circle.fill" : "mic.fill")
+                                .font(.system(size: 13, weight: .semibold))
+                            Text(recognizer.isRecording ? "Stop" : "Dicter")
+                                .font(.caption.weight(.semibold))
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(recognizer.isRecording ? AppTheme.warnSoft : AppTheme.accentSoft.opacity(0.8))
+                        .foregroundColor(recognizer.isRecording ? AppTheme.warn : AppTheme.accentDark)
+                        .overlay(
+                            Capsule().stroke(
+                                recognizer.isRecording ? AppTheme.warn.opacity(0.6) : AppTheme.accent.opacity(0.35),
+                                lineWidth: 1
+                            )
+                        )
+                        .clipShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .help(recognizer.isRecording ? "Arrêter la dictée vocale" : "Dicter ton retour au micro")
+                    .accessibilityIdentifier("feedbackDictateButton")
+
+                    if recognizer.isRecording {
+                        HStack(spacing: 5) {
+                            Circle().fill(AppTheme.warn).frame(width: 7, height: 7)
+                            Text("Écoute…")
+                                .font(.caption2.weight(.semibold))
+                                .foregroundColor(AppTheme.warn)
                         }
                     }
-                } label: {
-                    Label(
-                        recognizer.isRecording ? "Arrêter la dictée" : "Dicter mon avis",
-                        systemImage: recognizer.isRecording ? "stop.circle.fill" : "mic.fill"
-                    )
-                }
-                .secondaryButton(recognizer.isRecording ? AppTheme.warn : AppTheme.accent)
-                .accessibilityIdentifier("feedbackDictateButton")
 
-                if recognizer.isRecording {
-                    HStack(spacing: 6) {
-                        Circle().fill(AppTheme.warn).frame(width: 8, height: 8)
-                        Text(recognizer.transcript.isEmpty ? "Écoute en cours…" : "« \(recognizer.transcript) »")
-                            .font(.footnote)
-                            .foregroundColor(AppTheme.warn)
-                            .lineLimit(2)
+                    Spacer()
+
+                    Button {
+                        envoyer()
+                    } label: {
+                        HStack(spacing: 5) {
+                            if sending {
+                                ProgressView().controlSize(.small)
+                            } else {
+                                Image(systemName: "paperplane.fill")
+                                    .font(.system(size: 11.5, weight: .semibold))
+                            }
+                            Text(sending ? "Envoi…" : "Envoyer")
+                                .font(.caption.weight(.semibold))
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(
+                            (sending || texte.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                                ? AppTheme.accent.opacity(0.35)
+                                : AppTheme.accent
+                        )
+                        .foregroundColor(.white)
+                        .clipShape(Capsule())
                     }
+                    .buttonStyle(.plain)
+                    .disabled(sending || texte.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .accessibilityIdentifier("feedbackSubmitButton")
                 }
+                .padding(.horizontal, 8)
+                .padding(.bottom, 8)
             }
+            .background(Color.white)
+            .overlay(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .stroke(recognizer.isRecording ? AppTheme.warn.opacity(0.65) : AppTheme.line, lineWidth: 1.3)
+            )
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
 
             if !recognizer.errorMessage.isEmpty {
                 Text(recognizer.errorMessage)
-                    .font(.footnote)
+                    .font(.caption)
                     .foregroundColor(AppTheme.warn)
             }
 
-            ZStack(alignment: .topLeading) {
-                if texte.isEmpty {
-                    Text("Ex. « Le coach m'a coupée trop vite pendant le quiz… »")
-                        .font(.body)
-                        .foregroundColor(AppTheme.muted.opacity(0.75))
-                        .padding(10)
-                        .allowsHitTesting(false)
-                }
-                TextEditor(text: $texte)
-                    .scrollContentBackground(.hidden)
-                    .frame(minHeight: 110, maxHeight: 180)
-                    .padding(6)
-            }
-            .background(Color.white)
-            .overlay(RoundedRectangle(cornerRadius: 12).stroke(AppTheme.line, lineWidth: 1.5))
-            .cornerRadius(12)
-
             if !statusMessage.isEmpty {
-                Text(statusMessage)
-                    .font(.footnote)
-                    .foregroundColor(isError ? AppTheme.warn : AppTheme.ok)
-            }
-
-            HStack(spacing: 10) {
-                Button {
-                    envoyer()
-                } label: {
-                    HStack(spacing: 6) {
-                        if sending { ProgressView().controlSize(.small) }
-                        Text(sending ? "Envoi…" : "Envoyer le retour")
+                HStack(alignment: .top, spacing: 8) {
+                    Text(statusMessage)
+                        .font(.caption)
+                        .foregroundColor(isError ? AppTheme.warn : AppTheme.ok)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 4)
+                    if let entry = lastSavedEntry, let url = FeedbackService.githubIssueURL(for: entry) {
+                        Button("GitHub") {
+                            #if os(macOS)
+                            NSWorkspace.shared.open(url)
+                            #else
+                            UIApplication.shared.open(url)
+                            #endif
+                        }
+                        .font(.caption.weight(.semibold))
+                        .foregroundColor(AppTheme.accentDark)
+                        .buttonStyle(.plain)
                     }
                 }
-                .primaryButton()
-                .disabled(sending || texte.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                .accessibilityIdentifier("feedbackSubmitButton")
-
-                if let entry = lastSavedEntry, let url = FeedbackService.githubIssueURL(for: entry) {
-                    Button("Ouvrir sur GitHub") {
-                        #if os(macOS)
-                        NSWorkspace.shared.open(url)
-                        #else
-                        UIApplication.shared.open(url)
-                        #endif
-                    }
-                    .secondaryButton()
-                }
-                Spacer()
             }
         }
-        .padding(20)
+        .padding(14)
         #if os(macOS)
-        .frame(minWidth: 500, minHeight: 360)
+        .frame(width: 360)
         #endif
+        .onChange(of: recognizer.transcript) { _, newValue in
+            guard recognizer.isRecording else { return }
+            let trimmed = newValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else { return }
+            texte = dictationBaseText.isEmpty ? trimmed : "\(dictationBaseText) \(trimmed)"
+        }
         .onDisappear {
             recognizer.stop()
+        }
+    }
+
+    private func toggleDictation() {
+        Task {
+            if recognizer.isRecording {
+                recognizer.stop()
+                dictationBaseText = ""
+            } else {
+                if store.voice.state != .off {
+                    store.voice.stop()
+                }
+                dictationBaseText = texte.trimmingCharacters(in: .whitespacesAndNewlines)
+                await recognizer.start()
+            }
         }
     }
 
     private func envoyer() {
         if recognizer.isRecording {
             recognizer.stop()
+            dictationBaseText = ""
         }
         let contenu = texte.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !contenu.isEmpty else { return }
 
         let entry = FeedbackEntry(
             date: Date(),
-            categorie: categorie,
+            categorie: zoneSelectionnee,
             onglet: ongletCourant,
             texte: contenu
         )
@@ -317,7 +416,7 @@ struct FeedbackSheetView: View {
 
         guard let token = KeychainHelper.loadGitHubToken(), !token.isEmpty else {
             isError = false
-            statusMessage = "Retour enregistré localement. Ajoute un jeton GitHub dans Réglages pour l'écrire directement dans FEEDBACK_CLAUDIA.md, ou clique sur « Ouvrir sur GitHub »."
+            statusMessage = "Enregistré localement. Clique sur « GitHub » pour ouvrir le ticket."
             return
         }
 
@@ -331,13 +430,13 @@ struct FeedbackSheetView: View {
                     sending = false
                     isError = false
                     texte = ""
-                    statusMessage = "Merci ! Ton retour a bien été ajouté à FEEDBACK_CLAUDIA.md sur GitHub."
+                    statusMessage = "Merci ! Ton retour a bien été envoyé."
                 }
             } catch {
                 await MainActor.run {
                     sending = false
                     isError = true
-                    statusMessage = "Enregistré localement, mais l'envoi GitHub a échoué : \(error.localizedDescription)"
+                    statusMessage = "Enregistré localement (erreur GitHub : \(error.localizedDescription))."
                 }
             }
         }

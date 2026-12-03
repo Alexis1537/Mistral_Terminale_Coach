@@ -89,18 +89,35 @@ func formatCoachAnswerForCopy(_ message: ChatMessage) -> String {
 }
 
 /// Formate toute la conversation du coach pour l'export en Markdown (.md) ou texte brut (.txt).
-func formatConversationForExport(_ messages: [ChatMessage], asMarkdown: Bool) -> String {
+func formatConversationForExport(
+    _ messages: [ChatMessage],
+    asMarkdown: Bool,
+    title: String? = nil,
+    date: Date? = nil
+) -> String {
     var sections: [String] = []
+    let headerTitle = (title?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false)
+        ? title!.trimmingCharacters(in: .whitespacesAndNewlines)
+        : "Conversation Coach HLP"
     if asMarkdown {
-        sections.append("# Conversation Coach HLP")
+        var header = "# \(headerTitle)"
+        if let date {
+            header += "\n\n_\(dateHeureFormatter.string(from: date))_"
+        }
+        sections.append(header)
     } else {
-        sections.append("Conversation Coach HLP")
+        var header = headerTitle
+        if let date {
+            header += " (\(dateHeureFormatter.string(from: date)))"
+        }
+        sections.append(header)
     }
     for msg in messages {
         let auteur = msg.role == .user ? "Élève" : "Coach HLP"
+        let sansChoix = msg.role == .assistant ? separerCorpsEtChoix(msg.text).corps : msg.text
         let corps = asMarkdown
-            ? msg.text.trimmingCharacters(in: .whitespacesAndNewlines)
-            : stripMarkdownForPlainText(msg.text)
+            ? sansChoix.trimmingCharacters(in: .whitespacesAndNewlines)
+            : stripMarkdownForPlainText(sansChoix)
         var bloc = asMarkdown ? "## \(auteur)\n\n\(corps)" : "\(auteur) :\n\(corps)"
         if msg.role == .assistant && !msg.sources.isEmpty {
             let refs = msg.sources.map { "- \($0.title) (\($0.sessionLabel)) : \($0.url)" }.joined(separator: "\n")

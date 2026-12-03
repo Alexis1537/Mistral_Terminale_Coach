@@ -77,6 +77,7 @@ struct ContentView: View {
         #endif
     }
     @Environment(AppStore.self) var store: AppStore
+    @Environment(UpdateController.self) var updater: UpdateController
     @State private var hookTestApplique = false
     @State private var showFeedback = false
 
@@ -109,19 +110,43 @@ struct ContentView: View {
             }
         }
         .animation(.easeOut(duration: 0.25), value: store.reward.isPresented)
-        .sheet(isPresented: $showFeedback) {
-            FeedbackSheetView(ongletCourant: ongletCourantNom)
-                .environment(store)
-        }
         .toolbar {
+            if let version = updater.availableUpdateVersion {
+                ToolbarItem(placement: .automatic) {
+                    Button {
+                        updater.checkForUpdates()
+                    } label: {
+                        HStack(spacing: 6) {
+                            Circle()
+                                .fill(Color.red)
+                                .frame(width: 8, height: 8)
+                            Text("Mise à jour v\(version)")
+                                .font(.caption.weight(.semibold))
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 4)
+                        .background(Color.red.opacity(0.12))
+                        .foregroundColor(.red)
+                        .overlay(Capsule().stroke(Color.red.opacity(0.35), lineWidth: 1))
+                        .clipShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .help("Une nouvelle version de Coach HLP est disponible — clique pour l'installer")
+                    .accessibilityIdentifier("updateAvailableButton")
+                }
+            }
             ToolbarItem(placement: .automatic) {
                 Button {
-                    showFeedback = true
+                    showFeedback.toggle()
                 } label: {
                     Label("Donner mon avis", systemImage: "megaphone")
                 }
-                .help("Dicter ou écrire un retour sur l'app (envoyé vers GitHub)")
+                .help("Dicter ou écrire un retour sur l'app")
                 .accessibilityIdentifier("openFeedbackButton")
+                .popover(isPresented: $showFeedback, arrowEdge: .bottom) {
+                    FeedbackSheetView(ongletCourant: ongletCourantNom)
+                        .environment(store)
+                }
             }
         }
         .onAppear {
@@ -140,7 +165,17 @@ struct ContentView: View {
         #if os(macOS)
         NavigationSplitView {
             List(Onglet.allCases, selection: $selection) { onglet in
-                Label(onglet.rawValue, systemImage: onglet.icon).tag(onglet)
+                HStack {
+                    Label(onglet.rawValue, systemImage: onglet.icon)
+                    if onglet == .reglages && updater.hasAvailableUpdate {
+                        Spacer()
+                        Circle()
+                            .fill(Color.red)
+                            .frame(width: 8, height: 8)
+                            .accessibilityLabel("Mise à jour disponible")
+                    }
+                }
+                .tag(onglet)
             }
             .listStyle(.sidebar)
             .navigationTitle("Coach HLP — Terminale")

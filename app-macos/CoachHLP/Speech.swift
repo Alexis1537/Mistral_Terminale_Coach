@@ -70,6 +70,7 @@ final class SpeechService {
                     do {
                         for segment in segments {
                             guard !Task.isCancelled else { return }
+                            lecteurPCM.debuterFlux()
                             try await client.voxtralSpeechStream(
                                 text: segment,
                                 voiceId: settings.voxtralVoice,
@@ -184,6 +185,7 @@ final class SpeechService {
                     if usePCMStream {
                         var recuAudio = false
                         do {
+                            lecteurPCM.debuterFlux()
                             try await client.voxtralSpeechStream(
                                 text: segment,
                                 voiceId: settings.voxtralVoice,
@@ -263,42 +265,178 @@ final class SpeechService {
     }
 }
 
+/// Format détecté pour le flux PCM brut renvoyé par `/v1/audio/speech` (`response_format: "pcm"`).
+/// Voxtral TTS 3 émet du **Float32 little-endian 24 kHz mono** (4 octets/échantillon).
+/// Le décodeur gère aussi Int16 little-endian et un éventuel en-tête RIFF/WAVE par sécurité.
+enum VoxtralPCMEncoding: Equatable {
+    case float32LE
+    case int16LE
+}
+
+struct VoxtralPCMDecoder {
+    private(set) var detectedEncoding: VoxtralPCMEncoding?
+    private var carry = Data()
+    private var inspectedHeader = false
+
+    mutating func reset() {
+        carry.removeAll(keepingCapacity: true)
+        detectedEncoding = nil
+        inspectedHeader = false
+    }
+
+    /// Décode un morceau brut PCM en échantillons Float32 [-1, 1] alignés sans risque
+    /// d'erreur de découpage aux frontières des paquets SSE.
+    mutating func decode(_ rawChunk: Data) -> [Float] {
+        guard !rawChunk.isEmpty || !carry.isEmpty else { return [] }
+        var bytes = carry
+        bytes.append(rawChunk)
+        carry.removeAll(keepingCapacity: true)
+
+        if !inspectedHeader {
+            // Attend au moins 44 octets si un en-tête RIFF/WAVE arrive fragmenté,
+            // ou 16 octets pour détecter de façon fiable Float32 vs Int16.
+            if bytes.count >= 4, bytes[bytes.startIndex] == 0x52, bytes[bytes.index(bytes.startIndex, offsetBy: 1)] == 0x49 {
+                guard bytes.count >= 44 else {
+                    carry = bytes
+                    return []
+                }
+                if Self.isWaveHeader(bytes) {
+                    let audioFormat = UInt16(bytes[20]) | (UInt16(bytes[21]) << 8)
+                    detectedEncoding = (audioFormat == 1) ? .int16LE : .float32LE
+                    bytes = Data(bytes.dropFirst(44))
+                }
+                inspectedHeader = true
+            } else if bytes.count >= 16 {
+                detectedEncoding = Self.detectEncoding(bytes)
+                inspectedHeader = true
+            } else {
+                carry = bytes
+                return []
+            }
+        }
+
+        let encoding = detectedEncoding ?? .float32LE
+        switch encoding {
+        case .float32LE:
+            let remainder = bytes.count % 4
+            let usableCount = bytes.count - remainder
+            if remainder > 0 {
+                carry = Data(bytes.suffix(remainder))
+            }
+            let sampleCount = usableCount / 4
+            guard sampleCount > 0 else { return [] }
+            var samples = [Float]()
+            samples.reserveCapacity(sampleCount)
+            bytes.withUnsafeBytes { raw in
+                for i in 0..<sampleCount {
+                    let o = i * 4
+                    let bits = UInt32(raw[o])
+                        | (UInt32(raw[o + 1]) << 8)
+                        | (UInt32(raw[o + 2]) << 16)
+                        | (UInt32(raw[o + 3]) << 24)
+                    let value = Float(bitPattern: bits)
+                    if value.isFinite {
+                        samples.append(max(-1.0, min(1.0, value)))
+                    } else {
+                        samples.append(0)
+                    }
+                }
+            }
+            return samples
+
+        case .int16LE:
+            let remainder = bytes.count % 2
+            let usableCount = bytes.count - remainder
+            if remainder > 0 {
+                carry = Data(bytes.suffix(remainder))
+            }
+            let sampleCount = usableCount / 2
+            guard sampleCount > 0 else { return [] }
+            var samples = [Float]()
+            samples.reserveCapacity(sampleCount)
+            bytes.withUnsafeBytes { raw in
+                for i in 0..<sampleCount {
+                    let o = i * 2
+                    let bits = UInt16(raw[o]) | (UInt16(raw[o + 1]) << 8)
+                    let signed = Int16(bitPattern: bits)
+                    samples.append(max(-1.0, min(1.0, Float(signed) / 32768.0)))
+                }
+            }
+            return samples
+        }
+    }
+
+    private static func isWaveHeader(_ data: Data) -> Bool {
+        guard data.count >= 12 else { return false }
+        let riff = data[0] == 0x52 && data[1] == 0x49 && data[2] == 0x46 && data[3] == 0x46
+        let wave = data[8] == 0x57 && data[9] == 0x41 && data[10] == 0x56 && data[11] == 0x45
+        return riff && wave
+    }
+
+    /// Détecte si un flux PCM brut est en Float32 LE (standard Voxtral TTS 3) ou Int16 LE :
+    /// en Float32 speech, tous les échantillons sont finis dans [-2.0, 2.0] et non-subnormaux ;
+    /// un flux Int16 interprété comme Float32 produit immédiatement des valeurs hors plage, NaN ou subnormales.
+    static func detectEncoding(_ data: Data) -> VoxtralPCMEncoding {
+        let frameCount = min(data.count / 4, 128)
+        guard frameCount >= 4 else { return .float32LE }
+        var invalidFloatCount = 0
+        var subnormalNonZeroCount = 0
+        var normalFloatCount = 0
+        data.withUnsafeBytes { raw in
+            for i in 0..<frameCount {
+                let o = i * 4
+                let bits = UInt32(raw[o])
+                    | (UInt32(raw[o + 1]) << 8)
+                    | (UInt32(raw[o + 2]) << 16)
+                    | (UInt32(raw[o + 3]) << 24)
+                let v = Float(bitPattern: bits)
+                if !v.isFinite || abs(v) > 2.0 {
+                    invalidFloatCount += 1
+                } else if v != 0 && v.isSubnormal {
+                    subnormalNonZeroCount += 1
+                } else if v != 0 {
+                    normalFloatCount += 1
+                }
+            }
+        }
+        if invalidFloatCount > 0 || (subnormalNonZeroCount > normalFloatCount && subnormalNonZeroCount > 0) {
+            return .int16LE
+        }
+        return .float32LE
+    }
+}
+
 /// Lecteur PCM 24 kHz mono en streaming continu via AVAudioEngine + AVAudioPlayerNode :
-/// démarre dès le premier paquet SSE Voxtral, enchaîne sans coupure et s'arrête instantanément.
+/// démarre dès le premier paquet SSE Voxtral (Float32 LE 24 kHz), enchaîne sans coupure
+/// et s'arrête instantanément sans jamais désynchroniser le compteur de buffers.
 private final class LecteurPCMStream {
     private let engine = AVAudioEngine()
     private let playerNode = AVAudioPlayerNode()
     private let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 24_000, channels: 1, interleaved: false)!
     private var estConnecte = false
     private var pendingBuffers = 0
-    private var octetEnAttente: UInt8?
+    private var generation = 0
+    private var decoder = VoxtralPCMDecoder()
 
     var enCours: Bool {
         pendingBuffers > 0
     }
 
+    func debuterFlux() {
+        decoder.reset()
+    }
+
     func ajouterPCM(_ rawChunk: Data) {
-        var bytes = rawChunk
-        if let carry = octetEnAttente {
-            var combined = Data([carry])
-            combined.append(bytes)
-            bytes = combined
-            octetEnAttente = nil
-        }
-        if bytes.count % 2 == 1 {
-            octetEnAttente = bytes.removeLast()
-        }
-        let sampleCount = bytes.count / 2
+        let samples = decoder.decode(rawChunk)
+        let sampleCount = samples.count
         guard sampleCount > 0,
               let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(sampleCount)),
               let dest = buffer.floatChannelData?[0] else { return }
         buffer.frameLength = AVAudioFrameCount(sampleCount)
 
-        bytes.withUnsafeBytes { ptr in
-            let int16Ptr = ptr.bindMemory(to: Int16.self)
-            for i in 0..<sampleCount {
-                dest[i] = Float(Int16(littleEndian: int16Ptr[i])) / 32768.0
-            }
+        samples.withUnsafeBufferPointer { src in
+            guard let base = src.baseAddress else { return }
+            dest.update(from: base, count: sampleCount)
         }
 
         if !estConnecte {
@@ -307,23 +445,33 @@ private final class LecteurPCMStream {
             estConnecte = true
         }
         if !engine.isRunning {
-            try? engine.start()
+            do {
+                try engine.start()
+            } catch {
+                // Reprise propre si le périphérique audio (casque/AirPods) a changé.
+                engine.stop()
+                engine.reset()
+                engine.connect(playerNode, to: engine.mainMixerNode, format: format)
+                try? engine.start()
+            }
         }
         if !playerNode.isPlaying {
             playerNode.play()
         }
 
+        let currentGen = generation
         pendingBuffers += 1
         playerNode.scheduleBuffer(buffer) { [weak self] in
             DispatchQueue.main.async {
-                guard let self else { return }
+                guard let self, self.generation == currentGen else { return }
                 self.pendingBuffers = max(0, self.pendingBuffers - 1)
             }
         }
     }
 
     func arreter() {
-        octetEnAttente = nil
+        generation &+= 1
+        decoder.reset()
         pendingBuffers = 0
         playerNode.stop()
         if engine.isRunning {
