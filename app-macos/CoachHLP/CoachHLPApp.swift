@@ -2,10 +2,18 @@ import SwiftUI
 
 @main
 struct CoachHLPApp: App {
-    @State private var store = AppStore()
+    @State private var store: AppStore
     @State private var updater = UpdateController()
 
     init() {
+        // Quand l'app sert d'hôte aux tests unitaires XCTest, isoler le store pour ne
+        // jamais polluer le vrai UserDefaults de l'élève (#63).
+        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil {
+            let testDefaults = UserDefaults(suiteName: "coachhlp.testhost.ephemeral") ?? .standard
+            _store = State(initialValue: AppStore(defaults: testDefaults))
+        } else {
+            _store = State(initialValue: AppStore())
+        }
         // Précharge la clé sans afficher de dialogue système.
         if APIMode.override == nil {
             DispatchQueue.global(qos: .userInitiated).async { _ = KeychainHelper.load() }
@@ -19,10 +27,11 @@ struct CoachHLPApp: App {
                 .environment(updater)
                 .preferredColorScheme(.light)
                 #if os(macOS)
-                .frame(minWidth: 920, minHeight: 620)
+                .frame(minWidth: 1040, minHeight: 700)
                 #endif
         }
         #if os(macOS)
+        .defaultSize(width: 1240, height: 840)
         .commands {
             CommandGroup(after: .appInfo) {
                 Button("Vérifier les mises à jour…") {
@@ -90,6 +99,25 @@ struct ContentView: View {
         }
     }
 
+    private var brandToolbarTitle: some View {
+        HStack(spacing: 5) {
+            Text("Coach HLP")
+                .font(.headline.weight(.bold))
+                .foregroundColor(AppTheme.ink)
+            Image(systemName: "sparkles")
+                .font(.system(size: 13, weight: .bold))
+                .foregroundStyle(
+                    LinearGradient(
+                        colors: [AppTheme.accent, Color(hex: 0xec4899)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
+                .accessibilityLabel("Intelligence artificielle")
+        }
+        .padding(.horizontal, 2)
+    }
+
     var body: some View {
         ZStack {
             navigation
@@ -103,21 +131,14 @@ struct ContentView: View {
         }
         .animation(.easeOut(duration: 0.25), value: store.reward.isPresented)
         .toolbar {
-            ToolbarItem(placement: .navigation) {
-                HStack(spacing: 5) {
-                    Text("Coach HLP")
-                        .font(.headline.weight(.bold))
-                        .foregroundColor(AppTheme.ink)
-                    Image(systemName: "sparkles")
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundStyle(
-                            LinearGradient(
-                                colors: [AppTheme.accent, Color(hex: 0xec4899)],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                        )
-                        .accessibilityLabel("Intelligence artificielle")
+            if #available(macOS 26.0, iOS 26.0, *) {
+                ToolbarItem(placement: .navigation) {
+                    brandToolbarTitle
+                }
+                .sharedBackgroundVisibility(.hidden)
+            } else {
+                ToolbarItem(placement: .navigation) {
+                    brandToolbarTitle
                 }
             }
             if let version = updater.availableUpdateVersion {
@@ -166,6 +187,14 @@ struct ContentView: View {
             if ProcessInfo.processInfo.arguments.contains("UITEST_RECOMPENSE") {
                 store.reward.celebrate(blocTermine: true, animationActivee: true)
             }
+        }
+        .task {
+            // Si une clé Mistral est déjà enregistrée, basculer automatiquement sur Voxtral par défaut (#63).
+            guard APIMode.override == nil else { return }
+            let hasKey = await Task.detached(priority: .userInitiated) {
+                !(KeychainHelper.load() ?? "").isEmpty
+            }.value
+            store.applyDefaultVoiceForAPIKey(hasAPIKey: hasKey)
         }
     }
 
@@ -217,6 +246,7 @@ struct ContentView: View {
                 }
             }
             .navigationTitle("Coach HLP — Terminale")
+            .navigationSplitViewColumnWidth(min: 170, ideal: 195, max: 230)
         } detail: {
             content(for: selection ?? .accueil)
                 .navigationTitle("")

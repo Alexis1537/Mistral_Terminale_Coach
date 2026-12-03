@@ -35,7 +35,11 @@ struct ReglagesView: View {
                 Text("Moteur de voix du coach").foregroundColor(AppTheme.muted).font(.subheadline)
                 Picker("Moteur de voix", selection: Binding(
                     get: { store.settings.tts },
-                    set: { store.settings.tts = $0; store.saveSettings() }
+                    set: {
+                        store.settings.tts = $0
+                        store.settings.ttsUserChosen = true
+                        store.saveSettings()
+                    }
                 )) {
                     Text("Voix du Mac (hors ligne, gratuit)").tag("mac")
                     Text("Voxtral — Mistral (en ligne, voix très naturelle)").tag("voxtral")
@@ -174,7 +178,11 @@ struct ReglagesView: View {
                         guard !key.isEmpty else { return }
                         do {
                             try KeychainHelper.save(key)
-                            keyMessage = "Clé enregistrée dans le trousseau de ce Mac uniquement : \(maskKey(key))"
+                            let switchedToVoxtral = !store.settings.ttsUserChosen && store.settings.tts != "voxtral"
+                            store.applyDefaultVoiceForAPIKey(hasAPIKey: true)
+                            keyMessage = switchedToVoxtral
+                                ? "Clé enregistrée localement (\(maskKey(key))) — voix Voxtral activée par défaut."
+                                : "Clé enregistrée dans le trousseau de ce Mac uniquement : \(maskKey(key))"
                         } catch {
                             keyMessage = "Erreur trousseau : \(error.localizedDescription)"
                         }
@@ -200,6 +208,9 @@ struct ReglagesView: View {
                                 let ok = try await APIMode.client(apiKey: key, model: store.settings.model).checkKey()
                                 await MainActor.run {
                                     checking = false
+                                    if ok {
+                                        store.applyDefaultVoiceForAPIKey(hasAPIKey: true)
+                                    }
                                     keyMessage = ok ? "Clé valide (API Mistral atteinte)." : "Clé refusée par l'API."
                                 }
                             } catch {

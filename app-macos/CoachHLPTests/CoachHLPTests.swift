@@ -157,7 +157,7 @@ final class CoachHLPTests: XCTestCase {
     func testEnvoyerUnMessageProduitUneReponseEtAucuneErreur() {
         let fake = FakeCoachAPI()
         APIMode.override = fake
-        let store = AppStore()
+        let (store, _) = makeStore("coachhlp.tests.send.ok")
         store.settings.mode = "texte"
         store.chat = []
         store.sendChat("Bonjour")
@@ -172,7 +172,7 @@ final class CoachHLPTests: XCTestCase {
         let fake = FakeCoachAPI()
         fake.failChat = true
         APIMode.override = fake
-        let store = AppStore()
+        let (store, _) = makeStore("coachhlp.tests.send.fail")
         store.settings.mode = "texte"
         store.chat = []
         store.sendChat("Bonjour")
@@ -182,21 +182,21 @@ final class CoachHLPTests: XCTestCase {
     }
 
     func testPlanningEnregistrePersisteAuRechargement() {
-        let store = AppStore()
+        let (store, defaults) = makeStore("coachhlp.tests.planning.persist")
         store.planning[3] = DayPlan(heure: "18:00", type: "brouillon")
         store.savePlanning()
-        XCTAssertEqual(AppStore().planning[3], DayPlan(heure: "18:00", type: "brouillon"))
+        XCTAssertEqual(AppStore(defaults: defaults).planning[3], DayPlan(heure: "18:00", type: "brouillon"))
     }
 
     func testReglagesEnregistresPersistentAuRechargement() {
-        let store = AppStore()
+        let (store, defaults) = makeStore("coachhlp.tests.settings.persist")
         store.settings.model = "mistral-medium-latest"
         store.saveSettings()
-        XCTAssertEqual(AppStore().settings.model, "mistral-medium-latest")
+        XCTAssertEqual(AppStore(defaults: defaults).settings.model, "mistral-medium-latest")
     }
 
     func testToutEffacerVideLeCarnet() {
-        let store = AppStore()
+        let (store, _) = makeStore("coachhlp.tests.carnet.clear")
         store.sessions = [SessionEntry(date: Date(), objectif: "obj", competence: "Problématique", note: 12, bilan: "bilan")]
         store.clearSessions()
         XCTAssertTrue(store.sessions.isEmpty)
@@ -255,7 +255,7 @@ final class CoachHLPTests: XCTestCase {
     func testBoucleVocaleAvecAPIFictiveProduitUneReponseSansErreur() async {
         let fake = FakeCoachAPI()
         APIMode.override = fake
-        let store = AppStore()
+        let (store, _) = makeStore("coachhlp.tests.voice.ok")
         store.chat = []
         store.settings.mode = "texte"  // pas de synthèse vocale pendant le test
         store.voice.fabriqueSource = { _ in FakeUtteranceSource(lignes: ["Bonjour coach"]) }
@@ -279,7 +279,7 @@ final class CoachHLPTests: XCTestCase {
         let fake = FakeCoachAPI()
         fake.failChat = true
         APIMode.override = fake
-        let store = AppStore()
+        let (store, _) = makeStore("coachhlp.tests.voice.fail")
         store.chat = []
         store.settings.mode = "texte"
         store.voice.fabriqueSource = { _ in FakeUtteranceSource(lignes: ["Bonjour coach"]) }
@@ -293,7 +293,7 @@ final class CoachHLPTests: XCTestCase {
     @MainActor
     func testToggleConversationVocalePasseParLesEtats() async {
         APIMode.override = FakeCoachAPI()
-        let store = AppStore()
+        let (store, _) = makeStore("coachhlp.tests.voice.toggle")
         store.chat = []
         store.settings.mode = "texte"
         // Source lente : le temps de vérifier les états intermédiaires.
@@ -363,7 +363,7 @@ final class CoachHLPTests: XCTestCase {
 
     func testInstructionSystemePasseeEnRoleSystem() {
         APIMode.override = FakeCoachAPI()
-        let store = AppStore()
+        let (store, _) = makeStore("coachhlp.tests.instruction.system")
         store.chat = []
         store.settings.mode = "texte"
         store.sendChat("Mode quiz : interroge-moi…", instructionSysteme: true)
@@ -479,7 +479,7 @@ final class CoachHLPTests: XCTestCase {
     func testContexteMethodeInjectePourUneQuestionDeMethode() {
         let fake = FakeCoachAPI()
         APIMode.override = fake
-        let store = AppStore()
+        let (store, _) = makeStore("coachhlp.tests.contexte.methode")
         store.chat = []
         store.settings.mode = "texte"
         store.sendChat("Fais-moi un quiz sur la méthode de l'essai philosophique")
@@ -492,7 +492,7 @@ final class CoachHLPTests: XCTestCase {
     func testPasDeContexteInjectePourUnMessageOrdinaire() {
         let fake = FakeCoachAPI()
         APIMode.override = fake
-        let store = AppStore()
+        let (store, _) = makeStore("coachhlp.tests.contexte.ordinaire")
         store.chat = []
         store.settings.mode = "texte"
         store.sendChat("Bonjour coach")
@@ -587,7 +587,7 @@ final class CoachHLPTests: XCTestCase {
         // Source « morte » (ex. WebSocket realtime refusé) : aucun énoncé, flux terminé.
         // La boucle doit basculer une fois sur le repli (ici un fake) au lieu de rester muette.
         APIMode.override = FakeCoachAPI()
-        let store = AppStore()
+        let (store, _) = makeStore("coachhlp.tests.voice.repli")
         store.chat = []
         store.settings.mode = "texte"
         let morte = FakeUtteranceSource(lignes: [])
@@ -1762,5 +1762,64 @@ final class StoreTests: XCTestCase {
         XCTAssertEqual(store.expandedWidget, .coach)
         store.openWidget(nil)
         XCTAssertNil(store.expandedWidget)
+    }
+
+    // MARK: - Correctifs v1.1.3 (issue #63)
+
+    func testVoxtralEstActiveParDefautQuandCleMistralPresenteEtRespecteChoixManuel() {
+        let store = AppStore(defaults: suite)
+        XCTAssertEqual(store.settings.tts, "mac")
+        XCTAssertFalse(store.settings.ttsUserChosen)
+
+        // Sans clé API : reste sur la voix Mac
+        store.applyDefaultVoiceForAPIKey(hasAPIKey: false)
+        XCTAssertEqual(store.settings.tts, "mac")
+
+        // Dès qu'une clé Mistral est présente : bascule automatiquement sur Voxtral et persiste
+        store.applyDefaultVoiceForAPIKey(hasAPIKey: true)
+        XCTAssertEqual(store.settings.tts, "voxtral")
+        let reloaded = AppStore(defaults: suite)
+        XCTAssertEqual(reloaded.settings.tts, "voxtral")
+
+        // Si l'élève choisit explicitement la voix du Mac dans Réglages, on respecte son choix
+        reloaded.settings.tts = "mac"
+        reloaded.settings.ttsUserChosen = true
+        reloaded.saveSettings()
+        reloaded.applyDefaultVoiceForAPIKey(hasAPIKey: true)
+        XCTAssertEqual(reloaded.settings.tts, "mac")
+    }
+
+    func testSuppressionHistoriquePersisteApresRelanceEtSansResurrectionDuChat() throws {
+        let store = AppStore(defaults: suite)
+        let msg1 = [
+            ChatMessage(role: .user, text: "Question 1 sur Kant"),
+            ChatMessage(role: .assistant, text: "Réponse 1")
+        ]
+        let msg2 = [
+            ChatMessage(role: .user, text: "Question 2 sur Rousseau"),
+            ChatMessage(role: .assistant, text: "Réponse 2")
+        ]
+        store.chat = msg1
+        store.saveChat()
+        let firstID = try XCTUnwrap(store.activeConversationID)
+
+        store.startNewConversation()
+        store.chat = msg2
+        store.saveChat()
+        let secondID = try XCTUnwrap(store.activeConversationID)
+        XCTAssertEqual(store.conversations.count, 2)
+
+        // Supprimer un fil d'arrière-plan + le fil actif même si activeConversationID est désynchronisé
+        store.deleteConversation(firstID)
+        store.activeConversationID = nil
+        store.deleteConversation(secondID)
+
+        XCTAssertTrue(store.conversations.isEmpty)
+        XCTAssertTrue(store.chat.isEmpty)
+
+        // Après relance complète (simulant une mise à jour Sparkle) : aucune résurrection !
+        let afterUpdate = AppStore(defaults: suite)
+        XCTAssertTrue(afterUpdate.conversations.isEmpty, "les fils supprimés ne doivent jamais revenir après relance/mise à jour")
+        XCTAssertTrue(afterUpdate.chat.isEmpty)
     }
 }

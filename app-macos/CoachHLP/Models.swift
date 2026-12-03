@@ -268,6 +268,9 @@ Style oral naturel (réponse lue à voix haute) :
 struct Settings: Codable, Equatable {
     var confort: Bool = false
     var tts: String = "mac"
+    /// Vrai si l'élève a choisi manuellement un moteur de voix dans Réglages (#63) ;
+    /// tant que faux, la présence d'une clé API Mistral active Voxtral par défaut.
+    var ttsUserChosen: Bool = false
     var voxtralVoice: String = "voice_592"
     var voxtralExpressiveness: Double = 1.55
     var personality: CoachPersonality = .equilibre
@@ -290,6 +293,7 @@ struct Settings: Codable, Equatable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         confort = try c.decodeIfPresent(Bool.self, forKey: .confort) ?? false
         tts = try c.decodeIfPresent(String.self, forKey: .tts) ?? "mac"
+        ttsUserChosen = try c.decodeIfPresent(Bool.self, forKey: .ttsUserChosen) ?? false
         voxtralVoice = try c.decodeIfPresent(String.self, forKey: .voxtralVoice) ?? "voice_592"
         personality = try c.decodeIfPresent(CoachPersonality.self, forKey: .personality) ?? .equilibre
         voxtralExpressiveness = try c.decodeIfPresent(Double.self, forKey: .voxtralExpressiveness) ?? personality.defaultExpressiveness

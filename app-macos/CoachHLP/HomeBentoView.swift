@@ -1509,8 +1509,10 @@ struct RessourcesHubView: View {
     }
 }
 
-/// Effet d'interaction magnétique et dynamique sur les widgets (#62) :
-/// suit doucement le pointeur (légère élévation, inclinaison 3D ±2° et halo lumineux subtil).
+/// Effet d'interaction magnétique et dynamique sur les widgets (#62, #63) :
+/// zéro déformation 3D/échelle sur le texte (rendu CoreText 100 % net, sans flou) ;
+/// élévation nette au pixel près, halo lumineux radial, bordure magnétique qui suit le curseur
+/// et ombre flottante directionnelle.
 private struct MagneticWidgetModifier: ViewModifier {
     let enabled: Bool
     let glowColor: Color
@@ -1519,35 +1521,56 @@ private struct MagneticWidgetModifier: ViewModifier {
     @State private var hoverPoint: CGPoint = .zero
     @State private var cardSize: CGSize = CGSize(width: 300, height: 240)
 
-    private var tiltX: Double {
-        guard enabled && isHovered, cardSize.height > 1 else { return 0 }
-        let ny = (hoverPoint.y / cardSize.height - 0.5) * 2.0
-        return Double(-ny * 2.2)
+    private var normalizedX: CGFloat {
+        guard cardSize.width > 1 else { return 0.5 }
+        return max(0, min(1, hoverPoint.x / cardSize.width))
     }
 
-    private var tiltY: Double {
-        guard enabled && isHovered, cardSize.width > 1 else { return 0 }
-        let nx = (hoverPoint.x / cardSize.width - 0.5) * 2.0
-        return Double(nx * 2.2)
+    private var normalizedY: CGFloat {
+        guard cardSize.height > 1 else { return 0.5 }
+        return max(0, min(1, hoverPoint.y / cardSize.height))
+    }
+
+    private var shadowOffsetX: CGFloat {
+        guard enabled && isHovered else { return 0 }
+        return -(normalizedX - 0.5) * 10
+    }
+
+    private var shadowOffsetY: CGFloat {
+        guard enabled && isHovered else { return 0 }
+        return 10 - (normalizedY - 0.5) * 6
     }
 
     func body(content: Content) -> some View {
         content
             .overlay {
                 if enabled && isHovered {
-                    GeometryReader { geo in
+                    let center = UnitPoint(x: normalizedX, y: normalizedY)
+                    ZStack {
                         RadialGradient(
-                            colors: [glowColor.opacity(0.14), Color.clear],
-                            center: UnitPoint(
-                                x: max(0, min(1, hoverPoint.x / max(1, geo.size.width))),
-                                y: max(0, min(1, hoverPoint.y / max(1, geo.size.height)))
-                            ),
-                            startRadius: 4,
-                            endRadius: 170
+                            colors: [glowColor.opacity(0.11), Color.clear],
+                            center: center,
+                            startRadius: 6,
+                            endRadius: 190
                         )
                         .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-                        .allowsHitTesting(false)
+
+                        RoundedRectangle(cornerRadius: 22, style: .continuous)
+                            .strokeBorder(
+                                RadialGradient(
+                                    colors: [
+                                        glowColor.opacity(0.75),
+                                        Color(hex: 0xec4899).opacity(0.35),
+                                        glowColor.opacity(0.10)
+                                    ],
+                                    center: center,
+                                    startRadius: 8,
+                                    endRadius: 170
+                                ),
+                                lineWidth: 1.6
+                            )
                     }
+                    .allowsHitTesting(false)
                 }
             }
             .background(
@@ -1557,17 +1580,15 @@ private struct MagneticWidgetModifier: ViewModifier {
                         .onChange(of: geo.size) { _, newSize in cardSize = newSize }
                 }
             )
-            .scaleEffect(enabled && isHovered ? 1.016 : 1.0)
             .offset(y: enabled && isHovered ? -3 : 0)
-            .rotation3DEffect(.degrees(tiltX), axis: (x: 1, y: 0, z: 0), perspective: 0.55)
-            .rotation3DEffect(.degrees(tiltY), axis: (x: 0, y: 1, z: 0), perspective: 0.55)
             .shadow(
-                color: enabled && isHovered ? glowColor.opacity(0.20) : .clear,
-                radius: enabled && isHovered ? 18 : 0,
-                y: enabled && isHovered ? 8 : 0
+                color: enabled && isHovered ? glowColor.opacity(0.22) : .clear,
+                radius: enabled && isHovered ? 20 : 0,
+                x: shadowOffsetX,
+                y: shadowOffsetY
             )
-            .animation(.spring(response: 0.26, dampingFraction: 0.72), value: isHovered)
-            .animation(.interactiveSpring(response: 0.18, dampingFraction: 0.8), value: hoverPoint)
+            .animation(.spring(response: 0.24, dampingFraction: 0.78), value: isHovered)
+            .animation(.interactiveSpring(response: 0.16, dampingFraction: 0.85), value: hoverPoint)
             #if os(macOS)
             .onContinuousHover { phase in
                 switch phase {

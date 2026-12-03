@@ -143,6 +143,14 @@ final class AppStore {
     func saveSettings() { save("settings", settings) }
     func saveExtraits() { save("extraits", extraits) }
 
+    /// Bascule automatiquement le moteur vocal sur Voxtral dès qu'une clé API Mistral
+    /// est enregistrée, sauf si l'élève a choisi manuellement un autre moteur dans Réglages (#63).
+    func applyDefaultVoiceForAPIKey(hasAPIKey: Bool) {
+        guard hasAPIKey, !settings.ttsUserChosen, settings.tts != "voxtral" else { return }
+        settings.tts = "voxtral"
+        saveSettings()
+    }
+
     func addExtrait(source: String, texte: String) {
         extraits.append(ManuelExtrait(date: Date(), source: source, texte: texte))
         saveExtraits()
@@ -225,11 +233,14 @@ final class AppStore {
         save("chat", chat)
     }
 
-    /// Supprime un fil précis de l'historique (et vide l'écran si c'était le fil actif).
+    /// Supprime un fil précis de l'historique (et vide l'écran si c'était le fil actif ou le chat courant).
     func deleteConversation(_ id: UUID) {
+        let deletedMessages = conversations.first(where: { $0.id == id })?.messages
         conversations.removeAll { $0.id == id }
         saveConversations()
-        if activeConversationID == id {
+        let matchesCurrentChat = (activeConversationID == id)
+            || (deletedMessages != nil && !chat.isEmpty && chat == deletedMessages)
+        if matchesCurrentChat {
             speech.stop()
             activeConversationID = nil
             chat = []
