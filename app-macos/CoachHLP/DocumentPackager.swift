@@ -106,14 +106,15 @@ enum DocumentPackager {
         return package(pages: pages, maxPDFBytes: maxPDFBytes)
     }
 
-    /// Taille optimisée pour la passe Vision parallèle (1500 px suffit largement pour les marges
-    /// tout en divisant la taille réseau et la latence par 3–4×).
-    static let visionMaxLongEdge: CGFloat = 1500
-    static let visionJPEGQuality: CGFloat = 0.74
+    /// Taille optimisée pour la passe Vision parallèle (1900 px / Q 0.82 préserve la netteté
+    /// de l'écriture cursive au crayon sur toute la page — marges gauche/droite et interlignes).
+    static let visionMaxLongEdge: CGFloat = 1900
+    static let visionJPEGQuality: CGFloat = 0.82
 
-    /// Prépare les images optimisées (1500 px) pour la passe Vision multimodale parallèle,
-    /// accompagnées d'un zoom contrasté de la marge gauche (0–34 % de la largeur) où les
-    /// professeurs écrivent leurs remarques au crayon gris ou en cursive serrée.
+    /// Prépare les images optimisées (1900 px) pour la passe Vision multimodale parallèle,
+    /// accompagnées d'un zoom contrasté de la marge gauche (0–34 % de la largeur) découpé
+    /// directement depuis la page pleine résolution (2200 px) pour éviter toute double compression
+    /// destructrice sur l'écriture cursive au crayon gris.
     static func visionPageInputs(from document: PackagedDocument) -> [(fullJPEG: Data, leftMarginJPEG: Data?)] {
         document.pages.map { page in
             let compactFull = normalizeImage(
@@ -123,7 +124,7 @@ enum DocumentPackager {
                 quality: visionJPEGQuality,
                 preservingID: page.id
             )?.jpegData ?? page.jpegData
-            let marginCrop = enhancedLeftMarginJPEG(from: compactFull)
+            let marginCrop = enhancedLeftMarginJPEG(from: page.jpegData)
             return (fullJPEG: compactFull, leftMarginJPEG: marginCrop)
         }
     }
@@ -133,12 +134,13 @@ enum DocumentPackager {
         document.pages.map(\.jpegData)
     }
 
-    /// Extrait la bande de marge gauche (32 % de la largeur) et renforce légèrement le contraste
-    /// pour rendre les annotations manuscrites pâles au crayon parfaitement lisibles par Mistral Vision.
+    /// Extrait la bande de marge gauche (34 % de la largeur) depuis l'image pleine résolution
+    /// et renforce modérément le contraste pour rendre les annotations manuscrites pâles au crayon
+    /// parfaitement lisibles par Mistral Vision sans saturer l'encre foncée.
     static func enhancedLeftMarginJPEG(from jpegData: Data) -> Data? {
         guard let src = CGImageSourceCreateWithData(jpegData as CFData, nil),
               let full = CGImageSourceCreateImageAtIndex(src, 0, nil) else { return nil }
-        let cropWidth = max(120, Int(Double(full.width) * 0.32))
+        let cropWidth = max(120, Int(Double(full.width) * 0.34))
         let cropRect = CGRect(x: 0, y: 0, width: min(cropWidth, full.width), height: full.height)
         guard let cropped = full.cropping(to: cropRect) else { return nil }
 
@@ -146,9 +148,9 @@ enum DocumentPackager {
         let enhanced: CIImage
         if let filter = CIFilter(name: "CIColorControls") {
             filter.setValue(ciImage, forKey: kCIInputImageKey)
-            filter.setValue(1.42, forKey: kCIInputContrastKey)
+            filter.setValue(1.32, forKey: kCIInputContrastKey)
             filter.setValue(0.02, forKey: kCIInputBrightnessKey)
-            filter.setValue(0.35, forKey: kCIInputSaturationKey)
+            filter.setValue(0.40, forKey: kCIInputSaturationKey)
             enhanced = filter.outputImage ?? ciImage
         } else {
             enhanced = ciImage
@@ -156,9 +158,9 @@ enum DocumentPackager {
 
         let context = CIContext(options: nil)
         guard let outCG = context.createCGImage(enhanced, from: enhanced.extent) else {
-            return encodeJPEG(cropped, quality: 0.88)
+            return encodeJPEG(cropped, quality: 0.90)
         }
-        return encodeJPEG(outCG, quality: 0.88)
+        return encodeJPEG(outCG, quality: 0.90)
     }
 
     static func isPDF(_ data: Data) -> Bool {

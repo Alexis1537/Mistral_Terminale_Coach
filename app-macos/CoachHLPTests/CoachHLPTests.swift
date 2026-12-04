@@ -1436,6 +1436,120 @@ final class CoachHLPTests: XCTestCase {
         XCTAssertTrue(userMessages[0].text.contains("2 pages"))
         XCTAssertTrue(store.pendingHomeworkPages.isEmpty)
     }
+
+    // MARK: - Stabilité & qualité de l'analyse de devoir (OCR ancré, Vision haute résolution, température, contexte système)
+
+    func testOCRServiceTransmetLeBrouillonOCRDeChaquePageALaPasseVision() async {
+        let fake = FakeCoachAPI()
+        fake.ocrReply = """
+        ### Page 1
+        Introduction avec exducere et Jules Ferry.
+
+        ---
+
+        ### Page 2
+        Développement sur Churchill et Ernest Renan.
+
+        ---
+
+        ### Page 3
+        Conclusion avec Rousseau et Kant.
+        """
+        fake.handwritingReply = "[Page — marge] → « pas clair »"
+        APIMode.override = fake
+        defer { APIMode.override = nil }
+
+        let p1 = makeSyntheticPNG(width: 400, height: 600, red: 0.9)
+        let p2 = makeSyntheticPNG(width: 400, height: 600, red: 0.85)
+        let p3 = makeSyntheticPNG(width: 400, height: 600, red: 0.8)
+        let doc = DocumentPackager.packageRawItems([("P1", p1), ("P2", p2), ("P3", p3)])!
+
+        let res = await OCRService.extractDocument(doc, mode: "auto", apiKey: "test-key", analyzeHandwriting: true)
+        XCTAssertEqual(res.engine, .mistralHybrid)
+        XCTAssertTrue(fake.derniersOCRDrafts[1]?.contains("Jules Ferry") == true, "La page 1 Vision doit recevoir le brouillon OCR de la page 1")
+        XCTAssertTrue(fake.derniersOCRDrafts[2]?.contains("Ernest Renan") == true, "La page 2 Vision doit recevoir le brouillon OCR de la page 2")
+        XCTAssertTrue(fake.derniersOCRDrafts[3]?.contains("Rousseau et Kant") == true, "La page 3 Vision doit recevoir le brouillon OCR de la page 3")
+        XCTAssertFalse(fake.derniersOCRDrafts[1]?.contains("Ernest Renan") == true, "Le brouillon OCR de la page 1 ne doit pas mélanger la page 2")
+    }
+
+    func testDocumentPackagerDecoupeLaMargeGaucheEnPleineResolution() {
+        let highRes = makeSyntheticPNG(width: 1600, height: 2200, red: 0.95)
+        let doc = DocumentPackager.packageRawItems([("Page 1", highRes)])!
+        let inputs = DocumentPackager.visionPageInputs(from: doc)
+        XCTAssertEqual(inputs.count, 1)
+
+        func pixelHeight(of data: Data) -> Int {
+            guard let src = CGImageSourceCreateWithData(data as CFData, nil),
+                  let img = CGImageSourceCreateImageAtIndex(src, 0, nil) else { return 0 }
+            return img.height
+        }
+
+        let fullH = pixelHeight(of: inputs[0].fullJPEG)
+        let marginH = pixelHeight(of: inputs[0].leftMarginJPEG ?? Data())
+        XCTAssertEqual(fullH, 1900, "La page entière Vision doit être à 1900 px")
+        XCTAssertEqual(marginH, 2200, "Le zoom marge gauche doit être découpé directement depuis la page 2200 px sans double réduction")
+    }
+
+    func testVisionModelCandidatesRespecteLeModelePrincipalEtTemperatureEstCalibree() {
+        XCTAssertEqual(
+            MistralClient.visionModelCandidates(preferred: "mistral-large-4-0"),
+            ["mistral-large-4-0", "mistral-large-latest", "mistral-medium-latest"]
+        )
+        XCTAssertEqual(
+            MistralClient.visionModelCandidates(preferred: "magistral-medium-latest"),
+            ["mistral-large-latest", "mistral-medium-latest"]
+        )
+
+        let homeworkTurn = [ChatMessage(role: .user, text: "Analyse ce devoir\n\n[Pièce jointe : Devoir corrigé — texte extrait :\nTexte]")]
+        let normalTurn = [ChatMessage(role: .user, text: "Explique-moi le concept de liberté chez Rousseau.")]
+        XCTAssertEqual(MistralClient.recommendedTemperature(for: homeworkTurn), 0.25, accuracy: 0.001)
+        XCTAssertEqual(MistralClient.recommendedTemperature(for: normalTurn), 0.45, accuracy: 0.001)
+    }
+
+    func testBuildMessagesFusionneLeContexteSystemeSansEmpilerLesMessagesUser() async {
+        let contextMsg = ChatMessage(
+            role: .user,
+            text: "[Contexte élève — professeur d'HLP]\nLe professeur d'HLP s'appelle Mme Capet.\n\n[Sommaire exact — Prépabac]",
+            estContexteSysteme: true
+        )
+        let userMsg = ChatMessage(role: .user, text: "Analyse mon devoir corrigé.")
+        let built = MistralClient.buildMessages(history: [contextMsg, userMsg], subject: .hlp)
+
+        XCTAssertEqual(built.count, 2, "1 seul message system consolidé + 1 seul message user")
+        XCTAssertEqual(built[0].role, "system")
+        XCTAssertTrue(built[0].content.contains("Mme Capet"))
+        XCTAssertTrue(built[0].content.contains("[Sommaire exact — Prépabac]"))
+        XCTAssertEqual(built[1].role, "user")
+        XCTAssertEqual(built[1].content, "Analyse mon devoir corrigé.")
+
+        // Vérifie aussi que sendHomework produit un seul bloc contexte système + synthèse 3–5 annotations clés
+        let fake = FakeCoachAPI()
+        fake.chatReply = "Synthèse claire."
+        APIMode.override = fake
+        defer { APIMode.override = nil }
+
+        let (store, _) = makeStore("coachhlp.tests.consistency.homework." + UUID().uuidString)
+        store.settings.mode = "texte"
+        store.settings.professeurHLP = "Madame Capet"
+        let ocr = MultiPageOCRResult(
+            documentText: "Éducation, Rousseau, Kant et Jules Ferry.",
+            teacherAnnotations: "[Page 1 — marge] → « pas clair »",
+            pageCount: 3,
+            engine: .mistralHybrid,
+            warning: nil
+        )
+        store.sendHomework(userNote: "", ocrResult: ocr)
+        for _ in 0..<40 where store.chatSending {
+            try? await Task.sleep(nanoseconds: 25_000_000)
+        }
+        let rawHistory = fake.derniersMessages ?? []
+        let apiMsgs = MistralClient.buildMessages(history: rawHistory, subject: .hlp)
+        XCTAssertEqual(apiMsgs.filter { $0.role == "user" }.count, 1, "Un seul tour user envoyé à Mistral (pas 6–7 messages user empilés)")
+        XCTAssertTrue(apiMsgs.first?.content.contains("Madame Capet") == true)
+        let userPrompt = apiMsgs.last?.content ?? ""
+        XCTAssertTrue(userPrompt.contains("3 à 5 remarques manuscrites les plus décisives"))
+        XCTAssertFalse(userPrompt.contains("reprends **chaque** remarque"))
+    }
 }
 
 final class StoreTests: XCTestCase {

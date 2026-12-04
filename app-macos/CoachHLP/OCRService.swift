@@ -92,33 +92,42 @@ enum OCRService {
         var fallbackWarning: String?
 
         if useMistral {
-            await onProgress?("Lecture Mistral OCR + annotations du professeur (\(pageLabel))…")
+            await onProgress?("Lecture Mistral OCR (\(pageLabel))…")
             let ocrClient = APIMode.client(apiKey: apiKey, model: MISTRAL_OCR_MODEL)
             let visionClient = APIMode.client(apiKey: apiKey, model: visionModel)
             let shouldRunVision = analyzeHandwriting && !document.pages.isEmpty
 
-            // Exécute Mistral OCR (PDF complet) ET le déchiffrage Vision page par page EN PARALLÈLE
-            // (divise le temps d'attente total par ~10× sans sacrifier la précision des marges).
-            async let ocrOutcome: Result<String, Error> = {
-                do {
-                    let texte = try await ocrClient.ocrDocument(data: document.pdfData)
-                    return .success(texte.trimmingCharacters(in: .whitespacesAndNewlines))
-                } catch {
-                    return .failure(error)
-                }
-            }()
+            // 1. Exécute d'abord Mistral OCR (PDF complet, ~2 s) afin de disposer du texte exact
+            // de chaque page pour ancrer la passe Vision et éviter toute hallucination d'auteur ou de mot.
+            let ocrResult: Result<String, Error>
+            do {
+                let texte = try await ocrClient.ocrDocument(data: document.pdfData)
+                ocrResult = .success(texte.trimmingCharacters(in: .whitespacesAndNewlines))
+            } catch {
+                ocrResult = .failure(error)
+            }
 
-            async let visionOutcome: (text: String, warning: String?) = {
-                guard shouldRunVision else { return ("", nil) }
+            // 2. Exécute ensuite le déchiffrage Vision page par page EN PARALLÈLE, en injectant
+            // le brouillon OCR de chaque page comme ancre fiable.
+            let visionOut: (text: String, warning: String?)
+            if shouldRunVision {
+                await onProgress?("Déchiffrage des annotations du professeur (\(pageLabel))…")
                 let inputs = DocumentPackager.visionPageInputs(from: document)
-                return await runVisionHandwritingParallel(
+                let pageDrafts: [String]
+                switch ocrResult {
+                case .success(let cleanedText):
+                    pageDrafts = Self.splitOCRPages(cleanedText, expectedCount: document.pages.count)
+                case .failure:
+                    pageDrafts = document.pages.map { ocrVisionSingleImage($0.jpegData).trimmingCharacters(in: .whitespacesAndNewlines) }
+                }
+                visionOut = await runVisionHandwritingParallel(
                     client: visionClient,
-                    pageInputs: inputs
+                    pageInputs: inputs,
+                    pageDrafts: pageDrafts
                 )
-            }()
-
-            let ocrResult = await ocrOutcome
-            let visionOut = await visionOutcome
+            } else {
+                visionOut = ("", nil)
+            }
 
             switch ocrResult {
             case .success(let cleanedText):
@@ -169,14 +178,63 @@ enum OCRService {
         return (mode == "mistral" || mode == "auto") && hasKey
     }
 
-    /// Déchiffre chaque page en parallèle (1 appel compact = page + zoom marge gauche)
-    /// pour éviter les lots géants lents et garder un temps total sous ~10 s.
+    /// Découpe le Markdown renvoyé par Mistral OCR (`### Page 1 ... --- ### Page 2 ...`) en un tableau
+    /// aligné sur les pages du document afin de fournir à chaque appel Vision son brouillon exact.
+    static func splitOCRPages(_ text: String, expectedCount: Int) -> [String] {
+        guard expectedCount > 0 else { return [] }
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return Array(repeating: "", count: expectedCount) }
+        if expectedCount == 1 {
+            return [trimmed]
+        }
+
+        // Format produit par MistralClient.ocr : "### Page N\n..." séparé par "\n\n---\n\n"
+        var pages = Array(repeating: "", count: expectedCount)
+        let pattern = #"(?m)^###\s*Page\s+(\d+)\s*$"#
+        if let regex = try? NSRegularExpression(pattern: pattern) {
+            let ns = trimmed as NSString
+            let matches = regex.matches(in: trimmed, range: NSRange(location: 0, length: ns.length))
+            if !matches.isEmpty {
+                for (i, match) in matches.enumerated() {
+                    let pageNumStr = ns.substring(with: match.range(at: 1))
+                    let pageIndex = (Int(pageNumStr) ?? (i + 1)) - 1
+                    let bodyStart = match.range.location + match.range.length
+                    let bodyEnd = (i + 1 < matches.count) ? matches[i + 1].range.location : ns.length
+                    guard bodyStart <= bodyEnd else { continue }
+                    var body = ns.substring(with: NSRange(location: bodyStart, length: bodyEnd - bodyStart))
+                        .trimmingCharacters(in: .whitespacesAndNewlines)
+                    if body.hasSuffix("---") {
+                        body = String(body.dropLast(3)).trimmingCharacters(in: .whitespacesAndNewlines)
+                    }
+                    if pageIndex >= 0 && pageIndex < expectedCount {
+                        pages[pageIndex] = body
+                    }
+                }
+                if pages.contains(where: { !$0.isEmpty }) {
+                    return pages
+                }
+            }
+        }
+
+        // Repli : découpe sur le séparateur "---" si présent en nombre cohérent, sinon brouillon commun.
+        let parts = trimmed.components(separatedBy: "\n\n---\n\n")
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+        if parts.count == expectedCount {
+            return parts
+        }
+        return Array(repeating: trimmed, count: expectedCount)
+    }
+
+    /// Déchiffre chaque page en parallèle (1 appel = page 1900 px + zoom marge gauche pleine résolution
+    /// + brouillon OCR de la page) pour combiner rapidité et fidélité maximale.
     private static func runVisionHandwritingParallel(
         client: CoachAPI,
-        pageInputs: [(fullJPEG: Data, leftMarginJPEG: Data?)]
+        pageInputs: [(fullJPEG: Data, leftMarginJPEG: Data?)],
+        pageDrafts: [String]
     ) async -> (text: String, warning: String?) {
         let indexedResults: [(Int, String?, Error?)] = await withTaskGroup(of: (Int, String?, Error?).self) { group in
             for (idx, item) in pageInputs.enumerated() {
+                let draft = idx < pageDrafts.count ? pageDrafts[idx] : ""
                 group.addTask {
                     var images = [item.fullJPEG]
                     if let margin = item.leftMarginJPEG {
@@ -185,7 +243,7 @@ enum OCRService {
                     do {
                         let res = try await client.decipherMarkedHomework(
                             pageJPEGs: images,
-                            ocrDraft: "",
+                            ocrDraft: draft,
                             startingPage: idx + 1
                         ).trimmingCharacters(in: .whitespacesAndNewlines)
                         return (idx, res.isEmpty ? nil : res, nil)

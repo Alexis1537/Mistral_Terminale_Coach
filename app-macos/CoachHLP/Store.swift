@@ -541,16 +541,19 @@ final class AppStore {
         let coachingGuide = """
         \(displayHeader)
 
-        Consignes d'analyse (synthèse exécutive riche + approfondissement à la carte, fond avant la forme) :
+        Consignes d'analyse (synthèse exécutive de haute précision + approfondissement à la carte, fond avant la forme) :
         - Entre directement dans l'analyse : aucune auto-présentation, aucun préambule ni rappel de ton rôle.
-        - Donne une **synthèse exécutive claire et substantielle** (structurée avec 3 petits titres, lisible d'un coup d'œil sans mur de texte) :
-          1. **Ce qui fonctionne déjà bien** : 2 forces précises en citant ses vrais arguments, auteurs ou passages.
-          2. **Annotations de ton professeur** : reprends **chaque** remarque manuscrite déchiffrée (marge et interligne), cite-la brièvement et indique le passage visé + ce que le prof attend. Si un mot est incertain `(?)`, dis-le honnêtement sans inventer.
-          3. **Priorité n° 1 pour viser 14–15/20** : 1 axe majeur concret (sans jamais rédiger à sa place, sans pinailler sur l'orthographe/grammaire).
-        - Termine par un bloc `[CHOIX]` de 3 cartes cliquables permettant à l'élève d'approfondir au choix :
-          - A | Décrypter en détail chaque annotation du professeur
-          - B | Travailler le fond, la progression et les transitions sur cette copie
-          - C | 3 actions concrètes et un mini-exercice ciblé pour le prochain devoir
+        - Donne une **synthèse exécutive claire, fidèle et structurée** avec exactement 3 petits titres (env. 10 à 14 lignes au total, zéro mur de texte) :
+          1. **Ce qui fonctionne déjà bien** : 2 forces précises ancrées UNIQUEMENT dans les vrais auteurs, arguments ou passages réellement présents dans la copie (et les remarques positives du professeur s'il y en a). N'invente et ne confonds JAMAIS un auteur ou une œuvre.
+          2. **Annotations clés de ton professeur** (utilise son nom s'il figure dans ton contexte) : sélectionne et synthétise les **3 à 5 remarques manuscrites les plus décisives** (problématique, plan, argumentation, exemples, conclusion — en précisant page/passage et ce que le professeur attend concrètement). Ne fais PAS une liste exhaustive de chaque « ? », « Par ex. » ou fragment mineur dans cette synthèse initiale (garde le décryptage exhaustif pour l'Option A). Si une annotation porte `(?)` ou `[illisible]` ou semble incohérente avec le texte de la copie, ne bâtis JAMAIS un conseil dessus et signale honnêtement l'incertitude.
+          3. **Priorité n° 1 pour viser 14–15/20** : 1 axe majeur concret et actionnable (avec une formule de méthode ou un réflexe précis, sans jamais rédiger à sa place ni pinailler sur l'orthographe/grammaire). Intègre directement à la fin de ce paragraphe les pages exactes du Prépabac recommandées (fiches numérotées précises + Mémo visuel + fiche Méthode, jamais une plage vague comme « pages 10 à 18 »).
+        - Termine STRICTEMENT dans cet ordre, sans AUCUN paragraphe supplémentaire après la question :
+          1. La question exacte : « Souhaites-tu que j’aille plus dans le détail ? »
+          2. Si un entraînement guidé est pertinent, la balise `[ATELIER:competence|Theme]`
+          3. Le bloc `[CHOIX]` de 3 cartes cliquables :
+             - A | Décrypter en détail chaque annotation du professeur
+             - B | Travailler le fond, la progression et les transitions sur cette copie
+             - C | 3 actions concrètes et un mini-exercice ciblé pour le prochain devoir
         """
         sendChat(
             coachingGuide,
@@ -1317,6 +1320,8 @@ final class AppStore {
                 let client = APIMode.client(apiKey: key, model: modeleTour)
                 var history = chat.dropLast().map { ChatMessage(role: $0.role, text: $0.text, estInstruction: $0.estInstruction) }
 
+                var systemContextBlocks: [String] = []
+
                 // Vérification documentaire F13 si la question porte sur une règle, session ou corrigé.
                 // Confidentialité : ne jamais lancer de recherche publique sur un tour contenant une copie jointe.
                 let autoriseRecherche = pieceJointe == nil && (APIMode.override == nil || EvidenceLookupMode.overrideFetcher != nil)
@@ -1333,7 +1338,7 @@ final class AppStore {
                     }
                     let bundle = await EvidenceLookupService.lookup(for: apiText)
                     await MainActor.run { self.lastEvidenceBundle = bundle }
-                    history.append(ChatMessage(role: .user, text: bundle.formatForCoachPrompt()))
+                    systemContextBlocks.append(bundle.formatForCoachPrompt())
                 } else if settings.mode == "vocal",
                           let plan = EvidenceLookupService.fillerPlan(
                               for: trimmed,
@@ -1366,7 +1371,7 @@ final class AppStore {
                     directivesTon.append(moodHint)
                 }
                 if !directivesTon.isEmpty {
-                    history.append(ChatMessage(role: .user, text: "[Direction de ton]\n" + directivesTon.joined(separator: "\n")))
+                    systemContextBlocks.append("[Direction de ton]\n" + directivesTon.joined(separator: "\n"))
                 }
 
                 let activeSubject = settings.activeSubject
@@ -1377,10 +1382,7 @@ final class AppStore {
                     .trimmingCharacters(in: .whitespacesAndNewlines)
                 if !manuel.isEmpty {
                     let label = activeSubject == .philo ? "Prépabac & manuel Philosophie" : "Prépabac & manuel HLP"
-                    history.append(ChatMessage(
-                        role: .user,
-                        text: "[Contexte élève — \(label)]\nLivre de référence de l'élève : \(manuel). Appuie-toi dessus quand tu parles de son Prépabac ou de son manuel, sans deviner un autre éditeur."
-                    ))
+                    systemContextBlocks.append("[Contexte élève — \(label)]\nLivre de référence de l'élève : \(manuel). Appuie-toi dessus quand tu parles de son Prépabac ou de son manuel, sans deviner un autre éditeur.")
                 }
 
                 // Nom du professeur renseigné localement dans Réglages (#71 / #72) — jamais utilisé en recherche publique.
@@ -1388,26 +1390,17 @@ final class AppStore {
                     .trimmingCharacters(in: .whitespacesAndNewlines)
                 if !prof.isEmpty {
                     let matiere = activeSubject == .philo ? "de Philosophie (tronc commun)" : "d'HLP"
-                    history.append(ChatMessage(
-                        role: .user,
-                        text: "[Contexte élève — professeur \(matiere)]\nLe professeur \(matiere) de l'élève s'appelle : \(prof). Utilise naturellement ce nom (et le bon genre) quand tu évoques son professeur ou les annotations de ses copies."
-                    ))
+                    systemContextBlocks.append("[Contexte élève — professeur \(matiere)]\nLe professeur \(matiere) de l'élève s'appelle : \(prof). Utilise naturellement ce nom (et le bon genre) quand tu évoques son professeur ou les annotations de ses copies.")
                 }
 
                 // Mémoire longitudinale (#53) + Radar des 6 compétences (#65, injecté dès qu'il y a des données réelles).
                 if let obs = coachObservation {
-                    history.append(ChatMessage(
-                        role: .user,
-                        text: "[Mémoire de progression — Observation du coach]\nPoint fort : \(obs.progressWin)\nTendance à surveiller : \(obs.watchTrend)\nCap de la semaine : \(obs.weeklyFocus)"
-                    ))
+                    systemContextBlocks.append("[Mémoire de progression — Observation du coach]\nPoint fort : \(obs.progressWin)\nTendance à surveiller : \(obs.watchTrend)\nCap de la semaine : \(obs.weeklyFocus)")
                 }
                 if skillProfile.hasRecordedEvidence {
                     let radarSummary = skillProfile.promptSummaryForCoach
                     if !radarSummary.isEmpty {
-                        history.append(ChatMessage(
-                            role: .user,
-                            text: "[Radar de maîtrise HLP & Philo — ancres mémorielles]\n\(radarSummary)"
-                        ))
+                        systemContextBlocks.append("[Radar de maîtrise HLP & Philo — ancres mémorielles]\n\(radarSummary)")
                     }
                 }
 
@@ -1417,16 +1410,27 @@ final class AppStore {
                     let titre = activeSubject == .philo
                         ? "[Contexte de travail — méthode du bac Philosophie]"
                         : "[Contexte de travail — méthode du bac HLP]"
-                    history.append(ChatMessage(role: .user, text: "\(titre)\n\(contexte)"))
+                    systemContextBlocks.append("\(titre)\n\(contexte)")
                 }
                 // Sommaire exact du Prépabac (Hatier) injecté uniquement si la question porte
                 // sur un thème/notion du programme, une méthode bac ou le Prépabac (#66 / #72).
                 if activeSubject == .philo {
                     if let prepabacCtx = PrepabacPhiloIndex.contextForCoachMessage(apiText, currentNotion: settings.notionPhilo) {
-                        history.append(ChatMessage(role: .user, text: prepabacCtx))
+                        systemContextBlocks.append(prepabacCtx)
                     }
                 } else if let prepabacCtx = PrepabacIndex.contextForCoachMessage(apiText, currentTheme: settings.theme) {
-                    history.append(ChatMessage(role: .user, text: prepabacCtx))
+                    systemContextBlocks.append(prepabacCtx)
+                }
+
+                // Tous les blocs de contexte runtime sont regroupés en UN seul bloc système
+                // (fusionné dans le message `system` par `MistralClient.buildMessages`), évitant
+                // d'envoyer 5–7 messages `role: "user"` consécutifs avant la vraie question.
+                if !systemContextBlocks.isEmpty {
+                    history.append(ChatMessage(
+                        role: .user,
+                        text: systemContextBlocks.joined(separator: "\n\n"),
+                        estContexteSysteme: true
+                    ))
                 }
                 history.append(ChatMessage(role: .user, text: apiText, estInstruction: instructionSysteme))
 

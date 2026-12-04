@@ -22,25 +22,73 @@ struct MistralClient {
     }
 
     /// Construit la liste des messages envoyés à l'API (brief #44, anti-drift) :
-    /// - le prompt système `SYS_PROMPT` est toujours le premier message ;
+    /// - le prompt système `SYS_PROMPT` est toujours le premier message, enrichi des éventuels
+    ///   blocs `estContexteSysteme` (ton, professeur, Prépabac, mémoire, radar) afin de préserver
+    ///   une alternance stricte `system → user → assistant` sans empiler 5–7 messages `user` ;
     /// - seule l'instruction la plus récente (`estInstruction` sur le dernier message)
     ///   part en role "system" ; les anciennes puces redeviennent des messages
     ///   utilisateur pour ne pas ancrer le persona sur un vieux mode (quiz…) ;
-    /// - dans les longues sessions (>= 16 messages), `POSTURE_RAPPEL` est réinjecté
+    /// - dans les longues sessions (>= 16 messages conversationnels), `POSTURE_RAPPEL` est réinjecté
     ///   en system juste avant le dernier message.
     static func buildMessages(history: [ChatMessage], subject: BacSubject = .hlp) -> [Msg] {
-        let sysPrompt = subject == .philo ? SYS_PROMPT_PHILO : SYS_PROMPT
+        let baseSysPrompt = subject == .philo ? SYS_PROMPT_PHILO : SYS_PROMPT
         let rappel = subject == .philo ? POSTURE_RAPPEL_PHILO : POSTURE_RAPPEL
-        var all = [Msg(role: "system", content: sysPrompt)]
-        let dernierIndex = history.indices.last
-        all += history.enumerated().map { index, message in
+
+        let contextBlocks = history
+            .filter(\.estContexteSysteme)
+            .map { $0.text.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        let conversational = history.filter { !$0.estContexteSysteme }
+
+        let fullSysPrompt = contextBlocks.isEmpty
+            ? baseSysPrompt
+            : baseSysPrompt + "\n\n" + contextBlocks.joined(separator: "\n\n")
+
+        var all = [Msg(role: "system", content: fullSysPrompt)]
+        let dernierIndex = conversational.indices.last
+        all += conversational.enumerated().map { index, message in
             let instruction = message.estInstruction && index == dernierIndex
             return Msg(role: instruction ? "system" : message.role.rawValue, content: message.text)
         }
-        if history.count >= 16, !all.isEmpty {
+        if conversational.count >= 16, !all.isEmpty {
             all.insert(Msg(role: "system", content: rappel), at: all.count - 1)
         }
         return all
+    }
+
+    /// Calibre la température selon la nature du tour pour éliminer la forte variabilité
+    /// entre exécutions sur un même devoir :
+    /// - analyse de copie corrigée, pièce jointe OCR/Vision ou évaluation JSON structurée → 0.25 (fidèle, stable, reproductible) ;
+    /// - échange de coaching standard / quiz → 0.45 (vivant et naturel sans dérive ni hallucination).
+    static func recommendedTemperature(for messages: [ChatMessage]) -> Double {
+        let analyticalMarkers = [
+            "[Pièce jointe :",
+            "[Texte extrait des ",
+            "[Annotations manuscrites",
+            "Consignes d'analyse",
+            "objet JSON valide"
+        ]
+        if messages.contains(where: { msg in analyticalMarkers.contains { msg.text.contains($0) } }) {
+            return 0.25
+        }
+        return 0.45
+    }
+
+    /// Ordre de priorité des modèles Vision pour déchiffrer les annotations manuscrites :
+    /// respecte le modèle configuré (ex. `mistral-large-4-0`, hors modèles texte/raisonnement `magistral-*`),
+    /// puis replie proprement sur `mistral-large-latest` et `mistral-medium-latest`.
+    static func visionModelCandidates(preferred: String) -> [String] {
+        let trimmed = preferred.trimmingCharacters(in: .whitespacesAndNewlines)
+        var candidates: [String] = []
+        if !trimmed.isEmpty,
+           !trimmed.lowercased().contains("magistral"),
+           !trimmed.lowercased().contains("ocr") {
+            candidates.append(trimmed)
+        }
+        for fallback in ["mistral-large-latest", "mistral-medium-latest"] where !candidates.contains(fallback) {
+            candidates.append(fallback)
+        }
+        return candidates
     }
 
     private struct ChatRequest: Encodable {
@@ -126,7 +174,8 @@ struct MistralClient {
 
     func chat(messages: [ChatMessage], subject: BacSubject) async throws -> String {
         let all = Self.buildMessages(history: messages, subject: subject)
-        let body = ChatRequest(model: model, temperature: 0.7, messages: all, stream: nil)
+        let temp = Self.recommendedTemperature(for: messages)
+        let body = ChatRequest(model: model, temperature: temp, messages: all, stream: nil)
         var request = URLRequest(url: URL(string: "https://api.mistral.ai/v1/chat/completions")!)
         request.httpMethod = "POST"
         request.timeoutInterval = 60
@@ -155,7 +204,8 @@ struct MistralClient {
 
     func chatStream(messages: [ChatMessage], subject: BacSubject, onDelta: @escaping @Sendable (String) async -> Void) async throws -> String {
         let all = Self.buildMessages(history: messages, subject: subject)
-        let body = ChatRequest(model: model, temperature: 0.7, messages: all, stream: true)
+        let temp = Self.recommendedTemperature(for: messages)
+        let body = ChatRequest(model: model, temperature: temp, messages: all, stream: true)
         var request = URLRequest(url: URL(string: "https://api.mistral.ai/v1/chat/completions")!)
         request.httpMethod = "POST"
         request.timeoutInterval = 60
@@ -238,12 +288,13 @@ struct MistralClient {
         return try await ocr(document: document)
     }
 
-    /// Passe multimodale (Vision) rapide par page pour déchiffrer l'écriture manuscrite du professeur
-    /// dans les marges et interlignes. Utilise `mistral-large-latest` (~8 s en parallèle avec OCR)
-    /// avec repli ultra-rapide sur `mistral-medium-latest` (~3 s) et timeout court (30 s max).
+    /// Passe multimodale (Vision) par page pour déchiffrer l'écriture manuscrite du professeur
+    /// dans les marges et interlignes, ancrée sur le brouillon OCR exact de la page.
+    /// Respecte le modèle principal configuré (ex. `mistral-large-4-0`) avec repli ordonné
+    /// sur `mistral-large-latest` puis `mistral-medium-latest`.
     func decipherMarkedHomework(pageJPEGs: [Data], ocrDraft: String, startingPage: Int = 1) async throws -> String {
         guard !pageJPEGs.isEmpty else { return "" }
-        let candidates = ["mistral-large-latest", "mistral-medium-latest"]
+        let candidates = Self.visionModelCandidates(preferred: model)
 
         var lastError: Error?
         for candidate in candidates {
@@ -273,12 +324,16 @@ struct MistralClient {
     ) async throws -> String {
         let draftSection = ocrDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             ? ""
-            : "\n\nBrouillon OCR :\n" + String(ocrDraft.prefix(4_000))
+            : "\n\nTexte déjà extrait de la copie sur cette page (ancre fiable pour vérifier les auteurs, notions et passages exacts — ne le recopie pas) :\n" + String(ocrDraft.prefix(4_500))
 
         let instruction = """
-        Tu déchiffres UNIQUEMENT les annotations manuscrites du professeur sur la page \(startingPage) de cette copie d'HLP ou de Philosophie (image 1 = page entière, image 2 éventuelle = zoom contrasté sur la marge gauche). Ne recopie PAS la copie.
-        Relève toutes les traces manuscrites (même au crayon pâle : marge gauche/droite, interlignes, note, barème, appréciation, accolades, soulignements, « confus », « maladroit », questions en marge).
-        Format concis par puce : `[Page \(startingPage) — emplacement]` → **« texte manuscrit »** → *passage exact visé*. Si un mot est incertain, ajoute `(?)`.\(draftSection)
+        Tu es un expert en lecture de copies de lycée françaises corrigées à la main (HLP ou Philosophie).
+        Tu déchiffres UNIQUEMENT les annotations manuscrites du professeur sur la page \(startingPage) (image 1 = page entière, image 2 éventuelle = zoom haute résolution contrasté sur la marge gauche). Ne recopie PAS le texte de l'élève.
+        Règles strictes de fidélité :
+        - Distingue clairement l'écriture du professeur (marge gauche/droite, interlignes, haut/bas de page, note, barème, appréciation finale, accolades, soulignements commentés) du texte de l'élève.
+        - Privilégie les remarques pédagogiques substantielles (appréciation, remarques sur problématique, plan, argumentation, exemples, précision, conclusion, note). Ignore les traits ou coches isolés sans texte.
+        - ZÉRO INVENTION : ne devine et n'invente JAMAIS un mot, un nom d'auteur ou un titre d'œuvre. Si un mot manuscrit est flou ou douteux, ajoute `(?)` juste après ; s'il est vraiment illisible, écris `[illisible]`. Vérifie toujours que le passage visé correspond réellement au texte OCR ci-dessous.
+        - Format concis par puce : `[Page \(startingPage) — emplacement]` → **« texte manuscrit exact »** → *court passage exact de la copie visé*.\(draftSection)
         """
 
         var contentParts: [[String: Any]] = [
@@ -294,8 +349,8 @@ struct MistralClient {
 
         let payload: [String: Any] = [
             "model": modelName,
-            "temperature": 0.1,
-            "max_tokens": 550,
+            "temperature": 0.0,
+            "max_tokens": 900,
             "messages": [
                 [
                     "role": "user",
@@ -306,7 +361,7 @@ struct MistralClient {
 
         var request = URLRequest(url: URL(string: "https://api.mistral.ai/v1/chat/completions")!)
         request.httpMethod = "POST"
-        request.timeoutInterval = 30
+        request.timeoutInterval = 45
         request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try JSONSerialization.data(withJSONObject: payload)
@@ -534,6 +589,7 @@ final class FakeCoachAPI: CoachAPI {
     var dernierSubject: BacSubject = .hlp
     var dernierOCRData: Data?
     var dernierVisionPageCount: Int = 0
+    var derniersOCRDrafts: [Int: String] = [:]
 
     func chat(messages: [ChatMessage]) async throws -> String {
         try await chat(messages: messages, subject: .hlp)
@@ -557,7 +613,10 @@ final class FakeCoachAPI: CoachAPI {
         try await ocrDocument(data: Data())
     }
     func decipherMarkedHomework(pageJPEGs: [Data], ocrDraft: String, startingPage: Int) async throws -> String {
-        lock.withLock { dernierVisionPageCount += pageJPEGs.count }
+        lock.withLock {
+            dernierVisionPageCount += pageJPEGs.count
+            derniersOCRDrafts[startingPage] = ocrDraft
+        }
         if failHandwriting { throw MistralError.http(500, "{\"detail\":\"Vision simulé en échec\"}") }
         return handwritingReply
     }
