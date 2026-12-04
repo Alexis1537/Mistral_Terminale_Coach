@@ -556,51 +556,35 @@ struct HomeBentoView: View {
             widgetHeader(title: "Bloc 45 min", icon: "timer", widget: .session)
 
             if isExpanded {
-                // Sélecteur de mode : Atelier ciblé HLP (#65) vs Séance libre
-                HStack(spacing: 8) {
-                    Button {
-                        withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) {
-                            if store.activeAtelier == nil {
-                                store.startTargetedAtelier(openSessionWidget: true)
-                                store.showToast("Atelier ciblé HLP ouvert", subtitle: store.activeAtelier?.annale.annee, icon: "sparkles", style: .accent)
-                            }
-                        }
-                    } label: {
-                        HStack(spacing: 5) {
-                            Image(systemName: store.activeAtelier != nil ? "checkmark.circle.fill" : "sparkles")
-                            Text("Atelier ciblé HLP")
-                        }
-                        .font(.caption.weight(.bold))
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
-                        .background(store.activeAtelier != nil ? AppTheme.accent : Color.white.opacity(0.92))
-                        .foregroundColor(store.activeAtelier != nil ? .white : AppTheme.accentDark)
-                        .overlay(Capsule().stroke(AppTheme.accent.opacity(0.45), lineWidth: 1.1))
-                        .clipShape(Capsule())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("atelierModeButton")
+                // Sélecteur segmenté clair : Mode Atelier ciblé HLP vs Séance libre (#69)
+                HStack(spacing: 10) {
+                    Text("Mode :")
+                        .font(.caption.weight(.semibold))
+                        .foregroundColor(Color(hex: 0x4c3575))
 
-                    Button {
-                        withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) {
-                            if store.activeAtelier != nil {
-                                store.dismissActiveAtelier()
+                    Picker("Mode du bloc", selection: Binding<Bool>(
+                        get: { store.activeAtelier != nil },
+                        set: { wantsAtelier in
+                            withAnimation(.spring(response: 0.30, dampingFraction: 0.86)) {
+                                if wantsAtelier {
+                                    if store.activeAtelier == nil {
+                                        store.startTargetedAtelier(openSessionWidget: true)
+                                    }
+                                } else {
+                                    if store.activeAtelier != nil {
+                                        store.dismissActiveAtelier()
+                                    }
+                                }
                             }
                         }
-                    } label: {
-                        HStack(spacing: 5) {
-                            Image(systemName: store.activeAtelier == nil ? "checkmark.circle.fill" : "timer")
-                            Text("Séance libre")
-                        }
-                        .font(.caption.weight(.bold))
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
-                        .background(store.activeAtelier == nil ? AppTheme.accent : Color.white.opacity(0.92))
-                        .foregroundColor(store.activeAtelier == nil ? .white : AppTheme.ink)
-                        .overlay(Capsule().stroke(AppTheme.line, lineWidth: 1.1))
-                        .clipShape(Capsule())
+                    )) {
+                        Text("Atelier ciblé HLP").tag(true)
+                        Text("Séance libre").tag(false)
                     }
-                    .buttonStyle(.plain)
+                    .labelsHidden()
+                    .pickerStyle(.segmented)
+                    .frame(maxWidth: 290)
+                    .accessibilityIdentifier("atelierModeToggle")
 
                     Spacer()
 
@@ -683,9 +667,10 @@ struct HomeBentoView: View {
                             .help("Réinitialiser le chrono")
                         }
 
-                        HStack(spacing: 5) {
+                        HStack(spacing: 4) {
                             ForEach(Phase.allCases) { p in
                                 let isCurrent = p.rawValue == timer.phaseIndex
+                                let isDone = p.rawValue < timer.phaseIndex
                                 let shortName: String = {
                                     switch p {
                                     case .miseEnRoute: return "1. Mise en route"
@@ -698,18 +683,29 @@ struct HomeBentoView: View {
                                 Button {
                                     timer.selectPhase(p.rawValue)
                                 } label: {
-                                    Text(shortName)
-                                        .font(.caption2.weight(isCurrent ? .bold : .semibold))
-                                        .lineLimit(1)
-                                        .frame(maxWidth: .infinity)
-                                        .padding(.vertical, 6)
-                                        .padding(.horizontal, 6)
-                                        .background(isCurrent ? AppTheme.accent : Color.white.opacity(0.75))
-                                        .foregroundColor(isCurrent ? .white : AppTheme.ink)
-                                        .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).stroke(isCurrent ? AppTheme.accent : AppTheme.line, lineWidth: 1))
-                                        .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+                                    HStack(spacing: 3) {
+                                        if isDone {
+                                            Image(systemName: "checkmark")
+                                                .font(.system(size: 8.5, weight: .bold))
+                                        }
+                                        Text(shortName)
+                                            .font(.caption2.weight(isCurrent ? .bold : .semibold))
+                                            .lineLimit(1)
+                                    }
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 6)
+                                    .padding(.horizontal, 5)
+                                    .background(isCurrent ? AppTheme.accent : (isDone ? Color(hex: 0xecfdf3) : Color.white.opacity(0.75)))
+                                    .foregroundColor(isCurrent ? .white : (isDone ? Color(hex: 0x15803d) : AppTheme.ink))
+                                    .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).stroke(isCurrent ? AppTheme.accent : (isDone ? Color(hex: 0x86efac) : AppTheme.line), lineWidth: 1))
+                                    .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
                                 }
                                 .buttonStyle(.plain)
+                                if p != .bilan {
+                                    Image(systemName: "chevron.right")
+                                        .font(.system(size: 8, weight: .bold))
+                                        .foregroundColor(AppTheme.muted.opacity(0.6))
+                                }
                             }
                         }
                     }

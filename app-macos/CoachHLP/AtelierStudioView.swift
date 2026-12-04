@@ -68,24 +68,22 @@ struct AtelierStudioView: View {
                     .popPill()
                 }
 
-                // Sélecteur du type d'exercice travaillé
-                HStack(spacing: 6) {
-                    ForEach(AtelierExercisePart.allCases) { part in
-                        let selected = atelier.exercisePart == part
-                        Button {
-                            store.setActiveAtelierExercisePart(part)
-                        } label: {
-                            Text(part.label)
-                                .font(.caption2.weight(.bold))
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 5)
-                                .background(selected ? AppTheme.accent : Color.white.opacity(0.85))
-                                .foregroundColor(selected ? .white : AppTheme.ink)
-                                .overlay(Capsule().stroke(selected ? AppTheme.accent : AppTheme.line, lineWidth: 1))
-                                .clipShape(Capsule())
+                // Sélecteur segmenté du type d'exercice travaillé (#69)
+                HStack(spacing: 10) {
+                    Text("Exercice :")
+                        .font(.caption.weight(.semibold))
+                        .foregroundColor(AppTheme.muted)
+                    Picker("Type d'exercice", selection: Binding<AtelierExercisePart>(
+                        get: { atelier.exercisePart },
+                        set: { store.setActiveAtelierExercisePart($0) }
+                    )) {
+                        ForEach(AtelierExercisePart.allCases) { part in
+                            Text(part.shortLabel).tag(part)
                         }
-                        .buttonStyle(.plain)
                     }
+                    .labelsHidden()
+                    .pickerStyle(.segmented)
+                    .frame(maxWidth: 340)
                     Spacer()
                 }
             }
@@ -248,8 +246,11 @@ struct AtelierStudioView: View {
                     .foregroundColor(AppTheme.ink)
                     .fixedSize(horizontal: false, vertical: true)
 
-                // Puces des pages exactes recommandées dans le Sommaire Prépabac Hatier (#66)
+                // Puces des pages exactes recommandées dans le Sommaire Prépabac Hatier (#66 / #69)
                 let rec = atelier.prepabacRecommendation
+                Text("Pages recommandées (clique pour pré-remplir la référence ci-dessous) :")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundColor(Color(hex: 0x0369a1))
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 6) {
                         ForEach(Array(rec.quickPills.enumerated()), id: \.offset) { _, pill in
@@ -258,6 +259,10 @@ struct AtelierStudioView: View {
                                 prepabacSourceInput = pill.suggestedSource
                             } label: {
                                 HStack(spacing: 5) {
+                                    if isChosen {
+                                        Image(systemName: "checkmark")
+                                            .font(.system(size: 9, weight: .bold))
+                                    }
                                     Text(pill.pageLabel)
                                         .font(.caption2.weight(.heavy))
                                         .padding(.horizontal, 6)
