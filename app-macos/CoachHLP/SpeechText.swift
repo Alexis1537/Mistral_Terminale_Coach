@@ -244,9 +244,73 @@ func nettoyerPourLaVoix(_ texte: String) -> String {
     while t.range(of: #"(?<=\p{L})\s*/\s*(?=\p{L})"#, options: .regularExpression) != nil {
         t = t.replacingOccurrences(of: #"(?<=\p{L})\s*/\s*(?=\p{L})"#, with: " ou ", options: .regularExpression)
     }
+    // Développement complet des abréviations françaises pour une prononciation naturelle (« p. 20 » → « page 20 », jamais « pi » — #70).
+    t = developperAbreviationsPourLaVoix(t)
     t = t.replacingOccurrences(of: #"\s+([.,])"#, with: "$1", options: .regularExpression)
     t = t.replacingOccurrences(of: #"\s{2,}"#, with: " ", options: .regularExpression)
     return t.trimmingCharacters(in: .whitespacesAndNewlines)
+}
+
+/// Développe les abréviations françaises courantes (pages, chapitres, numéros, siècles, unités,
+/// notations de copie) pour que Voxtral / la voix du Mac les prononcent en toutes lettres (#70).
+func developperAbreviationsPourLaVoix(_ texte: String) -> String {
+    var t = texte
+    let regles: [(pattern: String, replacement: String, caseInsensitive: Bool)] = [
+        // Plages de pages : « p. 10–29 », « p. 2-3 », « pp. 12–15 » → « pages 10 à 29 »
+        (#"\bpp?\.\s*(\d+)\s*[-–—]\s*(\d+)\b"#, "pages $1 à $2", true),
+        (#"\bpp\.\s*(\d+)\b"#, "pages $1", true),
+        // Page unique : « p. 1 », « p. 20 », « p. 190 » → « page 20 »
+        (#"\bp\.\s*(\d+)\b"#, "page $1", true),
+        // Chapitres : « Ch. 1 », « ch. 5 », « chap. 2 » → « chapitre 1 »
+        (#"\b(?:chap|ch)\.\s*(\d+)\b"#, "chapitre $1", true),
+        // Numéros : « n° 1 », « n°2 » → « numéro 1 »
+        (#"\bn[°º]\s*(\d+)\b"#, "numéro $1", true),
+        // Multiplicateurs d'annotations : « ×2 », « x2 » → « deux fois »
+        (#"(?<!\p{L})[×x]\s*2\b"#, "deux fois", true),
+        (#"(?<!\p{L})[×x]\s*3\b"#, "trois fois", true),
+        (#"(?<!\p{L})[×x]\s*(\d+)\b"#, "$1 fois", true),
+        // Exemples & locutions latines/scolaires
+        (#"\bpar\s+ex\."#, "par exemple", true),
+        (#"\bex\.\s*:"#, "par exemple :", true),
+        (#"\bex\."#, "par exemple", true),
+        (#"\bc\.-à-d\."#, "c'est-à-dire", true),
+        (#"\bcf\."#, "voir", true),
+        (#"\betc\."#, "et cetera", true),
+        (#"\bN\.B\."#, "nota bene", true),
+        (#"\bvs\.?(?!\p{L})"#, "face à", true),
+        (#"\b(?:éd|ed)\.\s*(\d{4})\b"#, "édition $1", true),
+        (#"\béd\."#, "édition", true),
+        (#"\btrad\."#, "traduction", true),
+        (#"\blitt\."#, "littéraire", true),
+        (#"\bphilo\."#, "philosophique", true),
+        (#"\bMme\.?(?=\s+\p{Lu})"#, "Madame", false),
+        (#"\bM\.(?=\s+\p{Lu})"#, "Monsieur", false),
+        // Siècles en chiffres romains (sensible à la casse)
+        (#"\bXXIe\b"#, "vingt-et-unième", false),
+        (#"\bXXe\b"#, "vingtième", false),
+        (#"\bXIXe\b"#, "dix-neuvième", false),
+        (#"\bXVIIIe\b"#, "dix-huitième", false),
+        (#"\bXVIIe\b"#, "dix-septième", false),
+        (#"\bXVIe\b"#, "seizième", false),
+        // Jours d'annales du bac : « J1 », « J2 »
+        (#"\bJ1\b"#, "jour 1", false),
+        (#"\bJ2\b"#, "jour 2", false),
+        // Unités : « 45 min », « 1 min », « 10 pts », « 1 pt »
+        (#"\b1\s*min\b"#, "1 minute", true),
+        (#"\b(\d+)\s*min\b"#, "$1 minutes", true),
+        (#"\b1\s*pt\b"#, "1 point", true),
+        (#"\b(\d+)\s*pts\b"#, "$1 points", true),
+        // Flèches : « → » / « -> » en transition orale douce
+        (#"\s*(?:→|->)\s*"#, ", ", false),
+        // Filet de sécurité : « p. » orphelin en fin de segment
+        (#"\bp\.(?=\s|$)"#, "page", true)
+    ]
+
+    for rule in regles {
+        let opts: String.CompareOptions = rule.caseInsensitive ? [.regularExpression, .caseInsensitive] : [.regularExpression]
+        t = t.replacingOccurrences(of: rule.pattern, with: rule.replacement, options: opts)
+    }
+    return t
 }
 
 /// Découpe un flux de texte généré en temps réel en phrases parlables dès qu'une
@@ -329,6 +393,11 @@ struct DecoupeurFluxParole {
             if count >= seuilMinimum, ".!?…".contains(ch), next < texte.endIndex {
                 let apres = texte[next]
                 if apres == " " || apres == "\n" || apres == "\r" {
+                    // Ne jamais couper une phrase sur le point d'une abréviation (« p. 20 », « Ch. 1 », « ex. », « J. S. Mill » — #70).
+                    if ch == "." && estPointDAbreviation(dans: texte, pointIndex: idx) {
+                        idx = next
+                        continue
+                    }
                     return next
                 }
             }
@@ -340,6 +409,30 @@ struct DecoupeurFluxParole {
             return para.upperBound
         }
         return nil
+    }
+
+    /// Vrai si le point à `pointIndex` termine une abréviation française (« p. », « Ch. », « ex. », « cf. », initiale…)
+    /// afin d'éviter de scinder « p. 20 » entre deux segments de synthèse vocale (#70).
+    private func estPointDAbreviation(dans texte: String, pointIndex: String.Index) -> Bool {
+        var debut = pointIndex
+        while debut > texte.startIndex {
+            let prev = texte.index(before: debut)
+            let c = texte[prev]
+            if c.isLetter || c == "-" {
+                debut = prev
+            } else {
+                break
+            }
+        }
+        let mot = String(texte[debut..<pointIndex])
+        guard !mot.isEmpty else { return false }
+        // Initiale d'auteur (« J. », « V. », « H. », « M. ») ou abréviation d'une lettre (« p. »)
+        if mot.count == 1 { return true }
+        let abrevCourantes: Set<String> = [
+            "pp", "ch", "chap", "ex", "cf", "éd", "ed", "trad", "litt", "philo",
+            "vs", "mme", "mlle", "dr", "vol", "art", "fig", "etc", "nb", "c-à-d"
+        ]
+        return abrevCourantes.contains(mot.lowercased())
     }
 }
 

@@ -1251,6 +1251,15 @@ final class AppStore {
                     ))
                 }
 
+                // Nom du professeur d'HLP renseigné localement dans Réglages (#71) — jamais utilisé en recherche publique.
+                let prof = settings.professeurHLP.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !prof.isEmpty {
+                    history.append(ChatMessage(
+                        role: .user,
+                        text: "[Contexte élève — professeur d'HLP]\nLe professeur d'HLP de l'élève s'appelle : \(prof). Utilise naturellement ce nom (et le bon genre) quand tu évoques son professeur ou les annotations de ses copies."
+                    ))
+                }
+
                 // Mémoire longitudinale (#53) + Radar des 6 compétences HLP (#65, injecté dès qu'il y a des données réelles).
                 if let obs = coachObservation {
                     history.append(ChatMessage(

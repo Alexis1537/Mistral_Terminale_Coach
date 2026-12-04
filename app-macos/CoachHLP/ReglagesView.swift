@@ -132,7 +132,7 @@ struct ReglagesView: View {
             .card()
 
             VStack(alignment: .leading, spacing: 10) {
-                Text("Mon Prépabac & manuel d'HLP").font(.system(size: 17, weight: .bold))
+                Text("Mon Prépabac, mon manuel & mon professeur").font(.system(size: 17, weight: .bold))
                 Text("Par défaut, le coach connaît ton Prépabac HLP Terminale — Cours & entraînement (Hatier). Tu peux préciser ou compléter ici avec ton manuel de classe.")
                     .font(.footnote)
                     .foregroundColor(AppTheme.muted)
@@ -147,6 +147,22 @@ struct ReglagesView: View {
                 .lineLimit(2...4)
                 .textFieldStyle(.roundedBorder)
                 .accessibilityIdentifier("settingsManuelHLP")
+
+                Divider()
+
+                Text("Nom de mon professeur d'HLP (facultatif)").font(.subheadline.weight(.semibold))
+                Text("Indique le nom de ton professeur (ou de tes professeurs de littérature et de philosophie) pour que le coach en parle naturellement. Cette information reste uniquement sur ce Mac.")
+                    .font(.footnote)
+                    .foregroundColor(AppTheme.muted)
+                TextField(
+                    "ex. : Mme Dupont (littérature), M. Martin (philosophie)…",
+                    text: Binding(
+                        get: { store.settings.professeurHLP },
+                        set: { store.settings.professeurHLP = $0; store.saveSettings() }
+                    )
+                )
+                .textFieldStyle(.roundedBorder)
+                .accessibilityIdentifier("settingsProfesseurHLP")
             }
             .card()
 

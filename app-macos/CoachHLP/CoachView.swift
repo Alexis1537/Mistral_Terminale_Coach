@@ -51,6 +51,7 @@ struct CoachView: View {
                         ForEach(store.chat) { message in
                             let isLatestAssistant = message.id == store.chat.last?.id && message.role == .assistant
                             messageBubble(message, isLatestAssistant: isLatestAssistant)
+                                .id(message.id)
                         }
                         if store.isProcessingHomework && !store.homeworkProcessingMessage.isEmpty {
                             FlippingBookMagnifierView(message: store.homeworkProcessingMessage)
@@ -74,7 +75,7 @@ struct CoachView: View {
                                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                         }
                         Color.clear
-                            .frame(height: 8)
+                            .frame(height: 24)
                             .id("chatBottom")
                     }
                     .frame(maxWidth: 780, alignment: .leading)
@@ -87,17 +88,25 @@ struct CoachView: View {
                 .onAppear {
                     proxy.scrollTo("chatBottom", anchor: .bottom)
                 }
-                .onChange(of: store.chat.count) { _, _ in
-                    withAnimation(.easeOut(duration: 0.2)) {
-                        proxy.scrollTo("chatBottom", anchor: .bottom)
-                    }
-                }
-                .onChange(of: store.chat.last?.text.count) { _, _ in
-                    proxy.scrollTo("chatBottom", anchor: .bottom)
-                }
-                .onChange(of: store.chatSending) { _, _ in
-                    withAnimation(.easeOut(duration: 0.15)) {
-                        proxy.scrollTo("chatBottom", anchor: .bottom)
+                .onChange(of: store.chat.count) { oldCount, newCount in
+                    guard newCount > oldCount, let last = store.chat.last else { return }
+                    // Défilement apaisé aligné sur le rythme de lecture/écoute (#70) :
+                    // on ancre le début du nouveau tour en haut de la fenêtre puis on laisse
+                    // la réponse du Coach se dérouler doucement vers le bas sans jamais tirer
+                    // le haut du texte hors de l'écran pendant le streaming.
+                    if last.role == .user {
+                        withAnimation(.easeOut(duration: 0.25)) {
+                            proxy.scrollTo(last.id, anchor: .top)
+                        }
+                    } else if store.chat.count >= 2, store.chat[store.chat.count - 2].role == .user {
+                        let userMsgID = store.chat[store.chat.count - 2].id
+                        withAnimation(.easeOut(duration: 0.25)) {
+                            proxy.scrollTo(userMsgID, anchor: .top)
+                        }
+                    } else {
+                        withAnimation(.easeOut(duration: 0.25)) {
+                            proxy.scrollTo(last.id, anchor: .top)
+                        }
                     }
                 }
             }

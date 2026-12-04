@@ -130,7 +130,7 @@ Shipped on **`main`**, Developer ID signed, Apple-notarized (`Accepted`, id `b87
 
 ### Next
 
-- Claudia updates automatically via Sparkle to **`v1.2.3`** and tries her first **Atelier ciblé HLP** using exact page guidance from her *Prépabac HLP Terminale (Hatier)* book (either from the `Bloc 45 min` widget or via a 1-click Coach suggestion).
+- Claudia updates automatically via Sparkle to **`v1.2.4`** and tries her first **Atelier ciblé HLP** using exact page guidance from her *Prépabac HLP Terminale (Hatier)* book (either from the `Bloc 45 min` widget or via a 1-click Coach suggestion).
 - Remaining open GitHub issues: `#2` (Epic) and `#16` (SwiftData migration).
 
 ## Update, 4 December 2026 (late morning) — `v1.2.1` (build 16): Structured *Prépabac HLP (Hatier)* Sommaire Index (`#66`)
@@ -158,3 +158,12 @@ Shipped on **`main`**, Developer ID signed, Apple-notarized (`Accepted`, id `da0
 
 - **UI clarity audit across all selectors (`HomeBentoView.swift`, `AtelierStudioView.swift`, `#69`).** Replaced the two standalone mode capsules (`Atelier ciblé HLP` / `Séance libre`) and the three standalone exercise capsules (`Essai` / `Interprétation` / `Plan détaillé`) with native macOS segmented controls (`Mode :` and `Exercice :`), added step chevrons + green completion checkmarks to the 5-phase Atelier bar, and added an explicit hint + selection checkmark on the Prépabac page recommendation chips. Verified all other controls across `ReglagesView`, `PlanningView`, `SessionView`, `FeedbackService`, and `CoachPromptBox` already use unambiguous native controls.
 - **Automated Verification (`v1.2.3`).** `python3 scripts/check_static.py` (`RESULTAT: OK`, 36 Swift files, 0 secrets); `xcodebuild test` (`CoachHLPTests` on macOS): **108 executed, 1 skipped, 0 failures (`** TEST SUCCEEDED **`)**.
+
+## Update, 4 December 2026 (early afternoon) — `v1.2.4` (build 19): Steady Reading Scroll, French TTS Abbreviation Expansion & Teacher Name Setting (`#70`, `#71`)
+
+Shipped on **`main`**, Developer ID signed, Apple-notarized (`Accepted`, id `6b19e8f8-0d8d-4378-a336-c7940ce7ade6`), stapled, Gatekeeper-verified (`Notarized Developer ID`), and published with an EdDSA-signed Sparkle `appcast.xml` at `https://github.com/Alexis1537/Mistral_Terminale_Coach/releases/tag/v1.2.4`.
+
+- **Steady reading-pace scroll during streaming (`CoachView.swift`, `#70`).** Removed per-token auto-scrolling to `"chatBottom"` and anchored each new turn at `.top`, so the start of the Coach's reply stays steady right where Claudia reads and listens while the rest streams downward below the fold.
+- **Natural French TTS abbreviation expansion + streaming guard (`SpeechText.swift`, `#70`).** Updated `DecoupeurFluxParole` so streaming segmentation never breaks on periods inside abbreviations (`p. 20`, `Ch. 1`, `ex.`, initials), and added `developperAbreviationsPourLaVoix` expanding `p. 20` → *page 20*, `p. 10–29` → *pages 10 à 29*, `Ch. 1` → *chapitre 1*, `n° 1` → *numéro 1*, `×2` → *deux fois*, `vs` → *face à*, `ex.` → *par exemple*, `XXe` → *vingtième*, `min` → *minutes*, `pts` → *points*, `etc.` → *et cetera*, `J1/J2` → *jour 1 / jour 2*, and `→` → smooth pause.
+- **Optional HLP teacher name setting (`Models.swift`, `ReglagesView.swift`, `Store.swift`, `#71`).** Added local-only `Settings.professeurHLP` (with tolerant `Codable` decoding, never used in public searches) in Réglages so the Coach naturally refers to Claudia's teacher(s) with the right name and gender.
+- **Automated Verification (`v1.2.4`).** `python3 scripts/check_static.py` (`RESULTAT: OK`, 36 Swift files, 0 secrets); `xcodebuild test` (`CoachHLPTests` on macOS): **110 executed, 1 skipped, 0 failures (`** TEST SUCCEEDED **`)**.

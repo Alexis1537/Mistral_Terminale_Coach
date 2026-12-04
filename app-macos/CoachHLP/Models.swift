@@ -282,6 +282,8 @@ struct Settings: Codable, Equatable {
     var theme: String = "Les expressions de la sensibilité"
     /// Manuel scolaire / pré-bac HLP principal de l'élève (ex. Hatier HLP Terminale) — transmis au coach.
     var manuelHLP: String = ""
+    /// Nom du ou des professeurs d'HLP de l'élève (stocké localement uniquement, jamais recherché en ligne — #71).
+    var professeurHLP: String = ""
     /// Animation de récompense de fin de bloc (F12) — désactivable (accessibilité).
     var animationRecompense: Bool = true
 
@@ -304,6 +306,7 @@ struct Settings: Codable, Equatable {
         ocr = try c.decodeIfPresent(String.self, forKey: .ocr) ?? "auto"
         theme = try c.decodeIfPresent(String.self, forKey: .theme) ?? "Les expressions de la sensibilité"
         manuelHLP = try c.decodeIfPresent(String.self, forKey: .manuelHLP) ?? ""
+        professeurHLP = try c.decodeIfPresent(String.self, forKey: .professeurHLP) ?? ""
         animationRecompense = try c.decodeIfPresent(Bool.self, forKey: .animationRecompense) ?? true
     }
 }

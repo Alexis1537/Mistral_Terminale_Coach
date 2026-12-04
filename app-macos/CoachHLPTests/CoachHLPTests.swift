@@ -2091,4 +2091,69 @@ final class StoreTests: XCTestCase {
         XCTAssertTrue(SYS_PROMPT.contains("p. 188"))
         XCTAssertTrue(SYS_PROMPT.contains("p. 190"))
     }
+
+    func testDeveloppementAbreviationsFrancaisesPourLaVoixEtDecoupeurFlux() {
+        let brut = "Regarde ton Prépabac p. 10–29 (Ch. 1), surtout la fiche 36 p. 190 et le mémo visuel p. 20. Sur le cheminement (p. 2-3) : « à nuancer » (×2) → Priorité n° 1 : expérience vs transmission au XXe siècle (ex. Rousseau, 45 min, 10 pts, etc.)."
+        let vocal = nettoyerPourLaVoix(brut)
+
+        XCTAssertTrue(vocal.contains("pages 10 à 29"), "got: \(vocal)")
+        XCTAssertTrue(vocal.contains("chapitre 1"), "got: \(vocal)")
+        XCTAssertTrue(vocal.contains("page 190"), "got: \(vocal)")
+        XCTAssertTrue(vocal.contains("page 20"), "got: \(vocal)")
+        XCTAssertTrue(vocal.contains("pages 2 à 3"), "got: \(vocal)")
+        XCTAssertTrue(vocal.contains("deux fois"), "got: \(vocal)")
+        XCTAssertTrue(vocal.contains("numéro 1"), "got: \(vocal)")
+        XCTAssertTrue(vocal.contains("expérience face à transmission"), "got: \(vocal)")
+        XCTAssertTrue(vocal.contains("vingtième siècle"), "got: \(vocal)")
+        XCTAssertTrue(vocal.contains("par exemple Rousseau"), "got: \(vocal)")
+        XCTAssertTrue(vocal.contains("45 minutes"), "got: \(vocal)")
+        XCTAssertTrue(vocal.contains("10 points"), "got: \(vocal)")
+        XCTAssertTrue(vocal.contains("et cetera"), "got: \(vocal)")
+        XCTAssertFalse(vocal.contains(" p."), "aucun « p. » brut ne doit atteindre la synthèse vocale : \(vocal)")
+        XCTAssertFalse(vocal.contains("→"), "aucune flèche brute ne doit rester : \(vocal)")
+
+        // Le découpeur en streaming ne doit JAMAIS couper une phrase sur « p. » avant le numéro de page !
+        var decoupeur = DecoupeurFluxParole()
+        let morceaux = [
+            "Pour travailler ta problématisation, regarde ton Prépabac p.",
+            " 20 et la fiche 36 p.",
+            " 190 pour préparer ton essai."
+        ]
+        var emis: [String] = []
+        for m in morceaux {
+            emis.append(contentsOf: decoupeur.ajouter(m))
+        }
+        emis.append(contentsOf: decoupeur.terminer())
+        let joint = emis.joined(separator: " ")
+        XCTAssertTrue(joint.contains("page 20"), "le flux streaming doit garder « p. 20 » intact → « page 20 » : \(joint)")
+        XCTAssertTrue(joint.contains("page 190"), "le flux streaming doit garder « p. 190 » intact → « page 190 » : \(joint)")
+    }
+
+    func testReglageProfesseurHLPPersisteEtEstTransmisAuCoach() async throws {
+        // Décodage tolérant d'anciens réglages sans `professeurHLP`
+        let oldJSON = Data(#"{"confort":false,"tts":"voxtral","mode":"texte"}"#.utf8)
+        let decoded = try JSONDecoder().decode(Settings.self, from: oldJSON)
+        XCTAssertEqual(decoded.professeurHLP, "")
+
+        let prevOverride = APIMode.override
+        defer { APIMode.override = prevOverride }
+        let fake = FakeCoachAPI()
+        fake.chatReply = "D'accord, regardons ce qu'attend Madame Martin."
+        APIMode.override = fake
+
+        let store = AppStore(defaults: suite)
+        store.settings.mode = "texte"
+        store.settings.professeurHLP = "Mme Martin (philosophie)"
+        store.saveSettings()
+
+        let reloaded = AppStore(defaults: suite)
+        XCTAssertEqual(reloaded.settings.professeurHLP, "Mme Martin (philosophie)")
+
+        reloaded.sendChat("Que veut dire cette remarque sur ma copie ?")
+        for _ in 0..<40 where reloaded.chatSending {
+            try? await Task.sleep(nanoseconds: 50_000_000)
+        }
+        let sent = fake.derniersMessages?.map(\.text).joined(separator: "\n") ?? ""
+        XCTAssertTrue(sent.contains("Mme Martin (philosophie)"), "le nom du professeur doit être transmis au contexte privé du Coach")
+    }
 }
