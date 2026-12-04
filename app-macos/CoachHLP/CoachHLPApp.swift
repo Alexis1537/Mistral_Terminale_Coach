@@ -101,14 +101,16 @@ struct ContentView: View {
 
     private var brandToolbarTitle: some View {
         HStack(spacing: 5) {
-            Text("Coach HLP")
+            Text("Coach HLP et Philo")
                 .font(.headline.weight(.bold))
                 .foregroundColor(AppTheme.ink)
             Image(systemName: "sparkles")
                 .font(.system(size: 13, weight: .bold))
                 .foregroundStyle(
                     LinearGradient(
-                        colors: [AppTheme.accent, Color(hex: 0xec4899)],
+                        colors: store.settings.activeSubject == .philo
+                            ? [Color(hex: 0x4f46e5), Color(hex: 0x0284c7)]
+                            : [AppTheme.accent, Color(hex: 0xec4899)],
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
                     )
@@ -116,6 +118,32 @@ struct ContentView: View {
                 .accessibilityLabel("Intelligence artificielle")
         }
         .padding(.horizontal, 2)
+    }
+
+    private var subjectModeSwitcher: some View {
+        SlidingPillSwitch(
+            options: [
+                SlidingPillOption(
+                    value: BacSubject.hlp,
+                    label: BacSubject.hlp.modeLabel,
+                    icon: BacSubject.hlp.icon,
+                    gradient: [Color(hex: 0x7c3aed), Color(hex: 0xec4899)]
+                ),
+                SlidingPillOption(
+                    value: BacSubject.philo,
+                    label: BacSubject.philo.modeLabel,
+                    icon: BacSubject.philo.icon,
+                    gradient: [Color(hex: 0x4f46e5), Color(hex: 0x0284c7)]
+                )
+            ],
+            selection: Binding(
+                get: { store.settings.activeSubject },
+                set: { store.switchSubject(to: $0) }
+            ),
+            compact: true
+        )
+        .accessibilityIdentifier("subjectModeSwitcher")
+        .help("Basculer entre Spécialité HLP (coeff. 16) et Philosophie Tronc commun (coeff. 8)")
     }
 
     var body: some View {
@@ -150,9 +178,16 @@ struct ContentView: View {
                     brandToolbarTitle
                 }
                 .sharedBackgroundVisibility(.hidden)
+                ToolbarItem(placement: .principal) {
+                    subjectModeSwitcher
+                }
+                .sharedBackgroundVisibility(.hidden)
             } else {
                 ToolbarItem(placement: .navigation) {
                     brandToolbarTitle
+                }
+                ToolbarItem(placement: .principal) {
+                    subjectModeSwitcher
                 }
             }
             if let version = updater.availableUpdateVersion {
@@ -175,7 +210,7 @@ struct ContentView: View {
                         .clipShape(Capsule())
                     }
                     .buttonStyle(.plain)
-                    .help("Une nouvelle version de Coach HLP est disponible — clique pour l'installer")
+                    .help("Une nouvelle version de Coach HLP et Philo est disponible — clique pour l'installer")
                     .accessibilityIdentifier("updateAvailableButton")
                 }
             }
@@ -259,7 +294,7 @@ struct ContentView: View {
                     .help("Revenir au bloc de 45 minutes en cours")
                 }
             }
-            .navigationTitle("Coach HLP — Terminale")
+            .navigationTitle("Coach HLP et Philo")
             .navigationSplitViewColumnWidth(min: 170, ideal: 195, max: 230)
         } detail: {
             content(for: selection ?? .accueil)
@@ -272,7 +307,7 @@ struct ContentView: View {
                     Label(onglet.rawValue, systemImage: onglet.icon)
                 }
             }
-            .navigationTitle("Coach HLP — Terminale")
+            .navigationTitle("Coach HLP et Philo")
             .navigationDestination(for: Onglet.self) { onglet in
                 content(for: onglet)
             }

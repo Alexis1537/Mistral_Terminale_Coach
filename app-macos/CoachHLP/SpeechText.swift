@@ -126,15 +126,16 @@ func separerCorpsEtSources(_ texte: String) -> (corps: String, sources: [InlineS
     return (corps, items)
 }
 
-/// Proposition d'Atelier ciblé 45 min émise par le Coach via `[ATELIER:competence|theme]` (#68).
+/// Proposition d'Atelier ciblé 45 min émise par le Coach via `[ATELIER:competence|theme]` (#68 / #72).
 struct CoachAtelierSuggestion: Equatable {
+    let subject: BacSubject
     let skill: HLPSkill
     let chapter: PrepabacChapter
     var theme: String { chapter.theme }
 }
 
-/// Sépare le corps de la réponse du Coach d'une éventuelle balise `[ATELIER:competence|theme]` (#68).
-func separerCorpsEtAtelier(_ texte: String) -> (corps: String, suggestion: CoachAtelierSuggestion?) {
+/// Sépare le corps de la réponse du Coach d'une éventuelle balise `[ATELIER:competence|theme]` (#68 / #72).
+func separerCorpsEtAtelier(_ texte: String, defaultSubject: BacSubject = .hlp) -> (corps: String, suggestion: CoachAtelierSuggestion?) {
     let pattern = #"\[ATELIER\s*:\s*([^\|\]]+?)\s*(?:\|\s*([^\]]+))?\]"#
     guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else {
         return (texte, nil)
@@ -151,7 +152,7 @@ func separerCorpsEtAtelier(_ texte: String) -> (corps: String, suggestion: Coach
         : ""
 
     let skill = parseHLPSkill(rawSkill) ?? .problematisation
-    let chapter = parsePrepabacChapter(rawTheme) ?? PrepabacIndex.chapters[1]
+    let (subject, chapter) = parseSubjectAndChapter(rawTheme, defaultSubject: defaultSubject)
 
     var cleaned = texte
     for match in matches.reversed() {
@@ -162,7 +163,7 @@ func separerCorpsEtAtelier(_ texte: String) -> (corps: String, suggestion: Coach
     cleaned = cleaned.replacingOccurrences(of: #"\n{3,}"#, with: "\n\n", options: .regularExpression)
         .trimmingCharacters(in: .whitespacesAndNewlines)
 
-    return (cleaned, CoachAtelierSuggestion(skill: skill, chapter: chapter))
+    return (cleaned, CoachAtelierSuggestion(subject: subject, skill: skill, chapter: chapter))
 }
 
 private func parseHLPSkill(_ raw: String) -> HLPSkill? {
@@ -171,7 +172,7 @@ private func parseHLPSkill(_ raw: String) -> HLPSkill? {
     if let byCase = HLPSkill.allCases.first(where: { $0.rawValue.lowercased() == lower || $0.label.lowercased() == lower || $0.shortLabel.lowercased() == lower }) {
         return byCase
     }
-    if lower.contains("interpr") { return .interpretationFine }
+    if lower.contains("interpr") || lower.contains("explic") { return .interpretationFine }
     if lower.contains("probl") { return .problematisation }
     if lower.contains("exempl") { return .lienExempleThese }
     if lower.contains("transit") { return .transitions }
@@ -180,16 +181,34 @@ private func parseHLPSkill(_ raw: String) -> HLPSkill? {
     return nil
 }
 
-private func parsePrepabacChapter(_ raw: String) -> PrepabacChapter? {
+private func parseSubjectAndChapter(_ raw: String, defaultSubject: BacSubject) -> (BacSubject, PrepabacChapter) {
     let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !trimmed.isEmpty else { return nil }
+    guard !trimmed.isEmpty else {
+        return defaultSubject == .philo
+            ? (.philo, PrepabacPhiloIndex.chapters[16])
+            : (.hlp, PrepabacIndex.chapters[1])
+    }
     let lower = trimmed.lowercased()
-    for ch in PrepabacIndex.chapters {
+
+    // Correspondance exacte avec l'une des 17 notions Philo Tronc commun
+    if let philoExact = PrepabacPhiloIndex.chapters.first(where: { $0.theme.lowercased() == lower || $0.titreLivre.lowercased() == lower }) {
+        return (.philo, philoExact)
+    }
+    // Correspondance exacte avec l'un des 6 thèmes HLP
+    if let hlpExact = PrepabacIndex.chapters.first(where: { $0.theme.lowercased() == lower || $0.titreLivre.lowercased() == lower }) {
+        return (.hlp, hlpExact)
+    }
+
+    let targetChapters = defaultSubject == .philo ? PrepabacPhiloIndex.chapters : PrepabacIndex.chapters
+    for ch in targetChapters {
         if lower.contains("ch. \(ch.numero)") || lower.contains("chapitre \(ch.numero)") || lower == "\(ch.numero)" {
-            return ch
+            return (defaultSubject, ch)
         }
     }
-    return PrepabacIndex.chapter(forTheme: trimmed)
+    if defaultSubject == .philo {
+        return (.philo, PrepabacPhiloIndex.chapter(forNotion: trimmed))
+    }
+    return (.hlp, PrepabacIndex.chapter(forTheme: trimmed))
 }
 
 /// Nettoie un texte markdown (sortie du modèle) pour la lecture à voix haute :

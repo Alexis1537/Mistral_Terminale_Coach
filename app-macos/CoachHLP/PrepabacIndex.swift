@@ -46,8 +46,9 @@ struct PrepabacChapter: Identifiable, Codable, Equatable {
     }
 }
 
-/// Recommandation précise de pages du Prépabac Hatier pour un Atelier ciblé ou une question Coach (#66).
+/// Recommandation précise de pages du Prépabac Hatier (HLP ou Philosophie) pour un Atelier ou une question Coach (#66 / #72).
 struct PrepabacRecommendation: Equatable {
+    var subject: BacSubject = .hlp
     var chapter: PrepabacChapter
     var methodeFiche: PrepabacFiche
     var topFiches: [PrepabacFiche]
@@ -57,40 +58,53 @@ struct PrepabacRecommendation: Equatable {
 
     /// Liste compacte de puces « page + intitulé » prête pour l'UI de l'Atelier.
     var quickPills: [(label: String, pageLabel: String, suggestedSource: String)] {
+        let bookPrefix = subject == .philo ? "Prépabac Philo Hatier" : "Prépabac HLP Hatier"
         var items: [(String, String, String)] = [
             (
                 "Méthode · \(methodeFiche.titre)",
                 "p. \(methodeFiche.page)",
-                "Prépabac Hatier — \(methodeFiche.labelComplet)"
+                "\(bookPrefix) — Méthode : \(methodeFiche.titre) (p. \(methodeFiche.page))"
             ),
             (
                 "Mémo visuel · Ch. \(chapter.numero)",
                 "p. \(pageMemoVisuel)",
-                "Prépabac Hatier — Ch. \(chapter.numero) Mémo visuel (p. \(pageMemoVisuel))"
+                "\(bookPrefix) — Ch. \(chapter.numero) \(chapter.titreLivre) · Mémo visuel (p. \(pageMemoVisuel))"
             )
         ]
         for fiche in topFiches.prefix(2) {
             items.append((
                 fiche.estOeuvreCle ? "Œuvre clé · Fiche \(fiche.numero)" : "Fiche \(fiche.numero) · \(fiche.titre)",
                 "p. \(fiche.page)",
-                "Prépabac Hatier — Ch. \(chapter.numero) \(fiche.labelComplet)"
+                "\(bookPrefix) — Ch. \(chapter.numero) \(fiche.labelComplet)"
+            ))
+        }
+        if subject == .philo {
+            items.append((
+                "Repères du programme",
+                "p. 310",
+                "\(bookPrefix) — Les repères du programme (p. 310)"
             ))
         }
         items.append((
             "Sujets & corrigés · Ch. \(chapter.numero)",
             "p. \(pageExercicesSujets) / p. \(pageCorriges)",
-            "Prépabac Hatier — Ch. \(chapter.numero) Sujets & corrigés (p. \(pageExercicesSujets), p. \(pageCorriges))"
+            "\(bookPrefix) — Ch. \(chapter.numero) Sujets & corrigés (p. \(pageExercicesSujets), p. \(pageCorriges))"
         ))
         return items
     }
 
     /// Phrase chaleureuse et précise invitant Claudia à photographier exactement les bonnes pages.
     var atelierPromptText: String {
+        let bookLabel = subject == .philo ? "Prépabac Philosophie (Hatier)" : "Prépabac HLP (Hatier)"
         let fichesText = topFiches.prefix(2).map { "« \($0.titre) » (Fiche \($0.numero), p. \($0.page))" }.joined(separator: " ou ")
+        let extraPhilo = subject == .philo ? " · Repères du programme p. 310" : ""
+        let methodeLine = subject == .philo
+            ? "\(methodeFiche.titre) (p. \(methodeFiche.page)) · Méthode générale p. 306 / p. 308"
+            : "\(methodeFiche.titre) (Fiche \(methodeFiche.numero), p. \(methodeFiche.page))"
         return """
-        Dans ton Prépabac HLP (Hatier), voici les pages exactes pour cet atelier (Ch. \(chapter.numero) — \(chapter.titreLivre)) :
-        • Méthode : \(methodeFiche.titre) (Fiche \(methodeFiche.numero), p. \(methodeFiche.page))
-        • Cours & repères : \(fichesText) · Mémo visuel p. \(pageMemoVisuel)
+        Dans ton \(bookLabel), voici les pages exactes pour cet atelier (Ch. \(chapter.numero) — \(chapter.titreLivre)) :
+        • Méthode : \(methodeLine)
+        • Cours & repères : \(fichesText) · Mémo visuel p. \(pageMemoVisuel)\(extraPhilo)
         • Entraînement : Exercices & sujets p. \(pageExercicesSujets) (et Corrigés p. \(pageCorriges) — si tu en photographies un, je le garde caché jusqu'à la phase 4 !).
         Photographie 1 à 4 de ces pages pour que je structure ton atelier directement dessus.
         """

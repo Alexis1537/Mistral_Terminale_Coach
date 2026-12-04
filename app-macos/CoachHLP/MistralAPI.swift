@@ -28,15 +28,17 @@ struct MistralClient {
     ///   utilisateur pour ne pas ancrer le persona sur un vieux mode (quiz…) ;
     /// - dans les longues sessions (>= 16 messages), `POSTURE_RAPPEL` est réinjecté
     ///   en system juste avant le dernier message.
-    static func buildMessages(history: [ChatMessage]) -> [Msg] {
-        var all = [Msg(role: "system", content: SYS_PROMPT)]
+    static func buildMessages(history: [ChatMessage], subject: BacSubject = .hlp) -> [Msg] {
+        let sysPrompt = subject == .philo ? SYS_PROMPT_PHILO : SYS_PROMPT
+        let rappel = subject == .philo ? POSTURE_RAPPEL_PHILO : POSTURE_RAPPEL
+        var all = [Msg(role: "system", content: sysPrompt)]
         let dernierIndex = history.indices.last
         all += history.enumerated().map { index, message in
             let instruction = message.estInstruction && index == dernierIndex
             return Msg(role: instruction ? "system" : message.role.rawValue, content: message.text)
         }
         if history.count >= 16, !all.isEmpty {
-            all.insert(Msg(role: "system", content: POSTURE_RAPPEL), at: all.count - 1)
+            all.insert(Msg(role: "system", content: rappel), at: all.count - 1)
         }
         return all
     }
@@ -119,7 +121,11 @@ struct MistralClient {
     }
 
     func chat(messages: [ChatMessage]) async throws -> String {
-        let all = Self.buildMessages(history: messages)
+        try await chat(messages: messages, subject: .hlp)
+    }
+
+    func chat(messages: [ChatMessage], subject: BacSubject) async throws -> String {
+        let all = Self.buildMessages(history: messages, subject: subject)
         let body = ChatRequest(model: model, temperature: 0.7, messages: all, stream: nil)
         var request = URLRequest(url: URL(string: "https://api.mistral.ai/v1/chat/completions")!)
         request.httpMethod = "POST"
@@ -144,7 +150,11 @@ struct MistralClient {
     }
 
     func chatStream(messages: [ChatMessage], onDelta: @escaping @Sendable (String) async -> Void) async throws -> String {
-        let all = Self.buildMessages(history: messages)
+        try await chatStream(messages: messages, subject: .hlp, onDelta: onDelta)
+    }
+
+    func chatStream(messages: [ChatMessage], subject: BacSubject, onDelta: @escaping @Sendable (String) async -> Void) async throws -> String {
+        let all = Self.buildMessages(history: messages, subject: subject)
         let body = ChatRequest(model: model, temperature: 0.7, messages: all, stream: true)
         var request = URLRequest(url: URL(string: "https://api.mistral.ai/v1/chat/completions")!)
         request.httpMethod = "POST"
@@ -266,7 +276,7 @@ struct MistralClient {
             : "\n\nBrouillon OCR :\n" + String(ocrDraft.prefix(4_000))
 
         let instruction = """
-        Tu déchiffres UNIQUEMENT les annotations manuscrites du professeur sur la page \(startingPage) de cette copie d'HLP (image 1 = page entière, image 2 éventuelle = zoom contrasté sur la marge gauche). Ne recopie PAS la copie.
+        Tu déchiffres UNIQUEMENT les annotations manuscrites du professeur sur la page \(startingPage) de cette copie d'HLP ou de Philosophie (image 1 = page entière, image 2 éventuelle = zoom contrasté sur la marge gauche). Ne recopie PAS la copie.
         Relève toutes les traces manuscrites (même au crayon pâle : marge gauche/droite, interlignes, note, barème, appréciation, accolades, soulignements, « confus », « maladroit », questions en marge).
         Format concis par puce : `[Page \(startingPage) — emplacement]` → **« texte manuscrit »** → *passage exact visé*. Si un mot est incertain, ajoute `(?)`.\(draftSection)
         """
@@ -457,7 +467,9 @@ struct MistralClient {
 // injectent un fake via APIMode.override (aucune clé ni donnée ne sort en test).
 protocol CoachAPI {
     func chat(messages: [ChatMessage]) async throws -> String
+    func chat(messages: [ChatMessage], subject: BacSubject) async throws -> String
     func chatStream(messages: [ChatMessage], onDelta: @escaping @Sendable (String) async -> Void) async throws -> String
+    func chatStream(messages: [ChatMessage], subject: BacSubject, onDelta: @escaping @Sendable (String) async -> Void) async throws -> String
     func checkKey() async throws -> Bool
     func ocrDocument(data: Data) async throws -> String
     func ocrDocumentURL(_ url: String) async throws -> String
@@ -468,8 +480,18 @@ protocol CoachAPI {
 }
 
 extension CoachAPI {
+    func chat(messages: [ChatMessage], subject: BacSubject) async throws -> String {
+        try await chat(messages: messages)
+    }
+
     func chatStream(messages: [ChatMessage], onDelta: @escaping @Sendable (String) async -> Void) async throws -> String {
         let reply = try await chat(messages: messages)
+        if !reply.isEmpty { await onDelta(reply) }
+        return reply
+    }
+
+    func chatStream(messages: [ChatMessage], subject: BacSubject, onDelta: @escaping @Sendable (String) async -> Void) async throws -> String {
+        let reply = try await chat(messages: messages, subject: subject)
         if !reply.isEmpty { await onDelta(reply) }
         return reply
     }
@@ -509,11 +531,19 @@ final class FakeCoachAPI: CoachAPI {
     var failHandwriting = false
     var speechResponse: (() async -> Data)?
     var derniersMessages: [ChatMessage]?
+    var dernierSubject: BacSubject = .hlp
     var dernierOCRData: Data?
     var dernierVisionPageCount: Int = 0
 
     func chat(messages: [ChatMessage]) async throws -> String {
-        lock.withLock { derniersMessages = messages }
+        try await chat(messages: messages, subject: .hlp)
+    }
+
+    func chat(messages: [ChatMessage], subject: BacSubject) async throws -> String {
+        lock.withLock {
+            derniersMessages = messages
+            dernierSubject = subject
+        }
         if failChat { throw MistralError.http(500, "{\"detail\":\"échec simulé\"}") }
         return chatReply
     }

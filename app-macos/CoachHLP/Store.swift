@@ -228,6 +228,30 @@ final class AppStore {
         activeToast = nil
     }
 
+    /// Bascule entre Mode HLP (spécialité, coeff. 16) et Mode Philo (tronc commun, coeff. 8) (#72).
+    @MainActor
+    func switchSubject(to newSubject: BacSubject) {
+        guard settings.activeSubject != newSubject else { return }
+        settings.activeSubject = newSubject
+        saveSettings()
+        if let atelier = activeAtelier,
+           atelier.subject != newSubject,
+           !atelier.hasSubmission,
+           atelier.prepabacAttachment == nil {
+            _ = startTargetedAtelier(
+                for: atelier.skill,
+                subject: newSubject,
+                openSessionWidget: false
+            )
+        }
+        showToast(
+            "\(newSubject.modeLabel) activé",
+            subtitle: "\(newSubject.fullTitle) (coeff. \(newSubject.coefficient))",
+            icon: newSubject.icon,
+            style: .accent
+        )
+    }
+
     /// Bascule automatiquement le moteur vocal sur Voxtral dès qu'une clé API Mistral
     /// est enregistrée, sauf si l'élève a choisi manuellement un autre moteur dans Réglages (#63).
     func applyDefaultVoiceForAPIKey(hasAPIKey: Bool) {
@@ -244,8 +268,15 @@ final class AppStore {
     /// Enregistre le bilan du bloc. `blocTermine` est vrai quand le minuteur a
     /// atteint la phase Bilan : la récompense de fin de session s'affiche alors,
     /// sauf si l'animation est désactivée dans les réglages (accessibilité).
-    func addSession(objectif: String, competence: String, note: Double?, bilan: String, blocTermine: Bool = false) {
-        sessions.append(SessionEntry(date: Date(), objectif: objectif, competence: competence, note: note, bilan: bilan))
+    func addSession(objectif: String, competence: String, note: Double?, bilan: String, blocTermine: Bool = false, subject: BacSubject? = nil) {
+        sessions.append(SessionEntry(
+            subject: subject ?? settings.activeSubject,
+            date: Date(),
+            objectif: objectif,
+            competence: competence,
+            note: note,
+            bilan: bilan
+        ))
         saveSessions()
         reward.celebrate(
             blocTermine: blocTermine,
@@ -276,6 +307,7 @@ final class AppStore {
             }
         } else {
             let thread = ConversationThread(
+                subject: settings.activeSubject,
                 title: ConversationThread.makeTitle(from: chat, fallbackDate: now),
                 createdAt: now,
                 updatedAt: now,
@@ -517,6 +549,7 @@ final class AppStore {
                 .prefix(260)
         )
         let record = HomeworkRecord(
+            subject: settings.activeSubject,
             date: Date(),
             title: trimmedNote.isEmpty ? "Devoir corrigé (\(pagesLabel))" : String(trimmedNote.prefix(64)),
             grade: detectedGrade,
@@ -561,22 +594,26 @@ final class AppStore {
         saveSkillProfile()
     }
 
-    /// Lance un nouvel Atelier ciblé HLP sur une annale officielle neuve (transfert sans répétition).
+    /// Lance un nouvel Atelier ciblé (HLP ou Philosophie Tronc commun) sur une annale officielle neuve.
     @MainActor
     @discardableResult
     func startTargetedAtelier(
         for requestedSkill: HLPSkill? = nil,
+        subject: BacSubject? = nil,
         theme: String? = nil,
         openSessionWidget: Bool = true
     ) -> AtelierSession {
         refreshSkillProfileFromHistory()
-        let chosenTheme = theme ?? settings.theme
+        let activeSubject = subject ?? settings.activeSubject
+        let chosenTheme = theme ?? (activeSubject == .philo ? settings.notionPhilo : settings.theme)
+        let bookTitle = activeSubject == .philo ? settings.manuelPhilo : settings.manuelHLP
         let proposal = AtelierEngine.buildProposal(
             profile: skillProfile,
+            subject: activeSubject,
             requestedSkill: requestedSkill,
             preferredTheme: chosenTheme,
             completedAnnaleCodes: Set(completedAtelierAnnaleCodes),
-            manuelHLP: settings.manuelHLP
+            manuelHLP: bookTitle
         )
         activeAtelier = proposal
         saveActiveAtelier()
@@ -601,6 +638,7 @@ final class AppStore {
             let entry = skillProfile.entry(for: atelier.skill)
             nextAnnale = AnnalesBank.selectFreshPaper(
                 for: atelier.skill,
+                subject: atelier.subject,
                 preferredTheme: nil,
                 excluding: excluded,
                 preferredDifficulty: entry.level.recommendedDifficulty
@@ -688,9 +726,9 @@ final class AppStore {
         if !cleanSource.isEmpty {
             finalLabel = cleanSource
         } else if let atelier = activeAtelier {
-            finalLabel = "Prépabac HLP (Hatier) — \(atelier.skill.shortLabel) · \(atelier.annale.entree)"
+            finalLabel = "\(atelier.subject.defaultPrepabacTitle) — \(atelier.skill.shortLabel) · \(atelier.annale.entree)"
         } else {
-            finalLabel = "Prépabac HLP (Hatier)"
+            finalLabel = settings.activeSubject.defaultPrepabacTitle
         }
 
         // Sauvegarde dans la bibliothèque locale Manuels & Prépabac pour réutilisation future.
@@ -710,9 +748,9 @@ final class AppStore {
     /// Réutilise un extrait Prépabac / manuel déjà scanné dans l'atelier actif.
     @MainActor
     func attachSavedExtraitToAtelier(_ extrait: ManuelExtrait) async {
-        guard activeAtelier != nil else { return }
+        guard let atelier = activeAtelier else { return }
         let attachment = AtelierPrepabacAttachment(
-            sourceLabel: extrait.source.isEmpty ? "Prépabac HLP (Hatier)" : extrait.source,
+            sourceLabel: extrait.source.isEmpty ? atelier.subject.defaultPrepabacTitle : extrait.source,
             extractedText: extrait.texte,
             pageCount: 1,
             containsModelAnswer: AtelierEngine.detectContainsModelAnswer(extrait.texte)
@@ -733,7 +771,7 @@ final class AppStore {
             atelierStatusMessage = "Le Coach structure ta feuille de route à partir de ton Prépabac…"
             let prompt = AtelierEngine.buildPrepabacLessonPrompt(session: atelier, attachment: attachment)
             let client = APIMode.client(apiKey: key, model: "mistral-medium-latest")
-            if let guide = try? await client.chat(messages: [ChatMessage(role: .user, text: prompt)]),
+            if let guide = try? await client.chat(messages: [ChatMessage(role: .user, text: prompt)], subject: atelier.subject),
                !guide.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 if var latest = activeAtelier {
                     latest.structuredLessonGuide = guide.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -830,7 +868,7 @@ final class AppStore {
         if canCallAPI {
             let prompt = AtelierEngine.buildMarkingPrompt(session: atelier)
             let client = APIMode.client(apiKey: key, model: settings.model)
-            if let raw = try? await client.chat(messages: [ChatMessage(role: .user, text: prompt)]) {
+            if let raw = try? await client.chat(messages: [ChatMessage(role: .user, text: prompt)], subject: atelier.subject) {
                 evaluation = AtelierEngine.parseEvaluationJSON(raw, skillEntry: entry)
             }
         }
@@ -866,14 +904,15 @@ final class AppStore {
             : trimmedBilan
 
         let trainingScore = atelier.evaluation?.indicativeScore
-        let objectif = "Atelier \(atelier.skill.shortLabel) — \(atelier.annale.annee) (\(atelier.annale.auteur))"
+        let objectif = "Atelier \(atelier.subject.shortBadge) \(atelier.skill.shortLabel) — \(atelier.annale.annee) (\(atelier.annale.auteur))"
 
         addSession(
             objectif: objectif,
             competence: atelier.skill.competenceName,
             note: trainingScore,
             bilan: finalBilan,
-            blocTermine: true
+            blocTermine: true,
+            subject: atelier.subject
         )
 
         if !completedAtelierAnnaleCodes.contains(atelier.annale.code) {
@@ -970,26 +1009,26 @@ final class AppStore {
                 digestLines.append("DEVOIRS IMPORTÉS (\(homeworkRecords.count)) :")
                 for h in homeworkRecords.prefix(8) {
                     let g = h.grade.map { String(format: "%.1f/20", $0) } ?? "note non précisée"
-                    digestLines.append("- \(dateHeureFormatter.string(from: h.date)) | \(h.title) | \(g) | \(h.summary)")
+                    digestLines.append("- [\(h.subject.shortBadge)] \(dateHeureFormatter.string(from: h.date)) | \(h.title) | \(g) | \(h.summary)")
                 }
             }
             if !sessions.isEmpty {
                 digestLines.append("SESSIONS 45 MIN (\(sessions.count)) :")
                 for s in sessions.suffix(8) {
                     let g = s.note.map { String(format: "%.1f/20", $0) } ?? "—"
-                    digestLines.append("- \(s.competence) | \(g) | \(s.bilan.prefix(120))")
+                    digestLines.append("- [\(s.subject.shortBadge)] \(s.competence) | \(g) | \(s.bilan.prefix(120))")
                 }
             }
             if !conversations.isEmpty {
                 digestLines.append("ÉCHANGES RÉCENTS (\(conversations.count)) :")
                 for c in conversations.prefix(6) {
-                    digestLines.append("- \(c.title) → \(c.previewText.prefix(120))")
+                    digestLines.append("- [\(c.subject.shortBadge)] \(c.title) → \(c.previewText.prefix(120))")
                 }
             }
 
             let prompt = """
-            Tu es le Coach HLP de Claudia (Terminale, objectif 14-15/20 au bac 2027).
-            Analyse sa progression GLOBALE (macro, multi-devoirs, tendances et causes racines — pas le détail tactique d'une seule copie).
+            Tu es le Coach HLP et Philosophie de Claudia (Terminale, Spécialité HLP coeff. 16 + Philosophie tronc commun coeff. 8, objectif 14-15/20 au bac 2027).
+            Analyse sa progression GLOBALE (macro, multi-devoirs, tendances transversales et causes racines — pas le détail tactique d'une seule copie).
             Réponds UNIQUEMENT par un objet JSON valide avec ces 4 champs texte courts en français (1 à 2 phrases max par champ, ton chaleureux, honnête, sans émoji) :
             {
               "progressWin": "Ce qui progresse réellement ou ses points forts durables",
@@ -1241,26 +1280,32 @@ final class AppStore {
                     history.append(ChatMessage(role: .user, text: "[Direction de ton]\n" + directivesTon.joined(separator: "\n")))
                 }
 
+                let activeSubject = settings.activeSubject
+
                 // Contexte manuel / Prépabac personnalisé si renseigné dans Réglages
-                // (sinon le Prépabac HLP Terminale Hatier est déjà connu via SYS_PROMPT règle 9).
-                let manuel = settings.manuelHLP.trimmingCharacters(in: .whitespacesAndNewlines)
+                // (sinon le Prépabac Hatier exact est déjà connu via SYS_PROMPT / SYS_PROMPT_PHILO).
+                let manuel = (activeSubject == .philo ? settings.manuelPhilo : settings.manuelHLP)
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
                 if !manuel.isEmpty {
+                    let label = activeSubject == .philo ? "Prépabac & manuel Philosophie" : "Prépabac & manuel HLP"
                     history.append(ChatMessage(
                         role: .user,
-                        text: "[Contexte élève — Prépabac & manuel HLP]\nLivre de référence de l'élève : \(manuel). Appuie-toi dessus quand tu parles de son Prépabac ou de son manuel, sans deviner un autre éditeur."
+                        text: "[Contexte élève — \(label)]\nLivre de référence de l'élève : \(manuel). Appuie-toi dessus quand tu parles de son Prépabac ou de son manuel, sans deviner un autre éditeur."
                     ))
                 }
 
-                // Nom du professeur d'HLP renseigné localement dans Réglages (#71) — jamais utilisé en recherche publique.
-                let prof = settings.professeurHLP.trimmingCharacters(in: .whitespacesAndNewlines)
+                // Nom du professeur renseigné localement dans Réglages (#71 / #72) — jamais utilisé en recherche publique.
+                let prof = (activeSubject == .philo ? settings.professeurPhilo : settings.professeurHLP)
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
                 if !prof.isEmpty {
+                    let matiere = activeSubject == .philo ? "de Philosophie (tronc commun)" : "d'HLP"
                     history.append(ChatMessage(
                         role: .user,
-                        text: "[Contexte élève — professeur d'HLP]\nLe professeur d'HLP de l'élève s'appelle : \(prof). Utilise naturellement ce nom (et le bon genre) quand tu évoques son professeur ou les annotations de ses copies."
+                        text: "[Contexte élève — professeur \(matiere)]\nLe professeur \(matiere) de l'élève s'appelle : \(prof). Utilise naturellement ce nom (et le bon genre) quand tu évoques son professeur ou les annotations de ses copies."
                     ))
                 }
 
-                // Mémoire longitudinale (#53) + Radar des 6 compétences HLP (#65, injecté dès qu'il y a des données réelles).
+                // Mémoire longitudinale (#53) + Radar des 6 compétences (#65, injecté dès qu'il y a des données réelles).
                 if let obs = coachObservation {
                     history.append(ChatMessage(
                         role: .user,
@@ -1272,24 +1317,31 @@ final class AppStore {
                     if !radarSummary.isEmpty {
                         history.append(ChatMessage(
                             role: .user,
-                            text: "[Radar de maîtrise HLP — ancres mémorielles]\n\(radarSummary)"
+                            text: "[Radar de maîtrise HLP & Philo — ancres mémorielles]\n\(radarSummary)"
                         ))
                     }
                 }
 
                 // Grounding contextuel : le bloc méthode n'est injecté que quand le
                 // message porte sur la méthode/quiz/épreuve — jamais systématiquement.
-                if let contexte = contexteCoach(pour: apiText) {
-                    history.append(ChatMessage(role: .user, text: "[Contexte de travail — méthode du bac HLP]\n\(contexte)"))
+                if let contexte = contexteCoach(pour: apiText, subject: activeSubject) {
+                    let titre = activeSubject == .philo
+                        ? "[Contexte de travail — méthode du bac Philosophie]"
+                        : "[Contexte de travail — méthode du bac HLP]"
+                    history.append(ChatMessage(role: .user, text: "\(titre)\n\(contexte)"))
                 }
-                // Sommaire exact du Prépabac HLP (Hatier) injecté uniquement si la question porte
-                // sur un thème/auteur du programme, une méthode bac ou le Prépabac (#66).
-                if let prepabacCtx = PrepabacIndex.contextForCoachMessage(apiText, currentTheme: settings.theme) {
+                // Sommaire exact du Prépabac (Hatier) injecté uniquement si la question porte
+                // sur un thème/notion du programme, une méthode bac ou le Prépabac (#66 / #72).
+                if activeSubject == .philo {
+                    if let prepabacCtx = PrepabacPhiloIndex.contextForCoachMessage(apiText, currentNotion: settings.notionPhilo) {
+                        history.append(ChatMessage(role: .user, text: prepabacCtx))
+                    }
+                } else if let prepabacCtx = PrepabacIndex.contextForCoachMessage(apiText, currentTheme: settings.theme) {
                     history.append(ChatMessage(role: .user, text: prepabacCtx))
                 }
                 history.append(ChatMessage(role: .user, text: apiText, estInstruction: instructionSysteme))
 
-                let reply = try await client.chatStream(messages: history) { delta in
+                let reply = try await client.chatStream(messages: history, subject: activeSubject) { delta in
                     await MainActor.run {
                         if let idx = etat.messageIndex, idx < self.chat.count {
                             self.chat[idx].text += delta

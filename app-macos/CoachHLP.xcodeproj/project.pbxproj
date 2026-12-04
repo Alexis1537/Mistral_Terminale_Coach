@@ -13,6 +13,7 @@
 		591574CA06A53A51C481D537 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A046BABBCF89C62ECA07CCD /* Theme.swift */; };
 		A602C6FAD1D8F396716D842C /* Utils.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8460AF968333B70F462D05E6 /* Utils.swift */; };
 		4E2F61BD1F2C337FD126C68E /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7E191DB5FF872C7BCF3058C /* Models.swift */; };
+		7C03AE6E6B727CD9E84D9FAC /* PhiloCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = F172619B26E3E341EC864A90 /* PhiloCatalog.swift */; };
 		4CA7D2B99064D337108C4CE2 /* AnnalesBank.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E173EBB555439890469EB15 /* AnnalesBank.swift */; };
 		8220F8C0FA2724DA85E78C8C /* PrepabacIndex.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD499C623368E547C0852929 /* PrepabacIndex.swift */; };
 		D599FA2BAFB8A70FC265D4D6 /* AtelierEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = C21F8FB5E306F22E7B600D98 /* AtelierEngine.swift */; };
@@ -73,6 +74,7 @@
 		2A046BABBCF89C62ECA07CCD /* Theme.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = Theme.swift; sourceTree = "<group>"; };
 		8460AF968333B70F462D05E6 /* Utils.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = Utils.swift; sourceTree = "<group>"; };
 		A7E191DB5FF872C7BCF3058C /* Models.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = Models.swift; sourceTree = "<group>"; };
+		F172619B26E3E341EC864A90 /* PhiloCatalog.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = PhiloCatalog.swift; sourceTree = "<group>"; };
 		0E173EBB555439890469EB15 /* AnnalesBank.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = AnnalesBank.swift; sourceTree = "<group>"; };
 		DD499C623368E547C0852929 /* PrepabacIndex.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = PrepabacIndex.swift; sourceTree = "<group>"; };
 		C21F8FB5E306F22E7B600D98 /* AtelierEngine.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = AtelierEngine.swift; sourceTree = "<group>"; };
@@ -169,6 +171,7 @@
 				2A046BABBCF89C62ECA07CCD /* Theme.swift */,
 				8460AF968333B70F462D05E6 /* Utils.swift */,
 				A7E191DB5FF872C7BCF3058C /* Models.swift */,
+				F172619B26E3E341EC864A90 /* PhiloCatalog.swift */,
 				0E173EBB555439890469EB15 /* AnnalesBank.swift */,
 				DD499C623368E547C0852929 /* PrepabacIndex.swift */,
 				C21F8FB5E306F22E7B600D98 /* AtelierEngine.swift */,
@@ -347,6 +350,7 @@
 				591574CA06A53A51C481D537 /* Theme.swift in Sources */,
 				A602C6FAD1D8F396716D842C /* Utils.swift in Sources */,
 				4E2F61BD1F2C337FD126C68E /* Models.swift in Sources */,
+				7C03AE6E6B727CD9E84D9FAC /* PhiloCatalog.swift in Sources */,
 				4CA7D2B99064D337108C4CE2 /* AnnalesBank.swift in Sources */,
 				8220F8C0FA2724DA85E78C8C /* PrepabacIndex.swift in Sources */,
 				D599FA2BAFB8A70FC265D4D6 /* AtelierEngine.swift in Sources */,

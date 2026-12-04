@@ -37,10 +37,13 @@ struct HomeBentoView: View {
 
     private var todaySubtitle: String {
         let jour = JOURS[weekday0Based()]
+        let sujetLabel = store.settings.activeSubject == .philo
+            ? "Notion Philo : \(store.settings.notionPhilo)"
+            : "Thème HLP : \(store.settings.theme)"
         if let plan = todayPlan, let label = TYPES[plan.type] {
-            return "\(jour) · Séance \(label) à \(plan.heure) · Thème : \(store.settings.theme)"
+            return "\(jour) · Séance \(label) à \(plan.heure) · \(sujetLabel)"
         }
-        return "\(jour) · Thème : \(store.settings.theme)"
+        return "\(jour) · \(sujetLabel)"
     }
 
     private var completedChecklistCount: Int {
@@ -183,7 +186,7 @@ struct HomeBentoView: View {
                 .font(.title3)
                 .foregroundColor(AppTheme.accentDark)
             VStack(alignment: .leading, spacing: 2) {
-                Text("Bienvenue sur Coach HLP !")
+                Text("Bienvenue sur Coach HLP et Philo !")
                     .font(.subheadline.weight(.bold))
                     .foregroundColor(AppTheme.ink)
                 Text("Touche 2 ou 3 jours dans ton Planning ci-dessous pour régler ton rythme hebdomadaire et activer tes rappels.")
@@ -357,32 +360,40 @@ struct HomeBentoView: View {
         }
     }
 
-    // MARK: - WIDGET 1 : Bac HLP Countdown (déplacé depuis Session)
+    // MARK: - WIDGET 1 : Bac HLP / Bac Philo Countdown
 
     private var bacWidget: some View {
         let isExpanded = store.expandedWidget == .bac
+        let isPhilo = store.settings.activeSubject == .philo
         return VStack(alignment: .leading, spacing: 10) {
-            widgetHeader(title: "Bac HLP", icon: "graduationcap.fill", widget: .bac, darkSurface: true)
+            widgetHeader(
+                title: isPhilo ? "Bac Philo" : "Bac HLP",
+                icon: isPhilo ? "building.columns.fill" : "graduationcap.fill",
+                widget: .bac,
+                darkSurface: true
+            )
 
             if isExpanded {
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     Text("\(joursBac) jours")
                         .displayFont(32, .bold)
                         .foregroundColor(.white)
-                    Text("avant l'épreuve de spécialité HLP (coeff. 16)")
+                    Text(isPhilo
+                         ? "avant l'épreuve de philosophie tronc commun (coeff. 8 · 4 h)"
+                         : "avant l'épreuve de spécialité HLP (coeff. 16 · 4 h)")
                         .font(.subheadline)
                         .foregroundColor(.white.opacity(0.85))
                 }
                 HStack(spacing: 10) {
-                    roadmapChip("Nov → Janv", "Méthode, quiz et maîtrise des notions clés", active: true)
-                    roadmapChip("Févr → Mai", "Brouillons guidés et plans détaillés", active: false)
-                    roadmapChip("Mai → Juin", "Devoirs complets en temps limité", active: false)
+                    roadmapChip("Nov → Janv", isPhilo ? "17 notions, repères et problématisation" : "Méthode, quiz et maîtrise des notions clés", active: true)
+                    roadmapChip("Févr → Mai", isPhilo ? "Plans dialectiques et explications de texte" : "Brouillons guidés et plans détaillés", active: false)
+                    roadmapChip("Mai → Juin", "Devoirs complets en temps limité (4 h)", active: false)
                 }
             } else {
                 Text("J-\(joursBac)")
                     .displayFont(34, .bold)
                     .foregroundColor(.white)
-                Text("Épreuves · Juin 2027")
+                Text(isPhilo ? "Tronc commun · Coeff. 8" : "Spécialité · Coeff. 16")
                     .font(.caption)
                     .foregroundColor(.white.opacity(0.82))
                 Spacer(minLength: 4)
@@ -399,14 +410,16 @@ struct HomeBentoView: View {
         .padding(16)
         .background(
             LinearGradient(
-                colors: [Color(hex: 0x2b1a4a), Color(hex: 0x5b21b6)],
+                colors: isPhilo
+                    ? [Color(hex: 0x1e1b4b), Color(hex: 0x1d4ed8)]
+                    : [Color(hex: 0x2b1a4a), Color(hex: 0x5b21b6)],
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
             )
         )
         .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .shadow(color: Color(hex: 0x2b1a4a).opacity(0.24), radius: 12, y: 5)
-        .modifier(MagneticWidgetModifier(enabled: !isExpanded, glowColor: Color(hex: 0xf472b6)))
+        .shadow(color: (isPhilo ? Color(hex: 0x1e1b4b) : Color(hex: 0x2b1a4a)).opacity(0.24), radius: 12, y: 5)
+        .modifier(MagneticWidgetModifier(enabled: !isExpanded, glowColor: isPhilo ? Color(hex: 0x38bdf8) : Color(hex: 0xf472b6)))
         .modifier(ConditionalCardTapModifier(enabled: !isExpanded) {
             withAnimation(.spring(response: 0.36, dampingFraction: 0.82)) { store.expandedWidget = .bac }
         })
@@ -478,17 +491,39 @@ struct HomeBentoView: View {
 
             if isExpanded {
                 HStack(spacing: 10) {
-                    Text("Thème HLP :")
-                        .font(.caption.weight(.semibold))
-                        .foregroundColor(AppTheme.muted)
-                    Picker("Thème HLP", selection: Binding(
-                        get: { store.settings.theme },
-                        set: { store.settings.theme = $0; store.saveSettings() }
-                    )) {
-                        ForEach(THEMES, id: \.self) { Text($0).tag($0) }
+                    if store.settings.activeSubject == .philo {
+                        Text("Notion Philo :")
+                            .font(.caption.weight(.semibold))
+                            .foregroundColor(AppTheme.muted)
+                        Picker("Notion Philo", selection: Binding(
+                            get: { store.settings.notionPhilo },
+                            set: { newVal in
+                                store.settings.notionPhilo = newVal
+                                store.saveSettings()
+                                store.showToast("Notion Philo enregistrée", subtitle: newVal, icon: "building.columns.fill", style: .accent)
+                            }
+                        )) {
+                            ForEach(NOTIONS_PHILO, id: \.self) { Text($0).tag($0) }
+                        }
+                        .labelsHidden()
+                        .pickerStyle(.menu)
+                    } else {
+                        Text("Thème HLP :")
+                            .font(.caption.weight(.semibold))
+                            .foregroundColor(AppTheme.muted)
+                        Picker("Thème HLP", selection: Binding(
+                            get: { store.settings.theme },
+                            set: { newVal in
+                                store.settings.theme = newVal
+                                store.saveSettings()
+                                store.showToast("Thème HLP enregistré", subtitle: newVal, icon: "book.closed.fill", style: .accent)
+                            }
+                        )) {
+                            ForEach(THEMES, id: \.self) { Text($0).tag($0) }
+                        }
+                        .labelsHidden()
+                        .pickerStyle(.menu)
                     }
-                    .labelsHidden()
-                    .pickerStyle(.menu)
                     Spacer()
                     Button {
                         activerRappels()
@@ -556,34 +591,50 @@ struct HomeBentoView: View {
             widgetHeader(title: "Bloc 45 min", icon: "timer", widget: .session)
 
             if isExpanded {
-                // Sélecteur segmenté clair : Mode Atelier ciblé HLP vs Séance libre (#69)
+                // Switch coulissant style 21st.dev : Atelier ciblé vs Séance libre (#72)
                 HStack(spacing: 10) {
                     Text("Mode :")
                         .font(.caption.weight(.semibold))
                         .foregroundColor(Color(hex: 0x4c3575))
 
-                    Picker("Mode du bloc", selection: Binding<Bool>(
-                        get: { store.activeAtelier != nil },
-                        set: { wantsAtelier in
-                            withAnimation(.spring(response: 0.30, dampingFraction: 0.86)) {
-                                if wantsAtelier {
-                                    if store.activeAtelier == nil {
-                                        store.startTargetedAtelier(openSessionWidget: true)
-                                    }
-                                } else {
-                                    if store.activeAtelier != nil {
-                                        store.dismissActiveAtelier()
+                    let isPhilo = store.settings.activeSubject == .philo
+                    let activeGradient: [Color] = isPhilo
+                        ? [Color(hex: 0x4f46e5), Color(hex: 0x0284c7)]
+                        : [Color(hex: 0x7c3aed), Color(hex: 0xec4899)]
+
+                    SlidingPillSwitch(
+                        options: [
+                            SlidingPillOption(
+                                value: true,
+                                label: isPhilo ? "Atelier ciblé Philo" : "Atelier ciblé HLP",
+                                icon: "sparkles",
+                                gradient: activeGradient
+                            ),
+                            SlidingPillOption(
+                                value: false,
+                                label: "Séance libre",
+                                icon: "timer",
+                                gradient: [Color(hex: 0x6d3fd4), Color(hex: 0x8b5cf6)]
+                            )
+                        ],
+                        selection: Binding<Bool>(
+                            get: { store.activeAtelier != nil },
+                            set: { wantsAtelier in
+                                withAnimation(.spring(response: 0.30, dampingFraction: 0.86)) {
+                                    if wantsAtelier {
+                                        if store.activeAtelier == nil {
+                                            store.startTargetedAtelier(openSessionWidget: true)
+                                        }
+                                    } else {
+                                        if store.activeAtelier != nil {
+                                            store.dismissActiveAtelier()
+                                        }
                                     }
                                 }
                             }
-                        }
-                    )) {
-                        Text("Atelier ciblé HLP").tag(true)
-                        Text("Séance libre").tag(false)
-                    }
-                    .labelsHidden()
-                    .pickerStyle(.segmented)
-                    .frame(maxWidth: 290)
+                        ),
+                        compact: true
+                    )
                     .accessibilityIdentifier("atelierModeToggle")
 
                     Spacer()
@@ -954,15 +1005,16 @@ struct HomeBentoView: View {
                 Image(systemName: "bubble.left.and.bubble.right.fill")
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundColor(AppTheme.accent)
-                HStack(spacing: 4) {
-                    Text("Coach HLP")
+                HStack(spacing: 5) {
+                    Text("Coach HLP et Philo")
                         .displayFont(15, .bold)
                         .foregroundColor(AppTheme.ink)
                         .lineLimit(1)
                     Image(systemName: "sparkles")
                         .font(.system(size: 13, weight: .bold))
-                        .foregroundStyle(LinearGradient(colors: [AppTheme.accent, Color(hex: 0xec4899)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                        .foregroundStyle(LinearGradient(colors: store.settings.activeSubject == .philo ? [Color(hex: 0x4f46e5), Color(hex: 0x0284c7)] : [AppTheme.accent, Color(hex: 0xec4899)], startPoint: .topLeading, endPoint: .bottomTrailing))
                         .accessibilityLabel("Intelligence artificielle")
+                    SubjectBadgePill(subject: store.settings.activeSubject)
                 }
                 Spacer()
                 Button {
@@ -996,7 +1048,12 @@ struct HomeBentoView: View {
                     }
                     quickCoachActionPill("Quiz", icon: "brain.head.profile") {
                         openCoachExpanded()
-                        if let quizPrompt = CHIPS.first(where: { $0.0 == "quiz" })?.1 {
+                        if store.settings.activeSubject == .philo {
+                            store.sendChat(
+                                "Mode quiz Philosophie Tronc commun (notion « \(store.settings.notionPhilo) ») : pose-moi 6 questions courtes une par une (définitions, repères conceptuels, distinctions et auteurs du programme), évalue le fond sans me pénaliser sur la forme, corrige en 2 phrases max et donne mon score à la fin.",
+                                instructionSysteme: true
+                            )
+                        } else if let quizPrompt = CHIPS.first(where: { $0.0 == "quiz" })?.1 {
                             store.sendChat(quizPrompt, instructionSysteme: true)
                         }
                     }
@@ -1041,7 +1098,8 @@ struct HomeBentoView: View {
                                 HStack(spacing: 8) {
                                     Image(systemName: grade != nil ? "doc.text.fill" : "bubble.left.fill")
                                         .font(.caption)
-                                        .foregroundColor(AppTheme.accent)
+                                        .foregroundColor(thread.subject == .philo ? Color(hex: 0x4f46e5) : AppTheme.accent)
+                                    SubjectBadgePill(subject: thread.subject)
                                     Text(thread.title)
                                         .font(.caption.weight(.semibold))
                                         .foregroundColor(AppTheme.ink)
@@ -1555,7 +1613,7 @@ struct HomeBentoView: View {
                     dc.hour = parts[0]
                     dc.minute = parts[1]
                     let content = UNMutableNotificationContent()
-                    content.title = "Coach HLP — c'est l'heure !"
+                    content.title = "Coach HLP et Philo — c'est l'heure !"
                     content.body = "Séance prévue : \(TYPES[plan.type] ?? plan.type) (45 min)."
                     content.sound = .default
                     let trigger = UNCalendarNotificationTrigger(dateMatching: dc, repeats: true)
@@ -1703,13 +1761,14 @@ struct RessourcesHubView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Picker("Section Ressources", selection: $selectedSection) {
-                ForEach(Section.allCases) { sec in
-                    Text(sec.rawValue).tag(sec)
-                }
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
+            SlidingPillSwitch(
+                options: [
+                    SlidingPillOption(value: Section.methode, label: Section.methode.rawValue, icon: "list.bullet.clipboard"),
+                    SlidingPillOption(value: Section.manuels, label: Section.manuels.rawValue, icon: "book.pages"),
+                    SlidingPillOption(value: Section.sources, label: Section.sources.rawValue, icon: "globe.europe.africa")
+                ],
+                selection: $selectedSection
+            )
             .accessibilityIdentifier("ressourcesHubPicker")
 
             switch selectedSection {

@@ -46,7 +46,7 @@ struct RessourcesView: View {
 
             VStack(alignment: .leading, spacing: 10) {
                 Text("Chercher une notion, un auteur, une œuvre, un sujet de bac…").displayFont(17, .bold)
-                TextField("Ex. : Rousseau, Ruy Blas, romantisme, bac HLP 2026…", text: $terme)
+                TextField("Ex. : Kant, Rousseau, liberté, vérité, Ruy Blas, bac philo 2026…", text: $terme)
                     .textFieldStyle(.roundedBorder)
                     .onSubmit { chercher() }
                 Button(loading ? "Recherche…" : "Chercher dans les sources ouvertes") {
@@ -104,19 +104,46 @@ struct RessourcesView: View {
             }
             .card()
 
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 10) {
                 Text("Textes officiels (BO / éduscol) — consultables sans clé").displayFont(17, .bold)
-                if let url = URL(string: "https://www.education.gouv.fr/bo/19/Special8/MENE1921255A.htm") {
-                    Link("Programme HLP terminale — arrêté du 19-7-2019 (NOR MENE1921255A)", destination: url)
+
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 6) {
+                        SubjectBadgePill(subject: .hlp)
+                        Text("Spécialité HLP (Terminale — coeff. 16, 4 h)")
+                            .font(.subheadline.weight(.bold))
+                    }
+                    if let url = URL(string: "https://www.education.gouv.fr/bo/19/Special8/MENE1921255A.htm") {
+                        Link("Programme HLP terminale — arrêté du 19-7-2019 (NOR MENE1921255A)", destination: url)
+                    }
+                    if let url = URL(string: "https://www.education.gouv.fr/bo/2026/Hebdo4/MENE2622659N") {
+                        Link("Épreuve HLP session 2027 — note de service du 11-9-2026 (NOR MENE2622659N)", destination: url)
+                    }
+                    if let url = URL(string: "https://eduscol.education.gouv.fr/5805/programmes-et-ressources-en-humanites-litterature-et-philosophie-voie-g") {
+                        Link("Programmes et ressources HLP — éduscol", destination: url)
+                    }
                 }
-                if let url = URL(string: "https://www.education.gouv.fr/bo/2026/Hebdo4/MENE2622659N") {
-                    Link("Épreuve HLP session 2027 — note de service du 11-9-2026 (NOR MENE2622659N)", destination: url)
+
+                Divider().overlay(AppTheme.line)
+
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 6) {
+                        SubjectBadgePill(subject: .philo)
+                        Text("Philosophie Tronc commun (Terminale voie générale — coeff. 8, 4 h)")
+                            .font(.subheadline.weight(.bold))
+                    }
+                    if let url = URL(string: "https://www.education.gouv.fr/bo/19/Special8/MENE1921238A.htm") {
+                        Link("Programme de philosophie terminale voie générale (17 notions & repères) — arrêté du 19-7-2019 (NOR MENE1921238A)", destination: url)
+                    }
+                    if let url = URL(string: "https://eduscol.education.gouv.fr/1710/programmes-et-ressources-en-philosophie-voie-g") {
+                        Link("Programmes, ressources et repères philosophiques — éduscol", destination: url)
+                    }
                 }
+
+                Divider().overlay(AppTheme.line)
+
                 if let url = URL(string: "https://eduscol.education.gouv.fr/5199/annales-des-epreuves-du-baccalaureat-des-voies-generale-et-technologique") {
-                    Link("Annales officielles du baccalauréat — éduscol", destination: url)
-                }
-                if let url = URL(string: "https://eduscol.education.gouv.fr/5805/programmes-et-ressources-en-humanites-litterature-et-philosophie-voie-g") {
-                    Link("Programmes et ressources HLP — éduscol", destination: url)
+                    Link("Annales officielles du baccalauréat (HLP & Philosophie) — éduscol", destination: url)
                 }
                 Text("Corpus complet et règles de citation : `knowledge/sources-ouvertes-coach-hlp.md` dans le dépôt.")
                     .font(.footnote)

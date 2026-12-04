@@ -2156,4 +2156,130 @@ final class StoreTests: XCTestCase {
         let sent = fake.derniersMessages?.map(\.text).joined(separator: "\n") ?? ""
         XCTAssertTrue(sent.contains("Mme Martin (philosophie)"), "le nom du professeur doit être transmis au contexte privé du Coach")
     }
+
+    func testSommairePrepabacPhiloCompletEtPagesExactes() {
+        XCTAssertEqual(NOTIONS_PHILO.count, 17)
+        XCTAssertEqual(PrepabacPhiloIndex.chapters.count, 17)
+
+        // 51 fiches de cours numérotées 1...51 sans trou
+        let allFiches = PrepabacPhiloIndex.chapters.flatMap(\.fiches)
+        XCTAssertEqual(allFiches.count, 51)
+        XCTAssertEqual(allFiches.map(\.numero), Array(1...51))
+
+        // 20 pages méthodes (3 outils du bac + 10 dissertation + 7 explication de texte)
+        XCTAssertEqual(PrepabacPhiloIndex.outilsBac.count, 3)
+        XCTAssertEqual(PrepabacPhiloIndex.methodesDissertation.count, 10)
+        XCTAssertEqual(PrepabacPhiloIndex.methodesExplication.count, 7)
+
+        // Vérifications ponctuelles des pages exactes du Sommaire photographié
+        let art = PrepabacPhiloIndex.chapter(forNotion: "L'art")
+        XCTAssertEqual(art.numero, 1)
+        XCTAssertEqual(art.pageMemoVisuel, 12)
+        XCTAssertEqual(art.pageExercicesSujets, 20)
+        XCTAssertEqual(art.pageCorriges, 23)
+
+        let devoir = PrepabacPhiloIndex.chapter(forNotion: "Le devoir")
+        XCTAssertEqual(devoir.numero, 4)
+        XCTAssertEqual(devoir.pageMemoVisuel, 64)
+        XCTAssertEqual(devoir.pageExercicesSujets, 72)
+        XCTAssertEqual(devoir.pageCorriges, 76)
+
+        let etat = PrepabacPhiloIndex.chapter(forNotion: "L'État")
+        XCTAssertEqual(etat.numero, 5)
+        XCTAssertEqual(etat.pageMemoVisuel, 82)
+        XCTAssertEqual(etat.pageExercicesSujets, 90)
+        XCTAssertEqual(etat.pageCorriges, 94)
+
+        let liberte = PrepabacPhiloIndex.chapter(forNotion: "La liberté")
+        XCTAssertEqual(liberte.numero, 9)
+        XCTAssertEqual(liberte.pageMemoVisuel, 152)
+        XCTAssertEqual(liberte.pageExercicesSujets, 160)
+        XCTAssertEqual(liberte.pageCorriges, 164)
+
+        let verite = PrepabacPhiloIndex.chapter(forNotion: "La vérité")
+        XCTAssertEqual(verite.numero, 17)
+        XCTAssertEqual(verite.pageMemoVisuel, 290)
+        XCTAssertEqual(verite.pageExercicesSujets, 298)
+        XCTAssertEqual(verite.pageCorriges, 302)
+
+        XCTAssertEqual(PrepabacPhiloIndex.outilsBac.map(\.page), [306, 308, 310])
+    }
+
+    func testAnnalesBacPhiloCouvrentLes17NotionsEtSelectionnentSansRepetition() {
+        XCTAssertGreaterThanOrEqual(ANNALES_BAC_PHILO.count, 20)
+        let coveredNotions = Set(ANNALES_BAC_PHILO.map(\.entree))
+        for notion in NOTIONS_PHILO {
+            XCTAssertTrue(coveredNotions.contains(notion), "Notion manquante dans ANNALES_BAC_PHILO : \(notion)")
+        }
+        let codes = ANNALES_BAC_PHILO.map(\.code)
+        XCTAssertEqual(codes.count, Set(codes).count, "Chaque sujet Philo doit avoir un code unique")
+        XCTAssertTrue(ANNALES_BAC_PHILO.allSatisfy { $0.subject == .philo })
+
+        let first = AnnalesBank.selectFreshPaper(for: .problematisation, subject: .philo, preferredTheme: "La liberté", excluding: [])
+        XCTAssertEqual(first.subject, .philo)
+        XCTAssertEqual(first.entree, "La liberté")
+
+        let second = AnnalesBank.selectFreshPaper(for: .problematisation, subject: .philo, preferredTheme: "La liberté", excluding: [first.code])
+        XCTAssertEqual(second.subject, .philo)
+        XCTAssertNotEqual(second.code, first.code)
+    }
+
+    @MainActor
+    func testModePhiloBasculePromptSystemeProfesseurAtelierEtBalise() async throws {
+        // Décodage tolérant d'anciens réglages sans champs Philo
+        let legacy = Data(#"{"confort":false,"tts":"voxtral","mode":"texte"}"#.utf8)
+        let decoded = try JSONDecoder().decode(Settings.self, from: legacy)
+        XCTAssertEqual(decoded.activeSubject, .hlp)
+        XCTAssertEqual(decoded.professeurPhilo, "")
+        XCTAssertEqual(decoded.manuelPhilo, "")
+        XCTAssertEqual(decoded.notionPhilo, "La vérité")
+
+        let prevOverride = APIMode.override
+        defer { APIMode.override = prevOverride }
+        let fake = FakeCoachAPI()
+        fake.chatReply = "En Philosophie, commence par définir la liberté puis pose la tension avec le déterminisme.\n[ATELIER:problematisation|La liberté]"
+        APIMode.override = fake
+
+        let store = AppStore(defaults: suite)
+        store.settings.mode = "texte"
+        store.settings.professeurHLP = "Mme Littérature"
+        store.settings.professeurPhilo = "M. Socrate"
+        store.switchSubject(to: .philo)
+        XCTAssertEqual(store.settings.activeSubject, .philo)
+        XCTAssertEqual(store.activeToast?.title, "Mode Philo activé")
+
+        // Envoi d'une question en Mode Philo : doit utiliser subject == .philo, professeurPhilo (et pas professeurHLP)
+        store.sendChat("Comment problématiser une dissertation sur la liberté ?")
+        for _ in 0..<40 where store.chatSending {
+            try? await Task.sleep(nanoseconds: 50_000_000)
+        }
+        XCTAssertEqual(fake.dernierSubject, .philo)
+        let sent = fake.derniersMessages?.map(\.text).joined(separator: "\n") ?? ""
+        XCTAssertTrue(sent.contains("M. Socrate"), "le professeur de Philo doit être transmis en Mode Philo")
+        XCTAssertFalse(sent.contains("Mme Littérature"), "le professeur d'HLP ne doit pas polluer le Mode Philo")
+        XCTAssertTrue(sent.contains("p. 152") || sent.contains("p. 306"), "le sommaire Prépabac Philo doit être injecté : \(sent)")
+
+        // Vérification que buildMessages sélectionne SYS_PROMPT_PHILO en Mode Philo
+        let philoMsgs = MistralClient.buildMessages(history: [ChatMessage(role: .user, text: "Test")], subject: .philo)
+        XCTAssertEqual(philoMsgs.first?.content, SYS_PROMPT_PHILO)
+        let hlpMsgs = MistralClient.buildMessages(history: [ChatMessage(role: .user, text: "Test")], subject: .hlp)
+        XCTAssertEqual(hlpMsgs.first?.content, SYS_PROMPT)
+
+        // Parsing de la balise [ATELIER:problematisation|La liberté] en Mode Philo
+        let parsed = separerCorpsEtAtelier(fake.chatReply, defaultSubject: .philo)
+        let suggestion = try XCTUnwrap(parsed.suggestion)
+        XCTAssertEqual(suggestion.subject, .philo)
+        XCTAssertEqual(suggestion.chapter.numero, 9)
+        XCTAssertEqual(suggestion.chapter.pageMemoVisuel, 152)
+
+        // Lancement d'un Atelier Philo
+        let atelier = store.startTargetedAtelier(for: .problematisation, subject: .philo, theme: "La liberté", openSessionWidget: false)
+        XCTAssertEqual(atelier.subject, .philo)
+        XCTAssertEqual(atelier.annale.subject, .philo)
+        XCTAssertEqual(atelier.annale.entree, "La liberté")
+        XCTAssertEqual(atelier.exercisePart.shortLabel(for: .philo), "Plan dialectique")
+        XCTAssertEqual(AtelierExercisePart.essai.shortLabel(for: .philo), "Dissertation")
+        XCTAssertEqual(AtelierExercisePart.interpretation.shortLabel(for: .philo), "Explication")
+        XCTAssertTrue(atelier.prepabacPrompt.contains("p. 152"))
+    }
 }

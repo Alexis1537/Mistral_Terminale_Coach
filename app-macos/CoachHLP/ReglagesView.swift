@@ -10,6 +10,77 @@ struct ReglagesView: View {
     @State private var checking = false
     @State private var testMessage = ""
     @State private var showWipe = false
+    @State private var manuelHLPInput = ""
+    @State private var professeurHLPInput = ""
+    @State private var manuelPhiloInput = ""
+    @State private var professeurPhiloInput = ""
+
+    private static let voxtralVoiceNames: [String: String] = [
+        "voice_592": "Marie",
+        "voice_3141": "Camille",
+        "voice_3137": "Manon",
+        "voice_589": "Léa"
+    ]
+
+    private func saveTeacherHLP() {
+        let trimmed = professeurHLPInput.trimmingCharacters(in: .whitespacesAndNewlines)
+        professeurHLPInput = trimmed
+        store.settings.professeurHLP = trimmed
+        store.saveSettings()
+        if trimmed.isEmpty {
+            store.showToast("Professeur d'HLP effacé", icon: "person.crop.circle.badge.minus", style: .info)
+        } else {
+            store.showToast(
+                "Professeur d'HLP intégré au Coach",
+                subtitle: "Le Coach connaîtra désormais \(trimmed)",
+                icon: "checkmark.seal.fill",
+                style: .success
+            )
+        }
+    }
+
+    private func saveTeacherPhilo() {
+        let trimmed = professeurPhiloInput.trimmingCharacters(in: .whitespacesAndNewlines)
+        professeurPhiloInput = trimmed
+        store.settings.professeurPhilo = trimmed
+        store.saveSettings()
+        if trimmed.isEmpty {
+            store.showToast("Professeur de Philo effacé", icon: "person.crop.circle.badge.minus", style: .info)
+        } else {
+            store.showToast(
+                "Professeur de Philo intégré au Coach",
+                subtitle: "Le Coach connaîtra désormais \(trimmed)",
+                icon: "checkmark.seal.fill",
+                style: .success
+            )
+        }
+    }
+
+    private func saveBookHLP() {
+        let trimmed = manuelHLPInput.trimmingCharacters(in: .whitespacesAndNewlines)
+        manuelHLPInput = trimmed
+        store.settings.manuelHLP = trimmed
+        store.saveSettings()
+        store.showToast(
+            trimmed.isEmpty ? "Prépabac HLP (Hatier) par défaut rétabli" : "Manuel HLP intégré au Coach",
+            subtitle: trimmed.isEmpty ? nil : trimmed,
+            icon: "book.closed.fill",
+            style: .success
+        )
+    }
+
+    private func saveBookPhilo() {
+        let trimmed = manuelPhiloInput.trimmingCharacters(in: .whitespacesAndNewlines)
+        manuelPhiloInput = trimmed
+        store.settings.manuelPhilo = trimmed
+        store.saveSettings()
+        store.showToast(
+            trimmed.isEmpty ? "Prépabac Philo (Hatier) par défaut rétabli" : "Manuel Philo intégré au Coach",
+            subtitle: trimmed.isEmpty ? nil : trimmed,
+            icon: "building.columns.fill",
+            style: .success
+        )
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -23,11 +94,27 @@ struct ReglagesView: View {
                 Text("Confort et voix").font(.system(size: 17, weight: .bold))
                 Toggle("Confort de lecture (police adaptée, texte plus grand et plus espacé)", isOn: Binding(
                     get: { store.settings.confort },
-                    set: { store.settings.confort = $0; store.saveSettings() }
+                    set: {
+                        store.settings.confort = $0
+                        store.saveSettings()
+                        store.showToast(
+                            $0 ? "Confort de lecture activé" : "Confort de lecture désactivé",
+                            icon: "textformat.size",
+                            style: .success
+                        )
+                    }
                 ))
                 Toggle("Animation de récompense en fin de bloc (croquettes du chat)", isOn: Binding(
                     get: { store.settings.animationRecompense },
-                    set: { store.settings.animationRecompense = $0; store.saveSettings() }
+                    set: {
+                        store.settings.animationRecompense = $0
+                        store.saveSettings()
+                        store.showToast(
+                            $0 ? "Récompense de fin de bloc activée" : "Récompense de fin de bloc désactivée",
+                            icon: "sparkles",
+                            style: .success
+                        )
+                    }
                 ))
                 Text("Décoche pour ne plus voir l'animation de fin de bloc (accessibilité).")
                     .font(.footnote).foregroundColor(AppTheme.muted)
@@ -53,7 +140,15 @@ struct ReglagesView: View {
                 if store.settings.tts == "voxtral" {
                     Picker("Voix Voxtral", selection: Binding(
                         get: { store.settings.voxtralVoice },
-                        set: { store.settings.voxtralVoice = $0; store.saveSettings() }
+                        set: {
+                            store.settings.voxtralVoice = $0
+                            store.saveSettings()
+                            store.showToast(
+                                "Voix Voxtral : \(Self.voxtralVoiceNames[$0] ?? $0)",
+                                icon: "waveform.circle.fill",
+                                style: .success
+                            )
+                        }
                     )) {
                         Text("Marie").tag("voice_592")
                         Text("Camille").tag("voice_3141")
@@ -63,14 +158,32 @@ struct ReglagesView: View {
                     .pickerStyle(.menu)
                     Text("Expressivité vocale Voxtral : \(String(format: "%.2f", store.settings.voxtralExpressiveness)) (sobre ↔ très vivante)")
                         .foregroundColor(AppTheme.muted).font(.subheadline)
-                    Slider(value: Binding(
-                        get: { store.settings.voxtralExpressiveness },
-                        set: { store.settings.voxtralExpressiveness = $0; store.saveSettings() }
-                    ), in: 1.0...2.3, step: 0.05)
+                    Slider(
+                        value: Binding(
+                            get: { store.settings.voxtralExpressiveness },
+                            set: { store.settings.voxtralExpressiveness = $0; store.saveSettings() }
+                        ),
+                        in: 1.0...2.3,
+                        step: 0.05,
+                        onEditingChanged: { editing in
+                            if !editing {
+                                store.showToast(
+                                    "Expressivité vocale enregistrée",
+                                    subtitle: String(format: "Niveau %.2f", store.settings.voxtralExpressiveness),
+                                    icon: "slider.horizontal.3",
+                                    style: .success
+                                )
+                            }
+                        }
+                    )
                 } else {
                     Picker("Voix du coach (voix françaises du Mac)", selection: Binding(
                         get: { store.settings.voiceName },
-                        set: { store.settings.voiceName = $0; store.saveSettings() }
+                        set: {
+                            store.settings.voiceName = $0
+                            store.saveSettings()
+                            store.showToast("Voix du Mac enregistrée", subtitle: $0, icon: "speaker.wave.2.fill", style: .success)
+                        }
                     )) {
                         ForEach(store.speech.frenchVoices(), id: \.id) { voice in
                             Text("\(voice.name) (\(voice.language))").tag(voice.name)
@@ -79,26 +192,46 @@ struct ReglagesView: View {
                     .pickerStyle(.menu)
                     Text("Vitesse de la voix : \(String(format: "%.2f", store.settings.rate))")
                         .foregroundColor(AppTheme.muted).font(.subheadline)
-                    Slider(value: Binding(
-                        get: { store.settings.rate },
-                        set: { store.settings.rate = $0; store.saveSettings() }
-                    ), in: 0.8...1.2, step: 0.05)
+                    Slider(
+                        value: Binding(
+                            get: { store.settings.rate },
+                            set: { store.settings.rate = $0; store.saveSettings() }
+                        ),
+                        in: 0.8...1.2,
+                        step: 0.05,
+                        onEditingChanged: { editing in
+                            if !editing {
+                                store.showToast(
+                                    "Vitesse de la voix enregistrée",
+                                    subtitle: String(format: "%.2f×", store.settings.rate),
+                                    icon: "gauge.medium",
+                                    style: .success
+                                )
+                            }
+                        }
+                    )
                 }
                 Divider()
                 Text("Personnalité du coach").foregroundColor(AppTheme.muted).font(.subheadline)
-                Picker("Personnalité du coach", selection: Binding(
-                    get: { store.settings.personality },
-                    set: { newVal in
-                        store.settings.personality = newVal
-                        store.settings.voxtralExpressiveness = newVal.defaultExpressiveness
-                        store.saveSettings()
-                    }
-                )) {
-                    ForEach(CoachPersonality.allCases) { p in
-                        Text(p.label).tag(p)
-                    }
-                }
-                .pickerStyle(.segmented)
+                SlidingPillSwitch(
+                    options: CoachPersonality.allCases.map { p in
+                        SlidingPillOption(value: p, label: p.label)
+                    },
+                    selection: Binding(
+                        get: { store.settings.personality },
+                        set: { newVal in
+                            store.settings.personality = newVal
+                            store.settings.voxtralExpressiveness = newVal.defaultExpressiveness
+                            store.saveSettings()
+                            store.showToast(
+                                "Personnalité : \(newVal.label)",
+                                subtitle: "Appliquée aux prochaines réponses",
+                                icon: "sparkles",
+                                style: .accent
+                            )
+                        }
+                    )
+                )
                 .accessibilityIdentifier("settingsCoachPersonality")
                 Text(store.settings.personality.description)
                     .font(.footnote)
@@ -120,49 +253,118 @@ struct ReglagesView: View {
                     .font(.footnote).foregroundColor(AppTheme.muted)
                 Divider()
                 Text("Mode de conversation par défaut").foregroundColor(AppTheme.muted).font(.subheadline)
-                Picker("Mode", selection: Binding(
-                    get: { store.settings.mode },
-                    set: { store.settings.mode = $0; store.saveSettings() }
-                )) {
-                    Text("Écrire").tag("texte")
-                    Text("Parler").tag("vocal")
-                }
-                .pickerStyle(.segmented)
+                SlidingPillSwitch(
+                    options: [
+                        SlidingPillOption(value: "texte", label: "Écrire", icon: "keyboard"),
+                        SlidingPillOption(value: "vocal", label: "Parler", icon: "waveform")
+                    ],
+                    selection: Binding(
+                        get: { store.settings.mode },
+                        set: {
+                            store.settings.mode = $0
+                            store.saveSettings()
+                            store.showToast(
+                                $0 == "vocal" ? "Mode vocal par défaut activé" : "Mode écrit par défaut activé",
+                                icon: $0 == "vocal" ? "waveform" : "keyboard",
+                                style: .success
+                            )
+                        }
+                    )
+                )
             }
             .card()
 
-            VStack(alignment: .leading, spacing: 10) {
-                Text("Mon Prépabac, mon manuel & mon professeur").font(.system(size: 17, weight: .bold))
-                Text("Par défaut, le coach connaît ton Prépabac HLP Terminale — Cours & entraînement (Hatier). Tu peux préciser ou compléter ici avec ton manuel de classe.")
+            VStack(alignment: .leading, spacing: 14) {
+                Text("Mes Prépabac, manuels & professeurs").font(.system(size: 17, weight: .bold))
+                Text("Le Coach connaît déjà par défaut tes deux Prépabac Hatier (HLP & Philosophie). Indique ici les noms de tes professeurs pour qu'il en parle naturellement. Tout reste uniquement sur ce Mac.")
                     .font(.footnote)
                     .foregroundColor(AppTheme.muted)
-                TextField(
-                    "Prépabac HLP Terminale — Cours & entraînement (Hatier)…",
-                    text: Binding(
-                        get: { store.settings.manuelHLP },
-                        set: { store.settings.manuelHLP = $0; store.saveSettings() }
-                    ),
-                    axis: .vertical
-                )
-                .lineLimit(2...4)
-                .textFieldStyle(.roundedBorder)
-                .accessibilityIdentifier("settingsManuelHLP")
 
-                Divider()
+                // Bloc Spécialité HLP
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 7) {
+                        SubjectBadgePill(subject: .hlp)
+                        Text("Spécialité HLP (coeff. 16)").font(.subheadline.weight(.bold))
+                        Spacer()
+                        if !store.settings.professeurHLP.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                            Label("Intégré : \(store.settings.professeurHLP)", systemImage: "checkmark.circle.fill")
+                                .font(.caption2.weight(.bold))
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 3)
+                                .background(Color(hex: 0xecfdf3))
+                                .foregroundColor(Color(hex: 0x15803d))
+                                .clipShape(Capsule())
+                        }
+                    }
 
-                Text("Nom de mon professeur d'HLP (facultatif)").font(.subheadline.weight(.semibold))
-                Text("Indique le nom de ton professeur (ou de tes professeurs de littérature et de philosophie) pour que le coach en parle naturellement. Cette information reste uniquement sur ce Mac.")
-                    .font(.footnote)
-                    .foregroundColor(AppTheme.muted)
-                TextField(
-                    "ex. : Mme Dupont (littérature), M. Martin (philosophie)…",
-                    text: Binding(
-                        get: { store.settings.professeurHLP },
-                        set: { store.settings.professeurHLP = $0; store.saveSettings() }
-                    )
-                )
-                .textFieldStyle(.roundedBorder)
-                .accessibilityIdentifier("settingsProfesseurHLP")
+                    Text("Professeur(s) d'HLP").font(.caption.weight(.semibold)).foregroundColor(AppTheme.muted)
+                    HStack(spacing: 8) {
+                        TextField("ex. : Mme Dupont (littérature), M. Martin (philo HLP)…", text: $professeurHLPInput)
+                            .textFieldStyle(.roundedBorder)
+                            .onSubmit { saveTeacherHLP() }
+                            .accessibilityIdentifier("settingsProfesseurHLP")
+                        Button("Enregistrer") { saveTeacherHLP() }
+                            .secondaryButton(AppTheme.accent)
+                            .accessibilityIdentifier("saveProfesseurHLPButton")
+                    }
+
+                    Text("Prépabac / manuel HLP (facultatif)").font(.caption.weight(.semibold)).foregroundColor(AppTheme.muted)
+                    HStack(spacing: 8) {
+                        TextField("Prépabac HLP Terminale — Cours & entraînement (Hatier)", text: $manuelHLPInput)
+                            .textFieldStyle(.roundedBorder)
+                            .onSubmit { saveBookHLP() }
+                            .accessibilityIdentifier("settingsManuelHLP")
+                        Button("Enregistrer") { saveBookHLP() }
+                            .secondaryButton(AppTheme.accent)
+                    }
+                }
+                .padding(12)
+                .background(AppTheme.accentSoft.opacity(0.32))
+                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(AppTheme.line, lineWidth: 1))
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+
+                // Bloc Philosophie Tronc commun
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 7) {
+                        SubjectBadgePill(subject: .philo)
+                        Text("Philosophie Tronc commun (coeff. 8)").font(.subheadline.weight(.bold))
+                        Spacer()
+                        if !store.settings.professeurPhilo.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                            Label("Intégré : \(store.settings.professeurPhilo)", systemImage: "checkmark.circle.fill")
+                                .font(.caption2.weight(.bold))
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 3)
+                                .background(Color(hex: 0xecfdf3))
+                                .foregroundColor(Color(hex: 0x15803d))
+                                .clipShape(Capsule())
+                        }
+                    }
+
+                    Text("Professeur de Philosophie (Tronc commun)").font(.caption.weight(.semibold)).foregroundColor(AppTheme.muted)
+                    HStack(spacing: 8) {
+                        TextField("ex. : M. Bernard…", text: $professeurPhiloInput)
+                            .textFieldStyle(.roundedBorder)
+                            .onSubmit { saveTeacherPhilo() }
+                            .accessibilityIdentifier("settingsProfesseurPhilo")
+                        Button("Enregistrer") { saveTeacherPhilo() }
+                            .secondaryButton(Color(hex: 0x4f46e5))
+                            .accessibilityIdentifier("saveProfesseurPhiloButton")
+                    }
+
+                    Text("Prépabac / manuel Philosophie (facultatif)").font(.caption.weight(.semibold)).foregroundColor(AppTheme.muted)
+                    HStack(spacing: 8) {
+                        TextField("Prépabac Philosophie Terminale — Cours & entraînement (Hatier)", text: $manuelPhiloInput)
+                            .textFieldStyle(.roundedBorder)
+                            .onSubmit { saveBookPhilo() }
+                            .accessibilityIdentifier("settingsManuelPhilo")
+                        Button("Enregistrer") { saveBookPhilo() }
+                            .secondaryButton(Color(hex: 0x4f46e5))
+                    }
+                }
+                .padding(12)
+                .background(Color(hex: 0xeef2ff).opacity(0.65))
+                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Color(hex: 0xc7d2fe), lineWidth: 1))
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
             .card()
 
@@ -174,7 +376,11 @@ struct ReglagesView: View {
                     .textFieldStyle(.roundedBorder)
                 Picker("Modèle", selection: Binding(
                     get: { store.settings.model },
-                    set: { store.settings.model = $0; store.saveSettings() }
+                    set: {
+                        store.settings.model = $0
+                        store.saveSettings()
+                        store.showToast("Modèle Mistral sélectionné", subtitle: $0, icon: "cpu", style: .success)
+                    }
                 )) {
                     Text("mistral-large-4-0 — Large 4 (recommandé)").tag("mistral-large-4-0")
                     Text("mistral-large-latest").tag("mistral-large-latest")
@@ -185,7 +391,12 @@ struct ReglagesView: View {
                 Text("OCR des documents (photos, scans, PDF de corrigés)").foregroundColor(AppTheme.muted).font(.subheadline)
                 Picker("OCR", selection: Binding(
                     get: { store.settings.ocr },
-                    set: { store.settings.ocr = $0; store.saveSettings() }
+                    set: {
+                        store.settings.ocr = $0
+                        store.saveSettings()
+                        let label = $0 == "mistral" ? "Mistral OCR" : ($0 == "vision" ? "Vision hors ligne" : "Auto (Mistral + repli Vision)")
+                        store.showToast("Moteur OCR enregistré", subtitle: label, icon: "doc.viewfinder", style: .success)
+                    }
                 )) {
                     Text("Auto : Mistral OCR si clé API, sinon Vision local").tag("auto")
                     Text("Mistral OCR (cloud, mistral-ocr-latest — showcase)").tag("mistral")
@@ -281,7 +492,14 @@ struct ReglagesView: View {
                     "Vérifier automatiquement les mises à jour",
                     isOn: Binding(
                         get: { updater.automaticallyChecksForUpdates },
-                        set: { updater.setAutomaticallyChecks($0) }
+                        set: {
+                            updater.setAutomaticallyChecks($0)
+                            store.showToast(
+                                $0 ? "Mises à jour automatiques activées" : "Mises à jour automatiques désactivées",
+                                icon: "arrow.triangle.2.circlepath",
+                                style: .success
+                            )
+                        }
                     )
                 )
                 Button("Vérifier les mises à jour") {
@@ -310,6 +528,7 @@ struct ReglagesView: View {
                         do {
                             try KeychainHelper.saveGitHubToken(token)
                             githubMessage = "Jeton GitHub enregistré dans le trousseau : \(maskKey(token))"
+                            store.showToast("Jeton GitHub enregistré", subtitle: maskKey(token), icon: "key.fill", style: .success)
                         } catch {
                             githubMessage = "Erreur trousseau : \(error.localizedDescription)"
                         }
@@ -320,6 +539,7 @@ struct ReglagesView: View {
                         KeychainHelper.deleteGitHubToken()
                         githubTokenInput = ""
                         githubMessage = "Jeton GitHub supprimé du trousseau."
+                        store.showToast("Jeton GitHub supprimé", icon: "trash", style: .info)
                     }
                     .secondaryButton()
                 }
@@ -338,6 +558,10 @@ struct ReglagesView: View {
             .card()
         }
         .onAppear {
+            manuelHLPInput = store.settings.manuelHLP
+            professeurHLPInput = store.settings.professeurHLP
+            manuelPhiloInput = store.settings.manuelPhilo
+            professeurPhiloInput = store.settings.professeurPhilo
             if let key = KeychainHelper.load() {
                 apiKeyInput = key
                 keyMessage = "Clé enregistrée localement : \(maskKey(key)) (premiers/derniers caractères seulement)"
@@ -347,6 +571,21 @@ struct ReglagesView: View {
             if let gh = KeychainHelper.loadGitHubToken() {
                 githubTokenInput = gh
                 githubMessage = "Jeton GitHub enregistré : \(maskKey(gh))"
+            }
+        }
+        .onDisappear {
+            // Sauvegarde discrète si Claudia a modifié un champ sans cliquer sur Enregistrer.
+            let mHLP = manuelHLPInput.trimmingCharacters(in: .whitespacesAndNewlines)
+            let pHLP = professeurHLPInput.trimmingCharacters(in: .whitespacesAndNewlines)
+            let mPhilo = manuelPhiloInput.trimmingCharacters(in: .whitespacesAndNewlines)
+            let pPhilo = professeurPhiloInput.trimmingCharacters(in: .whitespacesAndNewlines)
+            if mHLP != store.settings.manuelHLP || pHLP != store.settings.professeurHLP
+                || mPhilo != store.settings.manuelPhilo || pPhilo != store.settings.professeurPhilo {
+                store.settings.manuelHLP = mHLP
+                store.settings.professeurHLP = pHLP
+                store.settings.manuelPhilo = mPhilo
+                store.settings.professeurPhilo = pPhilo
+                store.saveSettings()
             }
         }
         .alert("Tout effacer sur cet appareil ?", isPresented: $showWipe) {

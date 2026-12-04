@@ -410,9 +410,10 @@ struct SkillMasteryProfile: Codable, Equatable {
     }
 }
 
-/// Sujet officiel d'annale du Bac HLP (2022–2026 + sujets zéro éduscol) enrichi pour l'Atelier ciblé (#65).
+/// Sujet officiel d'annale du Bac (HLP 2022–2026 ou Philosophie Tronc commun 2021–2026) enrichi pour l'Atelier ciblé (#65 / #72).
 struct SujetAnnale: Identifiable, Codable, Equatable {
     var code: String
+    var subject: BacSubject
     var annee: String
     var entree: String
     var auteur: String
@@ -424,8 +425,27 @@ struct SujetAnnale: Identifiable, Codable, Equatable {
 
     var id: String { code }
 
+    enum CodingKeys: String, CodingKey {
+        case code, subject, annee, entree, auteur, interp, essai, targetSkills, difficulte, repereLecture
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        code = try c.decode(String.self, forKey: .code)
+        subject = try c.decodeIfPresent(BacSubject.self, forKey: .subject) ?? .hlp
+        annee = try c.decode(String.self, forKey: .annee)
+        entree = try c.decode(String.self, forKey: .entree)
+        auteur = try c.decode(String.self, forKey: .auteur)
+        interp = try c.decode(String.self, forKey: .interp)
+        essai = try c.decode(String.self, forKey: .essai)
+        targetSkills = try c.decodeIfPresent([HLPSkill].self, forKey: .targetSkills) ?? [.problematisation, .profondeurArgumentation]
+        difficulte = try c.decodeIfPresent(Int.self, forKey: .difficulte) ?? 2
+        repereLecture = try c.decodeIfPresent(String.self, forKey: .repereLecture) ?? ""
+    }
+
     init(
         code: String? = nil,
+        subject: BacSubject = .hlp,
         annee: String,
         entree: String,
         auteur: String,
@@ -433,9 +453,10 @@ struct SujetAnnale: Identifiable, Codable, Equatable {
         essai: String,
         targetSkills: [HLPSkill] = [.problematisation, .profondeurArgumentation],
         difficulte: Int = 2,
-        repereLecture: String = "Repère les mots-clés de la question, la tension implicite et deux références précises (littéraire et philosophique)."
+        repereLecture: String = "Repère les mots-clés de la question, la tension implicite et deux références précises."
     ) {
         self.code = code ?? "\(annee)-\(auteur)".lowercased().replacingOccurrences(of: " ", with: "-")
+        self.subject = subject
         self.annee = annee
         self.entree = entree
         self.auteur = auteur
@@ -763,33 +784,42 @@ let ANNALES_BAC_HLP: [SujetAnnale] = [
 /// Alias rétrocompatible utilisé par `PlanningView` et les vues existantes.
 let SUJETS: [SujetAnnale] = ANNALES_BAC_HLP
 
-/// Sélectionneur intelligent d'annales neuves (transfert sans répétition, #65).
+/// Sélectionneur intelligent d'annales neuves (transfert sans répétition, #65 / #72).
 enum AnnalesBank {
-    static func papers(for theme: String) -> [SujetAnnale] {
-        ANNALES_BAC_HLP.filter { $0.entree == theme }
+    static func allPapers(for subject: BacSubject) -> [SujetAnnale] {
+        switch subject {
+        case .hlp: return ANNALES_BAC_HLP
+        case .philo: return ANNALES_BAC_PHILO
+        }
+    }
+
+    static func papers(for theme: String, subject: BacSubject = .hlp) -> [SujetAnnale] {
+        allPapers(for: subject).filter { $0.entree == theme }
     }
 
     static func paper(withCode code: String) -> SujetAnnale? {
-        ANNALES_BAC_HLP.first { $0.code == code }
+        (ANNALES_BAC_HLP + ANNALES_BAC_PHILO).first { $0.code == code }
     }
 
     /// Choisit un sujet **jamais encore travaillé** (ou le plus ancien si tous ont été faits),
-    /// en croisant compétence cible, thème courant et difficulté adaptée à la maîtrise.
+    /// en croisant matière active, compétence cible, thème/notion courant et difficulté adaptée.
     static func selectFreshPaper(
         for skill: HLPSkill,
+        subject: BacSubject = .hlp,
         preferredTheme: String? = nil,
         excluding usedCodes: Set<String> = [],
         preferredDifficulty: Int = 2
     ) -> SujetAnnale {
-        let unused = ANNALES_BAC_HLP.filter { !usedCodes.contains($0.code) }
-        let pool = unused.isEmpty ? ANNALES_BAC_HLP : unused
+        let bank = allPapers(for: subject)
+        let unused = bank.filter { !usedCodes.contains($0.code) }
+        let pool = unused.isEmpty ? bank : unused
 
         func score(_ paper: SujetAnnale) -> Int {
             var s = 0
             if paper.targetSkills.first == skill { s += 30 }
             else if paper.targetSkills.contains(skill) { s += 18 }
             if let theme = preferredTheme, !theme.isEmpty, paper.entree == theme {
-                s += 14
+                s += 40
             }
             let diffDelta = abs(paper.difficulte - preferredDifficulty)
             s += max(0, 8 - diffDelta * 4)
@@ -801,6 +831,6 @@ enum AnnalesBank {
             let sb = score(b)
             if sa != sb { return sa < sb }
             return a.code > b.code
-        } ?? ANNALES_BAC_HLP[0]
+        } ?? bank[0]
     }
 }

@@ -371,6 +371,7 @@ struct CoachView: View {
             .buttonStyle(.plain)
 
             HStack(spacing: 6) {
+                SubjectBadgePill(subject: thread.subject)
                 Text("\(thread.questionCount) question\(thread.questionCount > 1 ? "s" : "") · \(heureString(thread.updatedAt))")
                     .font(.system(size: 10))
                     .foregroundColor(AppTheme.muted)
@@ -476,15 +477,16 @@ struct CoachView: View {
     private var slimHeaderBar: some View {
         HStack(spacing: 10) {
             CatMascotView(size: 34)
-            HStack(spacing: 5) {
-                Text("Coach HLP")
+            HStack(spacing: 6) {
+                Text("Coach HLP et Philo")
                     .displayFont(17, .bold)
                     .foregroundColor(AppTheme.ink)
                 Image(systemName: "sparkles")
                     .font(.system(size: 14, weight: .bold))
-                    .foregroundStyle(LinearGradient(colors: [AppTheme.accent, Color(hex: 0xec4899)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                    .foregroundStyle(LinearGradient(colors: store.settings.activeSubject == .philo ? [Color(hex: 0x4f46e5), Color(hex: 0x0284c7)] : [AppTheme.accent, Color(hex: 0xec4899)], startPoint: .topLeading, endPoint: .bottomTrailing))
                     .help("Propulsé par intelligence artificielle")
                     .accessibilityLabel("Assistant IA")
+                SubjectBadgePill(subject: store.settings.activeSubject)
             }
 
             Spacer()
@@ -706,7 +708,9 @@ struct CoachView: View {
                 Text("On travaille quoi aujourd'hui ?")
                     .displayFont(21, .bold)
                     .foregroundColor(AppTheme.ink)
-                Text("Assistant IA pour ton bac HLP — importe les photos d'un devoir corrigé, pose une question ou lance un quiz.")
+                Text(store.settings.activeSubject == .philo
+                     ? "Mode Philosophie (Tronc commun · coeff. 8) — importe une copie corrigée, pose une question sur une notion ou lance un quiz de repères."
+                     : "Mode Spécialité HLP (coeff. 16) — importe les photos d'un devoir corrigé, pose une question ou lance un quiz.")
                     .font(.subheadline)
                     .foregroundColor(AppTheme.muted)
                     .multilineTextAlignment(.center)
@@ -718,8 +722,13 @@ struct CoachView: View {
                         activeMode = .devoir
                     }
                 }
-                quickStarterChip("Fais-moi un quiz", icon: "brain.head.profile") {
-                    if let quizPrompt = CHIPS.first(where: { $0.0 == "quiz" })?.1 {
+                quickStarterChip(store.settings.activeSubject == .philo ? "Quiz Philo" : "Fais-moi un quiz", icon: "brain.head.profile") {
+                    if store.settings.activeSubject == .philo {
+                        store.sendChat(
+                            "Mode quiz Philosophie Tronc commun (notion « \(store.settings.notionPhilo) ») : pose-moi 6 questions courtes une par une (définitions, repères conceptuels, distinctions et auteurs du programme), évalue le fond sans me pénaliser sur la forme, corrige en 2 phrases max et donne mon score à la fin.",
+                            instructionSysteme: true
+                        )
+                    } else if let quizPrompt = CHIPS.first(where: { $0.0 == "quiz" })?.1 {
                         store.sendChat(quizPrompt, instructionSysteme: true)
                     }
                 }
@@ -987,7 +996,11 @@ struct CoachView: View {
             case .quiz:
                 let prompt: String
                 if trimmed.isEmpty {
-                    prompt = CHIPS.first(where: { $0.0 == "quiz" })?.1 ?? "Fais-moi un quiz HLP en 8 questions courtes, une par une."
+                    if store.settings.activeSubject == .philo {
+                        prompt = "Mode quiz Philosophie Tronc commun (notion « \(store.settings.notionPhilo) ») : pose-moi 6 questions courtes une par une (définitions, repères conceptuels et auteurs du programme), évalue le fond sans me pénaliser sur la forme, corrige en 2 phrases max et donne mon score à la fin."
+                    } else {
+                        prompt = CHIPS.first(where: { $0.0 == "quiz" })?.1 ?? "Fais-moi un quiz HLP en 8 questions courtes, une par une."
+                    }
                 } else {
                     prompt = "Mode quiz sur « \(trimmed) » : pose-moi des questions courtes une par une, évalue le fond sans me pénaliser sur la forme, corrige en 2 phrases max et donne mon score à la fin."
                 }
@@ -1008,7 +1021,8 @@ struct CoachView: View {
                 guard !trimmed.isEmpty else { return }
                 input = ""
                 activeMode = nil
-                store.sendChat("Analyse ce devoir corrigé d'HLP (directement sans introduction, résumé court, points forts, 2–3 priorités et 1 action concrète) :\n\n\(trimmed)")
+                let matiere = store.settings.activeSubject == .philo ? "de Philosophie" : "d'HLP"
+                store.sendChat("Analyse ce devoir corrigé \(matiere) (directement sans introduction, résumé court, points forts, 2–3 priorités et 1 action concrète) :\n\n\(trimmed)")
                 return
             }
         }
@@ -1105,7 +1119,7 @@ struct CoachView: View {
             ? separerCorpsEtChoix(parsedSources.corps)
             : (corps: message.text, choix: [CoachChoiceOption]())
         let parsedAtelier = message.role == .assistant
-            ? separerCorpsEtAtelier(parsedChoices.corps)
+            ? separerCorpsEtAtelier(parsedChoices.corps, defaultSubject: store.settings.activeSubject)
             : (corps: message.text, suggestion: nil as CoachAtelierSuggestion?)
         let displayText = parsedAtelier.corps.isEmpty ? parsedSources.corps : parsedAtelier.corps
         let hasSources = message.role == .assistant && (!message.sources.isEmpty || !parsedSources.sources.isEmpty)
@@ -1180,38 +1194,48 @@ struct CoachView: View {
                 )
                 .frame(maxWidth: message.role == .user ? 560 : 720, alignment: message.role == .user ? .trailing : .leading)
 
-                // Bouton 1-clic de création d'Atelier ciblé 45 min proposé par le Coach (#68)
+                // Bouton 1-clic de création d'Atelier ciblé 45 min proposé par le Coach (#68 / #72)
                 if message.role == .assistant && !isStreamingThis, let suggestion = parsedAtelier.suggestion {
                     Button {
+                        if store.settings.activeSubject != suggestion.subject {
+                            store.settings.activeSubject = suggestion.subject
+                            store.saveSettings()
+                        }
                         store.startTargetedAtelier(
                             for: suggestion.skill,
+                            subject: suggestion.subject,
                             theme: suggestion.theme,
                             openSessionWidget: true
                         )
                         store.showToast(
-                            "Atelier ciblé prêt !",
+                            "Atelier \(suggestion.subject.shortBadge) prêt !",
                             subtitle: "Ch. \(suggestion.chapter.numero) — \(suggestion.chapter.titreLivre) · Prépabac p. \(suggestion.chapter.pageMemoVisuel)",
                             icon: "sparkles",
                             style: .accent
                         )
                     } label: {
                         HStack(spacing: 10) {
-                            Image(systemName: "sparkles")
+                            Image(systemName: suggestion.subject.icon)
                                 .font(.subheadline.weight(.bold))
                                 .foregroundColor(.white)
                                 .frame(width: 32, height: 32)
                                 .background(
                                     LinearGradient(
-                                        colors: [AppTheme.accent, Color(hex: 0x0284c7)],
+                                        colors: suggestion.subject == .philo
+                                            ? [Color(hex: 0x4f46e5), Color(hex: 0x0284c7)]
+                                            : [AppTheme.accent, Color(hex: 0x0284c7)],
                                         startPoint: .topLeading,
                                         endPoint: .bottomTrailing
                                     )
                                 )
                                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("Lancer l'Atelier 45 min : Ch. \(suggestion.chapter.numero) — \(suggestion.chapter.titreLivre)")
-                                    .font(.caption.weight(.bold))
-                                    .foregroundColor(AppTheme.ink)
+                                HStack(spacing: 5) {
+                                    SubjectBadgePill(subject: suggestion.subject)
+                                    Text("Lancer l'Atelier 45 min : Ch. \(suggestion.chapter.numero) — \(suggestion.chapter.titreLivre)")
+                                        .font(.caption.weight(.bold))
+                                        .foregroundColor(AppTheme.ink)
+                                }
                                 Text("Axe : \(suggestion.skill.label) · Prépabac Hatier : Mémo p. \(suggestion.chapter.pageMemoVisuel) · Sujets p. \(suggestion.chapter.pageExercicesSujets)")
                                     .font(.caption2)
                                     .foregroundColor(AppTheme.muted)

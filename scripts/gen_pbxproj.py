@@ -22,6 +22,7 @@ SOURCES = [
     "Theme.swift",
     "Utils.swift",
     "Models.swift",
+    "PhiloCatalog.swift",
     "AnnalesBank.swift",
     "PrepabacIndex.swift",
     "AtelierEngine.swift",

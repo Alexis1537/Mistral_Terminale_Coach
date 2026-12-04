@@ -32,9 +32,10 @@ struct AtelierStudioView: View {
             // 1. En-tête Atelier : compétence ciblée + niveau + format d'exercice + changement de sujet
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
+                    SubjectBadgePill(subject: atelier.subject)
                     Label("Atelier ciblé : \(atelier.skill.label)", systemImage: atelier.skill.icon)
                         .font(.subheadline.weight(.bold))
-                        .foregroundColor(AppTheme.accentDark)
+                        .foregroundColor(atelier.subject == .philo ? Color(hex: 0x3730a3) : AppTheme.accentDark)
                     MasteryLevelBadge(level: entry.level)
                     Spacer()
                     Button {
@@ -68,22 +69,28 @@ struct AtelierStudioView: View {
                     .popPill()
                 }
 
-                // Sélecteur segmenté du type d'exercice travaillé (#69)
+                // Switch coulissant style 21st.dev du type d'exercice travaillé (#72)
                 HStack(spacing: 10) {
                     Text("Exercice :")
                         .font(.caption.weight(.semibold))
                         .foregroundColor(AppTheme.muted)
-                    Picker("Type d'exercice", selection: Binding<AtelierExercisePart>(
-                        get: { atelier.exercisePart },
-                        set: { store.setActiveAtelierExercisePart($0) }
-                    )) {
-                        ForEach(AtelierExercisePart.allCases) { part in
-                            Text(part.shortLabel).tag(part)
-                        }
-                    }
-                    .labelsHidden()
-                    .pickerStyle(.segmented)
-                    .frame(maxWidth: 340)
+                    let pillGrad: [Color] = atelier.subject == .philo
+                        ? [Color(hex: 0x4f46e5), Color(hex: 0x0284c7)]
+                        : [Color(hex: 0x7c3aed), Color(hex: 0xec4899)]
+                    SlidingPillSwitch(
+                        options: AtelierExercisePart.allCases.map { part in
+                            SlidingPillOption(
+                                value: part,
+                                label: part.shortLabel(for: atelier.subject),
+                                gradient: pillGrad
+                            )
+                        },
+                        selection: Binding<AtelierExercisePart>(
+                            get: { atelier.exercisePart },
+                            set: { store.setActiveAtelierExercisePart($0) }
+                        ),
+                        compact: true
+                    )
                     Spacer()
                 }
             }
@@ -187,9 +194,10 @@ struct AtelierStudioView: View {
         }
         .sheet(isPresented: $showAnnalePicker) {
             AnnalePickerSheet(
+                subject: atelier.subject,
                 currentCode: atelier.annale.code,
                 completedCodes: Set(store.completedAtelierAnnaleCodes),
-                preferredTheme: store.settings.theme
+                preferredTheme: atelier.subject == .philo ? store.settings.notionPhilo : store.settings.theme
             ) { chosen in
                 store.swapActiveAtelierAnnale(to: chosen)
                 showAnnalePicker = false
@@ -223,7 +231,7 @@ struct AtelierStudioView: View {
                     Image(systemName: "book.pages.fill")
                         .font(.subheadline)
                         .foregroundColor(Color(hex: 0x0284c7))
-                    Text("Appui Prépabac HLP (Hatier) — facultatif")
+                    Text("Appui \(atelier.subject.defaultPrepabacTitle) — facultatif")
                         .font(.caption.weight(.heavy))
                         .foregroundColor(Color(hex: 0x0369a1))
                     Spacer()
@@ -386,7 +394,9 @@ struct AtelierStudioView: View {
                         Text("Checklist Lecture active (10 min)")
                             .font(.caption.weight(.bold))
                             .foregroundColor(AppTheme.accentDark)
-                        Text("1. Entoure les mots-clés et la tension du sujet · 2. Note ta thèse provisoire en 1 phrase · 3. Choisis 2 références (1 œuvre littéraire + 1 repère philosophique).")
+                        Text(atelier.subject == .philo
+                             ? "1. Définis les termes et la tension du sujet à l'aide d'un repère (p. 310) · 2. Formule ta problématique en 2 phrases · 3. Prépare 3 moments progressifs (thèse, limite/objection, dépassement) + 2 auteurs du programme."
+                             : "1. Entoure les mots-clés et la tension du sujet · 2. Note ta thèse provisoire en 1 phrase · 3. Choisis 2 références (1 œuvre littéraire + 1 repère philosophique).")
                             .font(.caption)
                             .foregroundColor(AppTheme.ink)
                             .fixedSize(horizontal: false, vertical: true)
@@ -618,7 +628,7 @@ struct AtelierStudioView: View {
                 // Comparaison avec le Prépabac (si attaché)
                 if let prepComp = eval.prepabacComparison, !prepComp.isEmpty {
                     VStack(alignment: .leading, spacing: 4) {
-                        Label("Comparaison avec ton Prépabac HLP", systemImage: "book.pages.fill")
+                        Label("Comparaison avec ton \(atelier.subject.defaultPrepabacTitle)", systemImage: "book.pages.fill")
                             .font(.caption.weight(.bold))
                             .foregroundColor(Color(hex: 0x0369a1))
                         Text(prepComp)
@@ -817,7 +827,7 @@ struct SkillMasteryRadarGrid: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Label("Radar des 6 compétences HLP (suivi sur l'année)", systemImage: "scope")
+                Label("Radar des 6 compétences HLP & Philo (suivi sur l'année)", systemImage: "scope")
                     .font(.caption.weight(.heavy))
                     .foregroundColor(AppTheme.accentDark)
                 Spacer()
@@ -866,29 +876,41 @@ struct SkillMasteryRadarGrid: View {
     }
 }
 
-/// Sélecteur de la banque complète des 25 annales officielles Bac HLP (filtrable par thème).
+/// Sélecteur de la banque complète d'annales officielles Bac HLP (25) ou Bac Philosophie (23).
 struct AnnalePickerSheet: View {
+    let subject: BacSubject
     let currentCode: String
     let completedCodes: Set<String>
     let preferredTheme: String
     let onSelect: (SujetAnnale) -> Void
     @Environment(\.dismiss) private var dismiss
 
-    @State private var selectedTheme: String = "Tous les thèmes"
+    @State private var selectedTheme: String = "__ALL__"
+
+    private var allPapers: [SujetAnnale] {
+        AnnalesBank.allPapers(for: subject)
+    }
+
+    private var themeOptions: [String] {
+        subject == .philo ? NOTIONS_PHILO : THEMES
+    }
 
     private var filteredPapers: [SujetAnnale] {
-        if selectedTheme == "Tous les thèmes" {
-            return ANNALES_BAC_HLP
+        if selectedTheme == "__ALL__" {
+            return allPapers
         }
-        return ANNALES_BAC_HLP.filter { $0.entree == selectedTheme }
+        return allPapers.filter { $0.entree == selectedTheme }
     }
 
     var body: some View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 12) {
-                Picker("Thème", selection: $selectedTheme) {
-                    Text("Tous les thèmes (\(ANNALES_BAC_HLP.count))").tag("Tous les thèmes")
-                    ForEach(THEMES, id: \.self) { t in
+                Picker(subject == .philo ? "Notion" : "Thème", selection: $selectedTheme) {
+                    Text(subject == .philo
+                         ? "Toutes les notions (\(allPapers.count))"
+                         : "Tous les thèmes (\(allPapers.count))")
+                        .tag("__ALL__")
+                    ForEach(themeOptions, id: \.self) { t in
                         Text(t).tag(t)
                     }
                 }
@@ -910,8 +932,8 @@ struct AnnalePickerSheet: View {
                                             .font(.caption2.weight(.heavy))
                                             .padding(.horizontal, 7)
                                             .padding(.vertical, 2)
-                                            .background(AppTheme.accentSoft)
-                                            .foregroundColor(AppTheme.accentDark)
+                                            .background(subject == .philo ? Color(hex: 0xe0e7ff) : AppTheme.accentSoft)
+                                            .foregroundColor(subject == .philo ? Color(hex: 0x3730a3) : AppTheme.accentDark)
                                             .clipShape(Capsule())
                                         Text(paper.auteur)
                                             .font(.caption.weight(.bold))
@@ -927,10 +949,10 @@ struct AnnalePickerSheet: View {
                                                 .foregroundColor(Color(hex: 0x15803d))
                                         }
                                     }
-                                    Text("Essai : \(paper.essai)")
+                                    Text("\(subject == .philo ? "Dissertation" : "Essai") : \(paper.essai)")
                                         .font(.caption)
                                         .foregroundColor(AppTheme.ink)
-                                    Text("Interprétation : \(paper.interp)")
+                                    Text("\(subject == .philo ? "Explication de texte" : "Interprétation") : \(paper.interp)")
                                         .font(.caption2)
                                         .foregroundColor(AppTheme.muted)
                                 }
@@ -947,7 +969,9 @@ struct AnnalePickerSheet: View {
                     .padding(.bottom, 16)
                 }
             }
-            .navigationTitle("Banque d'annales officielles Bac HLP")
+            .navigationTitle(subject == .philo
+                             ? "Banque d'annales officielles Bac Philosophie"
+                             : "Banque d'annales officielles Bac HLP")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Fermer") { dismiss() }

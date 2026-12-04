@@ -18,6 +18,7 @@ struct PhotosManuelView: View {
     @State private var isExtracting = false
     @State private var showCamera = false
     @State private var aSupprimer: ManuelExtrait?
+    @State private var sommaireSubject: BacSubject = .hlp
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -25,7 +26,7 @@ struct PhotosManuelView: View {
                 CatMascotView(size: 60)
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Prépabac & manuels").displayFont(19, .bold)
-                    Text("Photographie des pages de ton Prépabac HLP (Hatier : cours, cartes mentales, méthodes clés, exos guidés ou corrigés expliqués) ou de ton manuel : Mistral OCR extrait le texte pour tes Ateliers 45 min et tes échanges avec le Coach.")
+                    Text("Photographie des pages de tes Prépabac Hatier (HLP ou Philosophie Tronc commun : cours, mémos visuels, méthodes clés, sujets ou corrigés) ou de tes manuels : Mistral OCR extrait le texte pour tes Ateliers 45 min et tes échanges avec le Coach.")
                         .font(.footnote)
                         .foregroundColor(AppTheme.muted)
                 }
@@ -40,77 +41,70 @@ struct PhotosManuelView: View {
                 TextField("Prépabac Hatier / manuel…", text: $sourceName)
                     .textFieldStyle(.roundedBorder)
 
-                DisclosureGroup("Sommaire de ton Prépabac HLP (Hatier) — cliquer pour pré-remplir la page") {
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack(spacing: 6) {
-                            ForEach(PrepabacIndex.methodesBac) { m in
-                                Button("Méthode · \(m.labelCourt)") {
-                                    sourceName = "Prépabac Hatier — \(m.labelComplet)"
+                DisclosureGroup("Sommaires exacts de tes Prépabac Hatier (HLP & Philo) — cliquer pour pré-remplir la page") {
+                    VStack(alignment: .leading, spacing: 10) {
+                        SlidingPillSwitch(
+                            options: [
+                                SlidingPillOption(
+                                    value: BacSubject.hlp,
+                                    label: "Prépabac HLP (6 ch.)",
+                                    icon: BacSubject.hlp.icon,
+                                    gradient: [Color(hex: 0x7c3aed), Color(hex: 0xec4899)]
+                                ),
+                                SlidingPillOption(
+                                    value: BacSubject.philo,
+                                    label: "Prépabac Philo (17 notions)",
+                                    icon: BacSubject.philo.icon,
+                                    gradient: [Color(hex: 0x4f46e5), Color(hex: 0x0284c7)]
+                                )
+                            ],
+                            selection: $sommaireSubject,
+                            compact: true
+                        )
+
+                        if sommaireSubject == .hlp {
+                            HStack(spacing: 6) {
+                                ForEach(PrepabacIndex.methodesBac) { m in
+                                    Button("Méthode · \(m.labelCourt)") {
+                                        sourceName = "Prépabac HLP Hatier — \(m.labelComplet)"
+                                    }
+                                    .font(.caption2.weight(.bold))
+                                    .padding(.horizontal, 9)
+                                    .padding(.vertical, 5)
+                                    .background(AppTheme.accentSoft)
+                                    .foregroundColor(AppTheme.accentDark)
+                                    .clipShape(Capsule())
+                                    .buttonStyle(.plain)
                                 }
-                                .font(.caption2.weight(.bold))
-                                .padding(.horizontal, 9)
-                                .padding(.vertical, 5)
-                                .background(AppTheme.accentSoft)
-                                .foregroundColor(AppTheme.accentDark)
-                                .clipShape(Capsule())
-                                .buttonStyle(.plain)
                             }
-                        }
-                        ForEach(PrepabacIndex.chapters) { ch in
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text("Ch. \(ch.numero) — \(ch.titreLivre)")
+                            ForEach(PrepabacIndex.chapters) { ch in
+                                sommaireChapterRow(ch, prefix: "Prépabac HLP Hatier")
+                            }
+                        } else {
+                            // Outils du bac & fiches méthodes Philo (p. 21 → 310)
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text("Les outils du bac & méthodes (Dissertation · Explication de texte)")
                                     .font(.caption.weight(.bold))
-                                    .foregroundColor(AppTheme.ink)
+                                    .foregroundColor(Color(hex: 0x3730a3))
                                 ScrollView(.horizontal, showsIndicators: false) {
                                     HStack(spacing: 5) {
-                                        ForEach(ch.fiches) { fiche in
-                                            Button(fiche.labelCourt) {
-                                                sourceName = "Prépabac Hatier — Ch. \(ch.numero) \(fiche.labelComplet)"
+                                        ForEach(PrepabacPhiloIndex.outilsBac + PrepabacPhiloIndex.methodesDissertation + PrepabacPhiloIndex.methodesExplication) { m in
+                                            Button("\(m.labelCourt) · \(m.titre)") {
+                                                sourceName = "Prépabac Philo Hatier — \(m.labelComplet)"
                                             }
                                             .font(.caption2.weight(.semibold))
                                             .padding(.horizontal, 8)
                                             .padding(.vertical, 4)
-                                            .background(Color.white)
-                                            .foregroundColor(AppTheme.ink)
-                                            .overlay(Capsule().stroke(AppTheme.line, lineWidth: 1))
+                                            .background(Color(hex: 0xe0e7ff))
+                                            .foregroundColor(Color(hex: 0x3730a3))
                                             .clipShape(Capsule())
                                             .buttonStyle(.plain)
-                                            .help(fiche.titre)
                                         }
-                                        Button("Mémo p. \(ch.pageMemoVisuel)") {
-                                            sourceName = "Prépabac Hatier — Ch. \(ch.numero) Mémo visuel (p. \(ch.pageMemoVisuel))"
-                                        }
-                                        .font(.caption2.weight(.bold))
-                                        .padding(.horizontal, 8)
-                                        .padding(.vertical, 4)
-                                        .background(Color(hex: 0xf0f9ff))
-                                        .foregroundColor(Color(hex: 0x0369a1))
-                                        .clipShape(Capsule())
-                                        .buttonStyle(.plain)
-
-                                        Button("Sujets p. \(ch.pageExercicesSujets)") {
-                                            sourceName = "Prépabac Hatier — Ch. \(ch.numero) Exercices & sujets (p. \(ch.pageExercicesSujets))"
-                                        }
-                                        .font(.caption2.weight(.bold))
-                                        .padding(.horizontal, 8)
-                                        .padding(.vertical, 4)
-                                        .background(Color(hex: 0xfdf2f8))
-                                        .foregroundColor(Color(hex: 0xbe185d))
-                                        .clipShape(Capsule())
-                                        .buttonStyle(.plain)
-
-                                        Button("Corrigés p. \(ch.pageCorriges)") {
-                                            sourceName = "Prépabac Hatier — Ch. \(ch.numero) Corrigés (p. \(ch.pageCorriges))"
-                                        }
-                                        .font(.caption2.weight(.bold))
-                                        .padding(.horizontal, 8)
-                                        .padding(.vertical, 4)
-                                        .background(Color(hex: 0xecfdf3))
-                                        .foregroundColor(Color(hex: 0x15803d))
-                                        .clipShape(Capsule())
-                                        .buttonStyle(.plain)
                                     }
                                 }
+                            }
+                            ForEach(PrepabacPhiloIndex.chapters) { ch in
+                                sommaireChapterRow(ch, prefix: "Prépabac Philo Hatier")
                             }
                         }
                     }
@@ -118,6 +112,9 @@ struct PhotosManuelView: View {
                 }
                 .font(.caption.weight(.semibold))
                 .foregroundColor(AppTheme.accentDark)
+                .onAppear {
+                    sommaireSubject = store.settings.activeSubject
+                }
                 HStack(spacing: 10) {
                     PhotosPicker(
                         selection: $pickerItems,
@@ -260,6 +257,64 @@ struct PhotosManuelView: View {
             }
         } message: {
             Text("Le texte extrait sera supprimé de cet appareil.")
+        }
+    }
+
+    private func sommaireChapterRow(_ ch: PrepabacChapter, prefix: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("Ch. \(ch.numero) — \(ch.titreLivre)")
+                .font(.caption.weight(.bold))
+                .foregroundColor(AppTheme.ink)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 5) {
+                    ForEach(ch.fiches) { fiche in
+                        Button(fiche.labelCourt) {
+                            sourceName = "\(prefix) — Ch. \(ch.numero) \(fiche.labelComplet)"
+                        }
+                        .font(.caption2.weight(.semibold))
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(Color.white)
+                        .foregroundColor(AppTheme.ink)
+                        .overlay(Capsule().stroke(AppTheme.line, lineWidth: 1))
+                        .clipShape(Capsule())
+                        .buttonStyle(.plain)
+                        .help(fiche.titre)
+                    }
+                    Button("Mémo p. \(ch.pageMemoVisuel)") {
+                        sourceName = "\(prefix) — Ch. \(ch.numero) Mémo visuel (p. \(ch.pageMemoVisuel))"
+                    }
+                    .font(.caption2.weight(.bold))
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(Color(hex: 0xf0f9ff))
+                    .foregroundColor(Color(hex: 0x0369a1))
+                    .clipShape(Capsule())
+                    .buttonStyle(.plain)
+
+                    Button("Sujets p. \(ch.pageExercicesSujets)") {
+                        sourceName = "\(prefix) — Ch. \(ch.numero) Exercices & sujets (p. \(ch.pageExercicesSujets))"
+                    }
+                    .font(.caption2.weight(.bold))
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(Color(hex: 0xfdf2f8))
+                    .foregroundColor(Color(hex: 0xbe185d))
+                    .clipShape(Capsule())
+                    .buttonStyle(.plain)
+
+                    Button("Corrigés p. \(ch.pageCorriges)") {
+                        sourceName = "\(prefix) — Ch. \(ch.numero) Corrigés (p. \(ch.pageCorriges))"
+                    }
+                    .font(.caption2.weight(.bold))
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(Color(hex: 0xecfdf3))
+                    .foregroundColor(Color(hex: 0x15803d))
+                    .clipShape(Capsule())
+                    .buttonStyle(.plain)
+                }
+            }
         }
     }
 

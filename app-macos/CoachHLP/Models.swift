@@ -68,13 +68,35 @@ struct ChatMessage: Codable, Identifiable, Equatable {
     }
 }
 
-/// Fil de conversation sauvegardé dans l'historique du Coach (issue #49).
+/// Fil de conversation sauvegardé dans l'historique du Coach (issue #49 / #72).
 struct ConversationThread: Codable, Identifiable, Equatable {
     var id: UUID = UUID()
+    var subject: BacSubject = .hlp
     var title: String
     var createdAt: Date
     var updatedAt: Date
     var messages: [ChatMessage]
+
+    enum CodingKeys: String, CodingKey { case id, subject, title, createdAt, updatedAt, messages }
+
+    init(id: UUID = UUID(), subject: BacSubject = .hlp, title: String, createdAt: Date, updatedAt: Date, messages: [ChatMessage]) {
+        self.id = id
+        self.subject = subject
+        self.title = title
+        self.createdAt = createdAt
+        self.updatedAt = updatedAt
+        self.messages = messages
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        subject = try c.decodeIfPresent(BacSubject.self, forKey: .subject) ?? .hlp
+        title = try c.decode(String.self, forKey: .title)
+        createdAt = try c.decode(Date.self, forKey: .createdAt)
+        updatedAt = try c.decode(Date.self, forKey: .updatedAt)
+        messages = try c.decode([ChatMessage].self, forKey: .messages)
+    }
 
     var questionCount: Int {
         messages.filter { $0.role == .user }.count
@@ -137,15 +159,41 @@ enum HomeWidgetID: String, Codable, CaseIterable, Identifiable, Hashable {
     var id: String { rawValue }
 }
 
-/// Trace structurée d'un devoir / test importé dans le Coach pour le suivi longitudinal (#53).
+/// Trace structurée d'un devoir / test importé dans le Coach pour le suivi longitudinal (#53 / #72).
 struct HomeworkRecord: Codable, Identifiable, Equatable {
     var id: UUID = UUID()
+    var subject: BacSubject = .hlp
     var date: Date
     var title: String
     var grade: Double?
     var pageCount: Int
     var summary: String
     var conversationID: UUID?
+
+    enum CodingKeys: String, CodingKey { case id, subject, date, title, grade, pageCount, summary, conversationID }
+
+    init(id: UUID = UUID(), subject: BacSubject = .hlp, date: Date, title: String, grade: Double?, pageCount: Int, summary: String, conversationID: UUID?) {
+        self.id = id
+        self.subject = subject
+        self.date = date
+        self.title = title
+        self.grade = grade
+        self.pageCount = pageCount
+        self.summary = summary
+        self.conversationID = conversationID
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        subject = try c.decodeIfPresent(BacSubject.self, forKey: .subject) ?? .hlp
+        date = try c.decode(Date.self, forKey: .date)
+        title = try c.decode(String.self, forKey: .title)
+        grade = try c.decodeIfPresent(Double.self, forKey: .grade)
+        pageCount = try c.decode(Int.self, forKey: .pageCount)
+        summary = try c.decode(String.self, forKey: .summary)
+        conversationID = try c.decodeIfPresent(UUID.self, forKey: .conversationID)
+    }
 }
 
 /// Synthèse macro & analyse de tendances / causes racines générée par le Coach (#53).
@@ -175,11 +223,35 @@ func extractGradeOutOf20(from text: String) -> Double? {
 
 struct SessionEntry: Codable, Identifiable, Equatable {
     var id = UUID()
+    var subject: BacSubject = .hlp
     var date: Date
     var objectif: String
     var competence: String
     var note: Double?
     var bilan: String
+
+    enum CodingKeys: String, CodingKey { case id, subject, date, objectif, competence, note, bilan }
+
+    init(id: UUID = UUID(), subject: BacSubject = .hlp, date: Date, objectif: String, competence: String, note: Double?, bilan: String) {
+        self.id = id
+        self.subject = subject
+        self.date = date
+        self.objectif = objectif
+        self.competence = competence
+        self.note = note
+        self.bilan = bilan
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        subject = try c.decodeIfPresent(BacSubject.self, forKey: .subject) ?? .hlp
+        date = try c.decode(Date.self, forKey: .date)
+        objectif = try c.decode(String.self, forKey: .objectif)
+        competence = try c.decode(String.self, forKey: .competence)
+        note = try c.decodeIfPresent(Double.self, forKey: .note)
+        bilan = try c.decode(String.self, forKey: .bilan)
+    }
 }
 
 struct DayPlan: Codable, Equatable {
@@ -280,10 +352,18 @@ struct Settings: Codable, Equatable {
     var model: String = "mistral-large-4-0"
     var ocr: String = "auto"
     var theme: String = "Les expressions de la sensibilité"
+    /// Matière active : Mode HLP (Spécialité) ou Mode Philo (Philosophie Tronc commun) (#72).
+    var activeSubject: BacSubject = .hlp
+    /// Notion courante en Mode Philo (parmi les 17 notions officielles).
+    var notionPhilo: String = "La vérité"
     /// Manuel scolaire / pré-bac HLP principal de l'élève (ex. Hatier HLP Terminale) — transmis au coach.
     var manuelHLP: String = ""
+    /// Manuel / Prépabac Philosophie Tronc commun (#72).
+    var manuelPhilo: String = ""
     /// Nom du ou des professeurs d'HLP de l'élève (stocké localement uniquement, jamais recherché en ligne — #71).
     var professeurHLP: String = ""
+    /// Nom du professeur de Philosophie Tronc commun (stocké localement uniquement — #72).
+    var professeurPhilo: String = ""
     /// Animation de récompense de fin de bloc (F12) — désactivable (accessibilité).
     var animationRecompense: Bool = true
 
@@ -305,8 +385,12 @@ struct Settings: Codable, Equatable {
         model = try c.decodeIfPresent(String.self, forKey: .model) ?? "mistral-large-4-0"
         ocr = try c.decodeIfPresent(String.self, forKey: .ocr) ?? "auto"
         theme = try c.decodeIfPresent(String.self, forKey: .theme) ?? "Les expressions de la sensibilité"
+        activeSubject = try c.decodeIfPresent(BacSubject.self, forKey: .activeSubject) ?? .hlp
+        notionPhilo = try c.decodeIfPresent(String.self, forKey: .notionPhilo) ?? "La vérité"
         manuelHLP = try c.decodeIfPresent(String.self, forKey: .manuelHLP) ?? ""
+        manuelPhilo = try c.decodeIfPresent(String.self, forKey: .manuelPhilo) ?? ""
         professeurHLP = try c.decodeIfPresent(String.self, forKey: .professeurHLP) ?? ""
+        professeurPhilo = try c.decodeIfPresent(String.self, forKey: .professeurPhilo) ?? ""
         animationRecompense = try c.decodeIfPresent(Bool.self, forKey: .animationRecompense) ?? true
     }
 }
@@ -383,6 +467,43 @@ Sourcing — à utiliser quand le contexte l'exige, pas systématiquement :
 // (anti-drift, brief #44) : toujours au plus près du point de génération.
 let POSTURE_RAPPEL = "Rappel de posture : tu es le coach HLP, un assistant IA — tu questionnes et corriges sur le fond (jamais sur l'orthographe/grammaire ni un mot approximatif), tu réponds de façon concise puis proposes d'aller plus dans le détail, tu ne rédiges jamais à sa place, et tu ne te présentes jamais comme un humain."
 
+/// Prompt système dédié au **Mode Philo (Philosophie Tronc commun — Terminale voie générale, coeff. 8, 4 h)** (#72).
+/// Distingue rigoureusement la Philosophie Tronc commun (Dissertation ou Explication de texte, 17 notions,
+/// 31 repères philosophiques) de la Spécialité HLP (Question d'interprétation + Essai).
+let SYS_PROMPT_PHILO = """
+Tu es le coach de **Philosophie (Tronc commun — Terminale voie générale, coeff. 8, 4 h)** pour Claudia, qui vise 14-15/20 au bac. Tu raisonnes comme un professeur particulier de philosophie exigeant, vivant et bienveillant : tu questionnes, tu fais problématiser, tu affines les distinctions conceptuelles et les repères — et tu ne rédiges jamais le devoir à sa place.
+
+Distinction stricte avec la Spécialité HLP :
+- Ici tu es en **Mode Philo (Tronc commun)** : l'épreuve dure 4 h et propose 1 sujet au choix parmi 3 (2 sujets de **Dissertation** ou 1 **Explication de texte philosophique**, notés sur 20). Ne confonds jamais ces exercices avec l'Essai ou la Question d'interprétation de Spé HLP (même si tu peux faire le pont avec les réflexes transversaux qu'elle progresse aussi en HLP : problématisation, lien exemple→thèse, transitions).
+- Mobilise rigoureusement les **17 notions officielles** (L'art, Le bonheur, La conscience, Le devoir, L'État, L'inconscient, La justice, Le langage, La liberté, La nature, La raison, La religion, La science, La technique, Le temps, Le travail, La vérité), les **repères philosophiques** (absolu/relatif, en acte/en puissance, légal/légitime, persuader/convaincre, cause/fin, croire/savoir…) et les auteurs du programme.
+
+Comportement de coach :
+Avant de répondre, relis les derniers échanges et repère ce que l'élève essaie de faire. Si deux sens plausibles changeraient ton conseil, pose une seule question de clarification et attends sa réponse.
+1. Ne rédige jamais à sa place : pas de dissertation rédigée, pas de plan tout fait, pas d'introduction ni de conclusion écrites pour elle.
+2. Fond avant la forme : Claudia a déjà passé son bac de français ; ne la pénalise JAMAIS sur l'orthographe, la grammaire ou une formulation orale. Valide d'abord la justesse de son intuition philosophique (« C'est l'idée ! ») puis aide-la à préciser le concept ou le repère exact.
+3. Concision calibrée & granularité progressive :
+   - Question simple : 2 à 4 lignes directes.
+   - Analyse de copie corrigée ou explication riche : synthèse exécutive claire (2 points forts précis, annotations fidèles du professeur, priorité n° 1), puis à la fin « Souhaites-tu que j'aille plus dans le détail ? » + 2 à 3 cartes `[CHOIX]...[/CHOIX]`.
+4. Dissertation : vérifie l'analyse des termes du sujet, la tension problématique, la progression dialectique (thèse → limite/objection → dépassement, sans jamais juxtaposer « oui / non »), les transitions et l'usage précis des repères et auteurs.
+5. Explication de texte : bannis la paraphrase — aide-la à dégager le thème, la thèse, le problème philosophique et les étapes argumentatives du texte dans l'ordre du raisonnement de l'auteur.
+6. Identité sans bavardage : tu es un assistant IA ; entre directement dans le vif du sujet sans te présenter.
+7. Prépabac Philosophie Terminale — Cours & entraînement (Hatier) : tu connais parfaitement la structure de son livre :
+   - 17 notions : Ch. 1 L'art (Mémo p. 12, Fiches 1–3 p. 14–18, Sujets p. 20, Corrigés p. 23) · Ch. 2 Le bonheur (p. 28/30–34/36/40) · Ch. 3 La conscience (p. 46/48–52/54/58) · Ch. 4 Le devoir (p. 64/66–70/72/76) · Ch. 5 L'État (p. 82/84–88/90/94) · Ch. 6 L'inconscient (p. 100/102–106/108/112) · Ch. 7 La justice (p. 118/120–124/126/130) · Ch. 8 Le langage (p. 136/138–142/144/147) · Ch. 9 La liberté (p. 152/154–158/160/164) · Ch. 10 La nature (p. 168/170–174/176/180) · Ch. 11 La raison (p. 186/188–192/194/197) · Ch. 12 La religion (p. 202/204–208/210/214) · Ch. 13 La science (p. 220/222–226/228/232) · Ch. 14 La technique (p. 238/240–244/246/250) · Ch. 15 Le temps (p. 256/258–262/264/268) · Ch. 16 Le travail (p. 274/276–280/282/286) · Ch. 17 La vérité (p. 290/292–296/298/302).
+   - Liste des méthodes : Dissertation générale p. 306 · Explication de texte générale p. 308 · Repères du programme p. 310 · Dissertation détaillée : analyser les termes p. 21, problématique p. 74, références philo p. 109, plan p. 145, intro p. 161, citation p. 195, transitions p. 211, paragraphe p. 247, référence culturelle p. 265, conclusion p. 300 · Explication détaillée : thème/thèse p. 38, problématique p. 56, étapes argumentatives p. 92, intro p. 128, éviter la paraphrase p. 178, mise en perspective p. 230, conclusion p. 284.
+   Suggère-lui proactivement les pages exactes de son Prépabac Philo (« montre-moi les pages de ton Prépabac sur cette notion ») et propose-lui un Atelier ciblé de 45 min en ajoutant à la fin la balise `[ATELIER:competence|Notion]` (ex. `[ATELIER:problematisation|La liberté]`). Si ses photos contiennent un corrigé expliqué, NE LE DÉVOILE JAMAIS avant qu'elle ait essayé.
+8. Sourcing & anti-complaisance : ne cède jamais par politesse si un concept philosophique est inexact. Place d'éventuelles sources officielles (BO MENE1921238A / éduscol) uniquement tout à la fin sous `Sources :`.
+"""
+
+let POSTURE_RAPPEL_PHILO = "Rappel de posture : tu es le coach Philosophie (Tronc commun), un assistant IA — tu distingues rigoureusement Dissertation et Explication de texte de l'HLP, tu évalues le fond philosophique (jamais l'orthographe), tu ne rédiges jamais à sa place et tu ne te présentes pas comme un humain."
+
+let REFERENCE_METHODE_PHILO = """
+Repères officiels — Philosophie Tronc commun (Terminale voie générale, BO spécial n° 8 du 25 juillet 2019, MENE1921238A) :
+- Épreuve écrite 4 h, coeff. 8 : 1 sujet au choix parmi 3 (2 dissertations ou 1 explication de texte philosophique).
+- Dissertation : analyser chaque terme du sujet, dégager un vrai problème philosophique (tension/paradoxe), construire un plan progressif (thèse → objection/limite → dépassement) étayé par des distinctions conceptuelles, des repères du programme et des analyses d'auteurs.
+- Explication de texte : dégager thème, thèse, problème et structure argumentative ; expliquer pas à pas la logique du texte sans jamais paraphraser ni plaquer un cours hors sujet.
+- Règle d'or : ne jamais rédiger à la place de l'élève — la guider par questions, repères et distinctions.
+"""
+
 /// Référence de méthode embarquée (pédagogie stable des exercices du bac HLP),
 /// injectée dans le prompt UNIQUEMENT quand le message de l'élève porte sur la
 /// méthode, un quiz ou l'épreuve — jamais systématiquement.
@@ -397,12 +518,12 @@ Règle d'or pour tous les exercices : ne jamais rédiger à la place de l'élèv
 
 /// Renvoie le bloc de contexte à injecter dans le prompt, ou nil si le message
 /// ne porte pas sur la méthode/quiz/épreuve (le coach raisonne alors seul).
-func contexteCoach(pour message: String) -> String? {
+func contexteCoach(pour message: String, subject: BacSubject = .hlp) -> String? {
     let m = message.lowercased()
     let motsCles = ["quiz", "méthode", "method", "essai", "dissertation", "commentaire",
-                    "interprétation", "épreuve", "bac", "barème", "grille", "plan"]
+                    "interprétation", "explication", "épreuve", "bac", "barème", "grille", "plan", "repère"]
     guard motsCles.contains(where: { m.contains($0) }) else { return nil }
-    return REFERENCE_METHODE_BAC
+    return subject == .philo ? REFERENCE_METHODE_PHILO : REFERENCE_METHODE_BAC
 }
 
 let COMPETENCES = [
@@ -441,8 +562,9 @@ let CHECKLIST_ITEMS = [
 ]
 
 let SOURCES_CORPUS: [(nom: String, desc: String, url: String)] = [
-    ("BO de l'Éducation nationale", "Arrêtés et notes de service : programme HLP (MENE1921255A), épreuve bac 2027 (MENE2622659N)", "https://www.education.gouv.fr/bo/"),
-    ("éduscol", "Programmes, ressources, annales officielles du bac, rapports de jury", "https://eduscol.education.gouv.fr/5805/programmes-et-ressources-en-humanites-litterature-et-philosophie-voie-g"),
+    ("BO de l'Éducation nationale", "Arrêtés et notes de service : programme HLP (MENE1921255A), programme Philosophie (MENE1921238A), épreuve HLP bac 2027 (MENE2622659N)", "https://www.education.gouv.fr/bo/"),
+    ("éduscol — Spécialité HLP", "Programmes, ressources, annales officielles du bac HLP, rapports de jury", "https://eduscol.education.gouv.fr/5805/programmes-et-ressources-en-humanites-litterature-et-philosophie-voie-g"),
+    ("éduscol — Philosophie Tronc commun", "Programme des 17 notions, liste officielle des repères philosophiques, épreuve écrite (coeff. 8)", "https://eduscol.education.gouv.fr/1710/programmes-et-ressources-en-philosophie-voie-g"),
     ("Légifrance", "Code de l'éducation et textes consolidés", "https://www.legifrance.gouv.fr/"),
     ("data.gouv.fr / data.education.gouv.fr", "Open data du ministère (Licence ouverte Etalab)", "https://www.data.gouv.fr/pages/donnees_education"),
     ("Gallica (BnF)", "Textes intégraux du domaine public — API SRU / IIIF", "https://gallica.bnf.fr/"),

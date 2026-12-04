@@ -221,6 +221,26 @@ struct EvidenceLookupService {
             status: .active(fromSession: 2020),
             sessionLabel: "Sujet zéro d'entraînement",
             topics: ["corrigé", "sujet zéro", "sujet 0", "valorisait", "éléments d'évaluation", "annale", "sujet"]
+        ),
+        OfficialSourceDescriptor(
+            id: "bo-philo-programme",
+            canonicalDocumentID: "MENE1921238A",
+            title: "Programme de philosophie — Terminale voie générale (BO spécial n° 8, 25-7-2019, MENE1921238A)",
+            url: URL(string: "https://www.education.gouv.fr/bo/19/Special8/MENE1921238A.htm")!,
+            kind: .officialRule,
+            status: .active(fromSession: 2021),
+            sessionLabel: "Philosophie Tronc commun",
+            topics: ["philosophie", "philo", "tronc commun", "17 notions", "repères", "auteurs", "programme", "dissertation", "explication de texte"]
+        ),
+        OfficialSourceDescriptor(
+            id: "eduscol-philo-hub",
+            canonicalDocumentID: "eduscol-philo-voie-g",
+            title: "Éduscol — Programmes et ressources en philosophie (voie générale)",
+            url: URL(string: "https://eduscol.education.gouv.fr/1710/programmes-et-ressources-en-philosophie-voie-g")!,
+            kind: .officialGuidance,
+            status: .active(fromSession: 2021),
+            sessionLabel: "Philosophie Tronc commun",
+            topics: ["philosophie", "philo", "tronc commun", "repères", "dissertation", "explication de texte", "épreuve", "coefficient", "éduscol"]
         )
     ]
 

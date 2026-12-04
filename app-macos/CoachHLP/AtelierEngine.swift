@@ -8,19 +8,28 @@ enum AtelierExercisePart: String, Codable, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
-    var label: String {
-        switch self {
-        case .essai: return "Essai (2–3 paragraphes)"
-        case .interpretation: return "Interprétation du texte"
-        case .planDetaille: return "Problématique + plan détaillé"
+    var label: String { label(for: .hlp) }
+    var shortLabel: String { shortLabel(for: .hlp) }
+
+    func label(for subject: BacSubject) -> String {
+        switch (subject, self) {
+        case (.hlp, .essai): return "Essai (2–3 paragraphes)"
+        case (.hlp, .interpretation): return "Interprétation du texte"
+        case (.hlp, .planDetaille): return "Problématique + plan détaillé"
+        case (.philo, .essai): return "Dissertation (2–3 paragraphes)"
+        case (.philo, .interpretation): return "Explication de texte"
+        case (.philo, .planDetaille): return "Problématique + plan dialectique"
         }
     }
 
-    var shortLabel: String {
-        switch self {
-        case .essai: return "Essai"
-        case .interpretation: return "Interprétation"
-        case .planDetaille: return "Plan détaillé"
+    func shortLabel(for subject: BacSubject) -> String {
+        switch (subject, self) {
+        case (.hlp, .essai): return "Essai"
+        case (.hlp, .interpretation): return "Interprétation"
+        case (.hlp, .planDetaille): return "Plan détaillé"
+        case (.philo, .essai): return "Dissertation"
+        case (.philo, .interpretation): return "Explication"
+        case (.philo, .planDetaille): return "Plan dialectique"
         }
     }
 
@@ -31,6 +40,9 @@ enum AtelierExercisePart: String, Codable, CaseIterable, Identifiable {
         case .interpretation:
             return annale.interp
         case .planDetaille:
+            if annale.subject == .philo {
+                return "\(annale.essai) — Analyse les termes du sujet, dégage le problème philosophique, construis un plan dialectique en 3 mouvements avec transitions et mobilise 2 repères/auteurs."
+            }
             return "\(annale.essai) — Construis la problématique, le plan détaillé en 2 ou 3 mouvements avec transitions et tes 2 meilleurs exemples."
         }
     }
@@ -61,9 +73,10 @@ struct AtelierEvaluation: Codable, Equatable {
     var evaluatedAt: Date = Date()
 }
 
-/// Séance structurée « Atelier ciblé HLP » intégrée nativement au Bloc 45 min (#65).
+/// Séance structurée « Atelier ciblé » (HLP ou Philosophie Tronc commun) intégrée nativement au Bloc 45 min (#65 / #72).
 struct AtelierSession: Codable, Identifiable, Equatable {
     var id: UUID = UUID()
+    var subject: BacSubject = .hlp
     var createdAt: Date = Date()
     var skill: HLPSkill
     var exercisePart: AtelierExercisePart
@@ -72,7 +85,7 @@ struct AtelierSession: Codable, Identifiable, Equatable {
     /// Synthèse proactive « Rappel → Transfert » : ce qu'elle avait fait/trouvé, ce qui bloquait,
     /// la méthode retenue et pourquoi ce sujet neuf teste un vrai transfert.
     var rappelSummary: String
-    /// Invitation proactive du Coach à photographier la section correspondante de son Prépabac HLP (Hatier).
+    /// Invitation proactive du Coach à photographier la section correspondante de son Prépabac (Hatier).
     var prepabacPrompt: String
     var prepabacAttachment: AtelierPrepabacAttachment?
     /// Feuille de route structurée à partir des pages Prépabac scannées (sans jamais dévoiler un corrigé).
@@ -85,6 +98,68 @@ struct AtelierSession: Codable, Identifiable, Equatable {
     /// Correction & débriefing générés en phase 4.
     var evaluation: AtelierEvaluation?
     var completedAt: Date?
+
+    enum CodingKeys: String, CodingKey {
+        case id, subject, createdAt, skill, exercisePart, annale, memoryAnchor
+        case rappelSummary, prepabacPrompt, prepabacAttachment, structuredLessonGuide
+        case draftText, handwrittenOCRText, handwrittenPageCount, evaluation, completedAt
+    }
+
+    init(
+        id: UUID = UUID(),
+        subject: BacSubject = .hlp,
+        createdAt: Date = Date(),
+        skill: HLPSkill,
+        exercisePart: AtelierExercisePart,
+        annale: SujetAnnale,
+        memoryAnchor: SkillMemoryAnchor? = nil,
+        rappelSummary: String,
+        prepabacPrompt: String,
+        prepabacAttachment: AtelierPrepabacAttachment? = nil,
+        structuredLessonGuide: String? = nil,
+        draftText: String = "",
+        handwrittenOCRText: String = "",
+        handwrittenPageCount: Int = 0,
+        evaluation: AtelierEvaluation? = nil,
+        completedAt: Date? = nil
+    ) {
+        self.id = id
+        self.subject = subject
+        self.createdAt = createdAt
+        self.skill = skill
+        self.exercisePart = exercisePart
+        self.annale = annale
+        self.memoryAnchor = memoryAnchor
+        self.rappelSummary = rappelSummary
+        self.prepabacPrompt = prepabacPrompt
+        self.prepabacAttachment = prepabacAttachment
+        self.structuredLessonGuide = structuredLessonGuide
+        self.draftText = draftText
+        self.handwrittenOCRText = handwrittenOCRText
+        self.handwrittenPageCount = handwrittenPageCount
+        self.evaluation = evaluation
+        self.completedAt = completedAt
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        subject = try c.decodeIfPresent(BacSubject.self, forKey: .subject) ?? .hlp
+        createdAt = try c.decode(Date.self, forKey: .createdAt)
+        skill = try c.decode(HLPSkill.self, forKey: .skill)
+        exercisePart = try c.decode(AtelierExercisePart.self, forKey: .exercisePart)
+        annale = try c.decode(SujetAnnale.self, forKey: .annale)
+        memoryAnchor = try c.decodeIfPresent(SkillMemoryAnchor.self, forKey: .memoryAnchor)
+        rappelSummary = try c.decode(String.self, forKey: .rappelSummary)
+        prepabacPrompt = try c.decode(String.self, forKey: .prepabacPrompt)
+        prepabacAttachment = try c.decodeIfPresent(AtelierPrepabacAttachment.self, forKey: .prepabacAttachment)
+        structuredLessonGuide = try c.decodeIfPresent(String.self, forKey: .structuredLessonGuide)
+        draftText = try c.decodeIfPresent(String.self, forKey: .draftText) ?? ""
+        handwrittenOCRText = try c.decodeIfPresent(String.self, forKey: .handwrittenOCRText) ?? ""
+        handwrittenPageCount = try c.decodeIfPresent(Int.self, forKey: .handwrittenPageCount) ?? 0
+        evaluation = try c.decodeIfPresent(AtelierEvaluation.self, forKey: .evaluation)
+        completedAt = try c.decodeIfPresent(Date.self, forKey: .completedAt)
+    }
 
     var hasSubmission: Bool {
         !draftText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -104,14 +179,24 @@ struct AtelierSession: Codable, Identifiable, Equatable {
         exercisePart.promptQuestion(for: annale)
     }
 
-    /// Recommandation exacte de fiches et numéros de pages dans le Prépabac HLP Hatier (#66).
+    /// Recommandation exacte de fiches et numéros de pages dans le Prépabac Hatier (HLP ou Philosophie — #66 / #72).
     var prepabacRecommendation: PrepabacRecommendation {
-        PrepabacIndex.recommend(
-            forTheme: annale.entree,
-            skill: skill,
-            exercisePart: exercisePart,
-            questionText: "\(annale.auteur) \(activeQuestion)"
-        )
+        switch subject {
+        case .hlp:
+            return PrepabacIndex.recommend(
+                forTheme: annale.entree,
+                skill: skill,
+                exercisePart: exercisePart,
+                questionText: "\(annale.auteur) \(activeQuestion)"
+            )
+        case .philo:
+            return PrepabacPhiloIndex.recommend(
+                forNotion: annale.entree,
+                skill: skill,
+                exercisePart: exercisePart,
+                questionText: "\(annale.auteur) \(activeQuestion)"
+            )
+        }
     }
 }
 
@@ -119,9 +204,9 @@ struct AtelierSession: Codable, Identifiable, Equatable {
 enum AtelierEngine {
     static let defaultPrepabacTitle = "Prépabac HLP Terminale — Cours & entraînement (Hatier)"
 
-    static func effectiveBookTitle(manuelHLP: String) -> String {
+    static func effectiveBookTitle(manuelHLP: String, subject: BacSubject = .hlp) -> String {
         let trimmed = manuelHLP.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? defaultPrepabacTitle : trimmed
+        return trimmed.isEmpty ? subject.defaultPrepabacTitle : trimmed
     }
 
     /// Détecte automatiquement si des pages scannées du Prépabac contiennent un corrigé expliqué
@@ -149,9 +234,10 @@ enum AtelierEngine {
         }
     }
 
-    /// Construit une proposition « Rappel → Transfert » prête immédiatement (hors ligne ou enrichie ensuite).
+    /// Construit une proposition « Rappel → Transfert » prête immédiatement (HLP ou Philosophie Tronc commun).
     static func buildProposal(
         profile: SkillMasteryProfile,
+        subject: BacSubject = .hlp,
         requestedSkill: HLPSkill? = nil,
         preferredTheme: String? = nil,
         completedAnnaleCodes: Set<String> = [],
@@ -161,6 +247,7 @@ enum AtelierEngine {
         let entry = profile.entry(for: skill)
         let annale = AnnalesBank.selectFreshPaper(
             for: skill,
+            subject: subject,
             preferredTheme: preferredTheme,
             excluding: completedAnnaleCodes,
             preferredDifficulty: entry.level.recommendedDifficulty
@@ -172,30 +259,37 @@ enum AtelierEngine {
         if let anchor {
             rappel = """
             Rappel de ton travail précédent (« \(anchor.sourceTitle) ») : \(anchor.whatWorked) Ce qui t'avait freinée : \(anchor.whatSlipped). Méthode retenue : \(anchor.agreedMethod)
-            Nouveau terrain (transfert) : on applique exactement cette méthode sur un sujet officiel neuf (\(annale.annee) — \(annale.auteur)), sans jamais refaire la même copie.
+            Nouveau terrain (\(subject.fullTitle)) : on applique exactement cette méthode sur un sujet officiel neuf (\(annale.annee) — \(annale.auteur)), sans jamais refaire la même copie.
             """
         } else {
             rappel = """
-            Axe ciblé : \(skill.label). Méthode clé : \(SkillMasteryProfile.defaultMethodFor(skill: skill))
+            Axe ciblé (\(subject.shortBadge)) : \(skill.label). Méthode clé : \(SkillMasteryProfile.defaultMethodFor(skill: skill))
             Nouveau terrain (transfert) : on s'entraîne directement sur une annale officielle neuve (\(annale.annee) — \(annale.auteur)) pour ancrer ce réflexe jusqu'au bac.
             """
         }
 
-        let rec = PrepabacIndex.recommend(
-            forTheme: annale.entree,
-            skill: skill,
-            exercisePart: part,
-            questionText: "\(annale.auteur) \(part.promptQuestion(for: annale))"
-        )
-        let prepabacPrompt = rec.atelierPromptText
+        let rec: PrepabacRecommendation = subject == .philo
+            ? PrepabacPhiloIndex.recommend(
+                forNotion: annale.entree,
+                skill: skill,
+                exercisePart: part,
+                questionText: "\(annale.auteur) \(part.promptQuestion(for: annale))"
+            )
+            : PrepabacIndex.recommend(
+                forTheme: annale.entree,
+                skill: skill,
+                exercisePart: part,
+                questionText: "\(annale.auteur) \(part.promptQuestion(for: annale))"
+            )
 
         return AtelierSession(
+            subject: subject,
             skill: skill,
             exercisePart: part,
             annale: annale,
             memoryAnchor: anchor,
             rappelSummary: rappel,
-            prepabacPrompt: prepabacPrompt
+            prepabacPrompt: rec.atelierPromptText
         )
     }
 
@@ -228,10 +322,14 @@ enum AtelierEngine {
     /// Prompt envoyé à Mistral en Phase 4 pour noter la production d'entraînement (/20 indicatif)
     /// et rédiger un débriefing pas à pas bienveillant et exigeant sur le fond.
     static func buildMarkingPrompt(session: AtelierSession) -> String {
+        let subjectContext = session.subject == .philo
+            ? "Matière : Philosophie Tronc commun (coeff. 8) — barème Dissertation / Explication de texte + repères philosophiques."
+            : "Matière : Spécialité HLP (coeff. 16) — barème Question d'interprétation / Essai."
         var contextBlocks: [String] = [
+            subjectContext,
             "Compétence ciblée : \(session.skill.label) (\(session.skill.description))",
-            "Sujet officiel : \(session.annale.annee) — \(session.annale.auteur) (Thème : \(session.annale.entree))",
-            "Exercice demandé : \(session.exercisePart.label) — \(session.activeQuestion)"
+            "Sujet officiel : \(session.annale.annee) — \(session.annale.auteur) (\(session.subject == .philo ? "Notion" : "Thème") : \(session.annale.entree))",
+            "Exercice demandé : \(session.exercisePart.label(for: session.subject)) — \(session.activeQuestion)"
         ]
         if let anchor = session.memoryAnchor {
             contextBlocks.append("Ancre mémorielle précédente (« \(anchor.sourceTitle) ») : point faible antérieur = \(anchor.whatSlipped) ; méthode convenue = \(anchor.agreedMethod)")

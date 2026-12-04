@@ -59,12 +59,32 @@ struct MethodeView: View {
             .card()
 
             VStack(alignment: .leading, spacing: 8) {
-                Text("Grille officielle d'évaluation HLP (méthode)").font(.system(size: 17, weight: .bold))
+                HStack(spacing: 8) {
+                    SubjectBadgePill(subject: .hlp)
+                    Text("Grille officielle d'évaluation — Spécialité HLP (coeff. 16 · 4 h)").font(.system(size: 17, weight: .bold))
+                }
                 Text("Interprétation (10 pts) : comprendre et élucider le sens du texte (ses éléments significatifs) ; réponse précise à la question posée, justifiée par le texte ; organisation claire (intro qui articule la question au texte, développement progressif, conclusion qui répond).")
                     .font(.footnote)
                 Text("Essai / question de réflexion (10 pts) : prise de position personnelle ; thèse défendue et argumentée ; appui sur le texte + illustrations ; organisation claire et progressive, conclusion avec réponse précise et enjeux.")
                     .font(.footnote)
                 Text("Valorisé : précision de la lecture et de la langue · citations pertinentes et analysées · jamais de paraphrase : identifier les procédés (figures, vocabulaire, effets de langue, connecteurs logiques, modalisation, temps) au service du sens ; en philosophie, enchaînement logique des arguments, sens des termes, analyse conceptuelle.")
+                    .font(.footnote)
+                    .foregroundColor(AppTheme.muted)
+            }
+            .card()
+
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 8) {
+                    SubjectBadgePill(subject: .philo)
+                    Text("Grille officielle — Philosophie Tronc commun (coeff. 8 · 4 h)").font(.system(size: 17, weight: .bold))
+                }
+                Text("1 sujet au choix parmi 3 (noté sur 20) : 2 sujets de dissertation OU 1 explication de texte philosophique, portant sur les 17 notions du programme (BO spécial n° 8, NOR MENE1921238A).")
+                    .font(.footnote)
+                Text("Dissertation (Prépabac Philo p. 306) : analyser chaque terme et présupposé du sujet ; dégager un vrai problème philosophique (tension/paradoxe) ; bâtir un plan progressif en 3 temps (thèse → limite / objection → dépassement) relié par des transitions explicites et étayé par des auteurs et exemples analysés.")
+                    .font(.footnote)
+                Text("Explication de texte (Prépabac Philo p. 308) : dégager thème, thèse, problème et étapes argumentatives ; expliquer linéairement ou par mouvements la logique interne du texte, sans jamais paraphraser ni plaquer un cours extérieur.")
+                    .font(.footnote)
+                Text("Repères du programme (Prépabac Philo p. 310) : mobiliser des distinctions conceptuelles précises (absolu/relatif, légal/légitime, en acte/en puissance, persuader/convaincre, cause/fin, croire/savoir…) pour faire progresser la réflexion.")
                     .font(.footnote)
                     .foregroundColor(AppTheme.muted)
             }

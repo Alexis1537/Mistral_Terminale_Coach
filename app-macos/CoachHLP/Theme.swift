@@ -480,6 +480,140 @@ struct ToastBannerView: View {
     }
 }
 
+/// Switch coulissant animé style 21st.dev (piste douce + pilule dégradée qui glisse via `matchedGeometryEffect`,
+/// texte 100 % net sans scale/3D, curseur pointeur au survol macOS — #72).
+struct SlidingPillOption<Value: Hashable>: Identifiable {
+    let value: Value
+    let label: String
+    let icon: String?
+    let gradient: [Color]
+
+    var id: Value { value }
+
+    init(
+        value: Value,
+        label: String,
+        icon: String? = nil,
+        gradient: [Color] = [AppTheme.accent, Color(hex: 0xec4899)]
+    ) {
+        self.value = value
+        self.label = label
+        self.icon = icon
+        self.gradient = gradient
+    }
+}
+
+struct SlidingPillSwitch<Value: Hashable>: View {
+    let options: [SlidingPillOption<Value>]
+    @Binding var selection: Value
+    var compact: Bool = false
+    var onSelect: ((Value) -> Void)? = nil
+
+    @Namespace private var thumbNamespace
+    @State private var hoveredValue: Value? = nil
+
+    var body: some View {
+        HStack(spacing: 3) {
+            ForEach(options) { option in
+                let isSelected = selection == option.value
+                let isHovered = hoveredValue == option.value
+                Button {
+                    guard selection != option.value else { return }
+                    withAnimation(.spring(response: 0.30, dampingFraction: 0.78)) {
+                        selection = option.value
+                    }
+                    onSelect?(option.value)
+                } label: {
+                    HStack(spacing: compact ? 5 : 6) {
+                        if let icon = option.icon {
+                            Image(systemName: icon)
+                                .font(.system(size: compact ? 11 : 12, weight: .bold))
+                        }
+                        Text(option.label)
+                            .font(.system(size: compact ? 12 : 12.5, weight: isSelected ? .bold : .semibold))
+                            .lineLimit(1)
+                    }
+                    .foregroundColor(isSelected ? .white : (isHovered ? AppTheme.ink : AppTheme.ink.opacity(0.68)))
+                    .padding(.horizontal, compact ? 11 : 13)
+                    .padding(.vertical, compact ? 5.5 : 7)
+                    .background {
+                        if isSelected {
+                            Capsule()
+                                .fill(
+                                    LinearGradient(
+                                        colors: option.gradient,
+                                        startPoint: .topLeading,
+                                        endPoint: .bottomTrailing
+                                    )
+                                )
+                                .overlay(
+                                    Capsule()
+                                        .strokeBorder(Color.white.opacity(0.28), lineWidth: 1)
+                                )
+                                .shadow(color: (option.gradient.first ?? AppTheme.accent).opacity(0.32), radius: 7, y: 2)
+                                .matchedGeometryEffect(id: "slidingPillThumb", in: thumbNamespace)
+                        } else if isHovered {
+                            Capsule()
+                                .fill(Color.white.opacity(0.65))
+                        }
+                    }
+                    .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                #if os(macOS)
+                .onHover { hovering in
+                    if hovering {
+                        if hoveredValue != option.value {
+                            hoveredValue = option.value
+                            NSCursor.pointingHand.push()
+                        }
+                    } else if hoveredValue == option.value {
+                        hoveredValue = nil
+                        NSCursor.pop()
+                    }
+                }
+                .onDisappear {
+                    if hoveredValue == option.value {
+                        hoveredValue = nil
+                        NSCursor.pop()
+                    }
+                }
+                #endif
+            }
+        }
+        .padding(3.5)
+        .background(
+            Capsule()
+                .fill(Color.white.opacity(0.86))
+                .overlay(
+                    Capsule()
+                        .fill(AppTheme.accentSoft.opacity(0.42))
+                )
+        )
+        .overlay(
+            Capsule()
+                .strokeBorder(AppTheme.accent.opacity(0.20), lineWidth: 1)
+        )
+        .shadow(color: AppTheme.accentDark.opacity(0.08), radius: 6, y: 2)
+        .fixedSize(horizontal: true, vertical: false)
+    }
+}
+
+/// Pastille compacte de matière (`HLP` violet / `Philo` indigo-bleu) pour identifier chaque élément (#72).
+struct SubjectBadgePill: View {
+    let subject: BacSubject
+
+    var body: some View {
+        Text(subject.shortBadge)
+            .font(.system(size: 9.5, weight: .heavy))
+            .padding(.horizontal, 6.5)
+            .padding(.vertical, 2)
+            .background(subject == .philo ? Color(hex: 0xe0e7ff) : AppTheme.accentSoft)
+            .foregroundColor(subject == .philo ? Color(hex: 0x3730a3) : AppTheme.accentDark)
+            .clipShape(Capsule())
+    }
+}
+
 extension View {
     func primaryButton(_ color: Color = AppTheme.accent, dark: Color = AppTheme.accentDark) -> some View {
         buttonStyle(PrimaryButtonStyle(color: color, dark: dark))
