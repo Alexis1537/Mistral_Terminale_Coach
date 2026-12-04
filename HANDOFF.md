@@ -183,3 +183,11 @@ Shipped on **`main`**, Developer ID signed, Apple-notarized (`Accepted`, id `038
 - **Separate HLP & Philo teacher settings + animated confirmation toasts (`ReglagesView.swift`).**
   - Added distinct HLP and Philosophie book + teacher cards with explicit **Enregistrer** buttons, inline emerald **Intégré** badges, and animated floating toast confirmations on every setting change across Réglages.
 - **Automated Verification (`v1.3.0`).** `python3 scripts/gen_pbxproj.py` + `python3 scripts/check_static.py` (`RESULTAT: OK`, 37 Swift files, 119 UUIDs, 0 secrets); `xcodebuild test` (`CoachHLPTests` on macOS): **113 executed, 1 skipped, 0 failures (`** TEST SUCCEEDED **`)**.
+
+## Update, 4 December 2026 (afternoon) — `v1.3.1` (build 21): Full Subject-Scoped Dashboard Widgets (`#73`)
+
+Shipped on **`main`**, Developer ID signed, Apple-notarized (`Accepted`, id `596bfb9d-7772-43b9-a27b-cbc2725cbcd4`), stapled, Gatekeeper-verified (`Notarized Developer ID`), and published with an EdDSA-signed Sparkle `appcast.xml` at `https://github.com/Alexis1537/Mistral_Terminale_Coach/releases/tag/v1.3.1`.
+
+- **Subject-scoped store & persistence (`Store.swift`, `#73`).** Scoped `schoolGrades`, `practiceGrades`, `schoolAverage`, `practiceAverage`, `allProgressionGrades`, `activeConversations`, `activeSessions`, and `activeHomeworkRecords` to `settings.activeSubject` (`.hlp` vs `.philo`), and split `coachObservations` and `activeAteliers` per subject (with automatic legacy migration from single `coachObservation` / `activeAtelier`).
+- **Synchronized Mode HLP / Mode Philo dashboard & views (`HomeBentoView.swift`, `CoachView.swift`, `CarnetView.swift`).** Switching the top-bar `Mode HLP` / `Mode Philo` toggle now updates Progression marks/curves, Observation, Coach recent threads & history filter, Bloc 45 min active Atelier, and the Carnet de bord in unison (with an optional "Tout" / "Toutes les matières" view in History and Carnet).
+- **Automated Verification (`v1.3.1`).** `python3 scripts/check_static.py` (`RESULTAT: OK`, 37 Swift files, 0 secrets); `xcodebuild test` (`CoachHLPTests` on macOS): **114 executed, 1 skipped, 0 failures (`** TEST SUCCEEDED **`)**.

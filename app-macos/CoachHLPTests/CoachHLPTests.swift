@@ -2282,4 +2282,78 @@ final class StoreTests: XCTestCase {
         XCTAssertEqual(AtelierExercisePart.interpretation.shortLabel(for: .philo), "Explication")
         XCTAssertTrue(atelier.prepabacPrompt.contains("p. 152"))
     }
+
+    @MainActor
+    func testBasculerModeFiltreNotesObservationsConversationsEtAteliersParMatiere() async {
+        let store = AppStore(defaults: suite)
+        store.settings.mode = "texte"
+
+        // Données HLP : 1 copie lycée (11/20), 1 séance quiz (13/20), 1 atelier HLP avec brouillon
+        store.recordHomework(HomeworkRecord(
+            subject: .hlp,
+            date: Date(),
+            title: "Devoir HLP sensibilité",
+            grade: 11.0,
+            pageCount: 2,
+            summary: "Bonnes références littéraires",
+            conversationID: nil
+        ))
+        store.addSession(objectif: "Plan HLP", competence: "Problématique", note: 13.0, bilan: "Bon progrès", subject: .hlp)
+        _ = store.startTargetedAtelier(for: .problematisation, subject: .hlp, theme: "Histoire et violence", openSessionWidget: false)
+        store.updateActiveAtelierDraft("Brouillon HLP en cours")
+        await store.refreshCoachObservation(for: .hlp)
+
+        XCTAssertEqual(store.schoolGrades.count, 1)
+        XCTAssertEqual(store.schoolAverage ?? -1, 11.0, accuracy: 0.001)
+        XCTAssertEqual(store.practiceGrades.count, 1)
+        XCTAssertEqual(store.practiceAverage ?? -1, 13.0, accuracy: 0.001)
+        XCTAssertNotNil(store.coachObservation)
+        XCTAssertEqual(store.activeAtelier?.subject, .hlp)
+        XCTAssertEqual(store.activeAtelier?.draftText, "Brouillon HLP en cours")
+
+        // Bascule en Mode Philo : AUCUNE note HLP, aucune observation HLP, aucun atelier HLP ne doivent fuiter !
+        store.switchSubject(to: .philo)
+        XCTAssertTrue(store.schoolGrades.isEmpty, "Mode Philo ne doit pas afficher les notes lycée HLP")
+        XCTAssertNil(store.schoolAverage)
+        XCTAssertTrue(store.practiceGrades.isEmpty, "Mode Philo ne doit pas afficher les quiz HLP")
+        XCTAssertNil(store.practiceAverage)
+        XCTAssertNil(store.coachObservation, "Mode Philo vierge ne doit pas afficher l'observation HLP")
+        XCTAssertNil(store.activeAtelier, "Mode Philo vierge ne doit pas afficher l'atelier HLP")
+
+        // Ajout de données Philo : 1 copie lycée (14.5/20), 1 séance quiz (15/20), 1 atelier Philo indépendant
+        store.recordHomework(HomeworkRecord(
+            subject: .philo,
+            date: Date(),
+            title: "Dissertation liberté",
+            grade: 14.5,
+            pageCount: 4,
+            summary: "Bonne tension conceptuelle",
+            conversationID: nil
+        ))
+        store.addSession(objectif: "Plan dialectique", competence: "Plan", note: 15.0, bilan: "Repères précis", subject: .philo)
+        _ = store.startTargetedAtelier(for: .transitions, subject: .philo, theme: "La vérité", openSessionWidget: false)
+        store.updateActiveAtelierDraft("Brouillon Philo en cours")
+        await store.refreshCoachObservation(for: .philo)
+
+        XCTAssertEqual(store.schoolGrades.count, 1)
+        XCTAssertEqual(store.schoolAverage ?? -1, 14.5, accuracy: 0.001)
+        XCTAssertEqual(store.practiceAverage ?? -1, 15.0, accuracy: 0.001)
+        XCTAssertNotNil(store.coachObservation)
+        XCTAssertEqual(store.activeAtelier?.subject, .philo)
+        XCTAssertEqual(store.activeAtelier?.draftText, "Brouillon Philo en cours")
+
+        // Retour en Mode HLP : les notes, l'observation et le brouillon HLP sont tous intacts !
+        store.switchSubject(to: .hlp)
+        XCTAssertEqual(store.schoolAverage ?? -1, 11.0, accuracy: 0.001)
+        XCTAssertEqual(store.practiceAverage ?? -1, 13.0, accuracy: 0.001)
+        XCTAssertEqual(store.activeAtelier?.subject, .hlp)
+        XCTAssertEqual(store.activeAtelier?.draftText, "Brouillon HLP en cours")
+
+        // Persistance complète après relance
+        let reloaded = AppStore(defaults: suite)
+        XCTAssertEqual(reloaded.schoolAverage(for: .hlp) ?? -1, 11.0, accuracy: 0.001)
+        XCTAssertEqual(reloaded.schoolAverage(for: .philo) ?? -1, 14.5, accuracy: 0.001)
+        XCTAssertEqual(reloaded.activeAteliers[BacSubject.hlp.rawValue]?.draftText, "Brouillon HLP en cours")
+        XCTAssertEqual(reloaded.activeAteliers[BacSubject.philo.rawValue]?.draftText, "Brouillon Philo en cours")
+    }
 }

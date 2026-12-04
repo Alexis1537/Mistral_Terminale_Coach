@@ -16,6 +16,7 @@ struct CoachView: View {
     @State private var copiedWholeThread = false
     @State private var showHistory = false
     @State private var historySearch = ""
+    @State private var historyOnlyActiveSubject = true
     @State private var showHeaderExportPopover = false
     @State private var exportPopoverThreadID: UUID?
     @State private var activeMode: CoachComposerMode? = nil
@@ -214,7 +215,8 @@ struct CoachView: View {
     // MARK: - Panneau latéral d'historique des conversations (issue #49)
 
     private var filteredConversations: [ConversationThread] {
-        store.conversations.filter { $0.matches(query: historySearch) }
+        let base = historyOnlyActiveSubject ? store.activeConversations : store.conversations
+        return base.filter { $0.matches(query: historySearch) }
     }
 
     private func historySectionLabel(for date: Date) -> String {
@@ -301,7 +303,25 @@ struct CoachView: View {
             .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(AppTheme.line, lineWidth: 1))
             .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
             .padding(.horizontal, 12)
-            .padding(.vertical, 10)
+            .padding(.top, 10)
+            .padding(.bottom, 6)
+
+            SlidingPillSwitch(
+                options: [
+                    SlidingPillOption(
+                        value: true,
+                        label: store.settings.activeSubject.modeLabel,
+                        gradient: store.settings.activeSubject == .philo
+                            ? [Color(hex: 0x4f46e5), Color(hex: 0x0284c7)]
+                            : [Color(hex: 0x7c3aed), Color(hex: 0xec4899)]
+                    ),
+                    SlidingPillOption(value: false, label: "Tout (\(store.conversations.count))")
+                ],
+                selection: $historyOnlyActiveSubject,
+                compact: true
+            )
+            .padding(.horizontal, 12)
+            .padding(.bottom, 8)
 
             if groupedConversations.isEmpty {
                 VStack(spacing: 8) {
@@ -739,14 +759,14 @@ struct CoachView: View {
                 }
             }
 
-            if !store.conversations.isEmpty {
+            if !store.activeConversations.isEmpty {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack {
-                        Label("Questions récentes", systemImage: "clock.arrow.circlepath")
+                        Label("Questions récentes (\(store.settings.activeSubject.shortBadge))", systemImage: "clock.arrow.circlepath")
                             .font(.caption.weight(.bold))
                             .foregroundColor(AppTheme.accentDark)
                         Spacer()
-                        Button("Voir tout (\(store.conversations.count))") {
+                        Button("Voir tout (\(store.activeConversations.count))") {
                             withAnimation(.easeInOut(duration: 0.2)) { showHistory = true }
                         }
                         .font(.caption.weight(.semibold))
@@ -754,7 +774,7 @@ struct CoachView: View {
                         .buttonStyle(.plain)
                     }
 
-                    ForEach(store.conversations.prefix(3)) { thread in
+                    ForEach(store.activeConversations.prefix(3)) { thread in
                         Button {
                             store.openConversation(thread.id)
                         } label: {

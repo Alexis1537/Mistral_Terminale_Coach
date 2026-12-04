@@ -25,12 +25,21 @@ final class AppStore {
     var conversations: [ConversationThread]
     var activeConversationID: UUID?
     var homeworkRecords: [HomeworkRecord]
-    var coachObservation: CoachObservation?
+    /// Observations longitudinales distinctes par matière (`"hlp"` vs `"philo"`, #73).
+    var coachObservations: [String: CoachObservation]
+    var coachObservation: CoachObservation? {
+        get { coachObservations[settings.activeSubject.rawValue] }
+        set { coachObservations[settings.activeSubject.rawValue] = newValue }
+    }
     var isRefreshingObservation = false
-    /// Radar longitudinal de maîtrise des 6 compétences HLP (#65).
+    /// Radar longitudinal de maîtrise des 6 compétences transversales HLP & Philo (#65).
     var skillProfile: SkillMasteryProfile
-    /// Atelier ciblé HLP actif dans le Bloc 45 min (#65).
-    var activeAtelier: AtelierSession?
+    /// Ateliers ciblés indépendants par matière (`"hlp"` vs `"philo"`, #73) pour basculer sans perdre son brouillon.
+    var activeAteliers: [String: AtelierSession]
+    var activeAtelier: AtelierSession? {
+        get { activeAteliers[settings.activeSubject.rawValue] }
+        set { activeAteliers[settings.activeSubject.rawValue] = newValue }
+    }
     /// Codes d'annales déjà travaillés en atelier pour garantir des sujets toujours neufs (transfert).
     var completedAtelierAnnaleCodes: [String]
     var isPreparingAtelier = false
@@ -92,9 +101,9 @@ final class AppStore {
         conversations = []
         activeConversationID = nil
         homeworkRecords = []
-        coachObservation = nil
+        coachObservations = [:]
         skillProfile = SkillMasteryProfile.empty()
-        activeAtelier = nil
+        activeAteliers = [:]
         completedAtelierAnnaleCodes = []
         planning = [:]
         checklist = [Bool](repeating: false, count: CHECKLIST_ITEMS.count)
@@ -104,9 +113,19 @@ final class AppStore {
         chat = load("chat", [ChatMessage].self, [])
         conversations = load("conversations", [ConversationThread].self, [])
         homeworkRecords = load("homeworkRecords", [HomeworkRecord].self, [])
-        coachObservation = load("coachObservation", CoachObservation?.self, nil)
+        let loadedObservations = load("coachObservations", [String: CoachObservation].self, [:])
+        if !loadedObservations.isEmpty {
+            coachObservations = loadedObservations
+        } else if let legacyObs = load("coachObservation", CoachObservation?.self, nil) {
+            coachObservations[BacSubject.hlp.rawValue] = legacyObs
+        }
         completedAtelierAnnaleCodes = load("completedAtelierAnnaleCodes", [String].self, [])
-        activeAtelier = load("activeAtelier", AtelierSession?.self, nil)
+        let loadedAteliers = load("activeAteliers", [String: AtelierSession].self, [:])
+        if !loadedAteliers.isEmpty {
+            activeAteliers = loadedAteliers
+        } else if let legacyAtelier = load("activeAtelier", AtelierSession?.self, nil) {
+            activeAteliers[legacyAtelier.subject.rawValue] = legacyAtelier
+        }
         let loadedProfile = load("skillProfile", SkillMasteryProfile?.self, nil)
         if var p = loadedProfile {
             p.ensureAllSkills()
@@ -178,18 +197,30 @@ final class AppStore {
     func saveConversations() { save("conversations", conversations) }
     func saveHomeworkRecords() { save("homeworkRecords", homeworkRecords) }
     func saveCoachObservation() {
-        if let obs = coachObservation {
-            save("coachObservation", obs)
-        } else {
+        if coachObservations.isEmpty {
+            defaults.removeObject(forKey: "coachHLP.coachObservations")
             defaults.removeObject(forKey: "coachHLP.coachObservation")
+        } else {
+            save("coachObservations", coachObservations)
+            if let hlpObs = coachObservations[BacSubject.hlp.rawValue] {
+                save("coachObservation", hlpObs)
+            } else {
+                defaults.removeObject(forKey: "coachHLP.coachObservation")
+            }
         }
     }
     func saveSkillProfile() { save("skillProfile", skillProfile) }
     func saveActiveAtelier() {
-        if let atelier = activeAtelier {
-            save("activeAtelier", atelier)
-        } else {
+        if activeAteliers.isEmpty {
+            defaults.removeObject(forKey: "coachHLP.activeAteliers")
             defaults.removeObject(forKey: "coachHLP.activeAtelier")
+        } else {
+            save("activeAteliers", activeAteliers)
+            if let current = activeAtelier {
+                save("activeAtelier", current)
+            } else {
+                defaults.removeObject(forKey: "coachHLP.activeAtelier")
+            }
         }
     }
     func saveCompletedAtelierAnnales() {
@@ -228,22 +259,13 @@ final class AppStore {
         activeToast = nil
     }
 
-    /// Bascule entre Mode HLP (spécialité, coeff. 16) et Mode Philo (tronc commun, coeff. 8) (#72).
+    /// Bascule entre Mode HLP (spécialité, coeff. 16) et Mode Philo (tronc commun, coeff. 8) (#72, #73).
+    /// Chaque matière conserve ses propres notes, son observation, ses échanges récents et son atelier actif.
     @MainActor
     func switchSubject(to newSubject: BacSubject) {
         guard settings.activeSubject != newSubject else { return }
         settings.activeSubject = newSubject
         saveSettings()
-        if let atelier = activeAtelier,
-           atelier.subject != newSubject,
-           !atelier.hasSubmission,
-           atelier.prepabacAttachment == nil {
-            _ = startTargetedAtelier(
-                for: atelier.skill,
-                subject: newSubject,
-                openSessionWidget: false
-            )
-        }
         showToast(
             "\(newSubject.modeLabel) activé",
             subtitle: "\(newSubject.fullTitle) (coeff. \(newSubject.coefficient))",
@@ -391,9 +413,9 @@ final class AppStore {
         conversations = []
         activeConversationID = nil
         homeworkRecords = []
-        coachObservation = nil
+        coachObservations = [:]
         skillProfile = SkillMasteryProfile.empty()
-        activeAtelier = nil
+        activeAteliers = [:]
         completedAtelierAnnaleCodes = []
         atelierStatusMessage = ""
         planning = [:]
@@ -405,7 +427,7 @@ final class AppStore {
         homeworkWarningMessage = ""
         reward = RewardState()
         hasCompletedOnboarding = false
-        ["sessions", "chat", "conversations", "homeworkRecords", "coachObservation", "skillProfile", "activeAtelier", "completedAtelierAnnaleCodes", "planning", "checklist", "settings", "extraits", "hasCompletedOnboarding"].forEach {
+        ["sessions", "chat", "conversations", "homeworkRecords", "coachObservation", "coachObservations", "skillProfile", "activeAtelier", "activeAteliers", "completedAtelierAnnaleCodes", "planning", "checklist", "settings", "extraits", "hasCompletedOnboarding"].forEach {
             defaults.removeObject(forKey: "coachHLP." + $0)
         }
         KeychainHelper.delete()
@@ -575,8 +597,9 @@ final class AppStore {
         )
         saveSkillProfile()
         if APIMode.override == nil {
+            let recordSubject = record.subject
             Task { @MainActor in
-                await refreshCoachObservation()
+                await refreshCoachObservation(for: recordSubject)
             }
         }
     }
@@ -615,7 +638,11 @@ final class AppStore {
             completedAnnaleCodes: Set(completedAtelierAnnaleCodes),
             manuelHLP: bookTitle
         )
-        activeAtelier = proposal
+        if settings.activeSubject != activeSubject {
+            settings.activeSubject = activeSubject
+            saveSettings()
+        }
+        activeAteliers[activeSubject.rawValue] = proposal
         saveActiveAtelier()
         atelierStatusMessage = ""
         sessionTimer.reset()
@@ -943,8 +970,9 @@ final class AppStore {
         )
 
         if APIMode.override == nil {
+            let completedSubject = atelier.subject
             Task { @MainActor in
-                await refreshCoachObservation()
+                await refreshCoachObservation(for: completedSubject)
             }
         }
     }
@@ -954,9 +982,34 @@ final class AppStore {
         expandedWidget = widget
     }
 
-    /// Notes scolaires officielles (copies / contrôles du lycée importés dans le Coach) — distinctes des quiz (#59).
-    var schoolGrades: [(date: Date, grade: Double, label: String)] {
-        homeworkRecords
+    // MARK: - Vues filtrées par matière active (Mode HLP vs Mode Philo, #73)
+
+    func homeworkRecords(for subject: BacSubject) -> [HomeworkRecord] {
+        homeworkRecords.filter { $0.subject == subject }
+    }
+
+    func sessions(for subject: BacSubject) -> [SessionEntry] {
+        sessions.filter { $0.subject == subject }
+    }
+
+    func conversations(for subject: BacSubject) -> [ConversationThread] {
+        conversations.filter { $0.subject == subject }
+    }
+
+    var activeHomeworkRecords: [HomeworkRecord] {
+        homeworkRecords(for: settings.activeSubject)
+    }
+
+    var activeSessions: [SessionEntry] {
+        sessions(for: settings.activeSubject)
+    }
+
+    var activeConversations: [ConversationThread] {
+        conversations(for: settings.activeSubject)
+    }
+
+    func schoolGrades(for subject: BacSubject) -> [(date: Date, grade: Double, label: String)] {
+        homeworkRecords(for: subject)
             .compactMap { h -> (Date, Double, String)? in
                 guard let g = h.grade else { return nil }
                 return (h.date, g, h.title)
@@ -964,9 +1017,8 @@ final class AppStore {
             .sorted { $0.0 < $1.0 }
     }
 
-    /// Scores d'entraînement & auto-évaluations (sessions 45 min & quiz Coach) — distincts des notes du lycée (#59).
-    var practiceGrades: [(date: Date, grade: Double, label: String)] {
-        sessions
+    func practiceGrades(for subject: BacSubject) -> [(date: Date, grade: Double, label: String)] {
+        sessions(for: subject)
             .compactMap { s -> (Date, Double, String)? in
                 guard let n = s.note else { return nil }
                 return (s.date, n, s.competence)
@@ -974,29 +1026,55 @@ final class AppStore {
             .sorted { $0.0 < $1.0 }
     }
 
-    var schoolAverage: Double? {
-        let g = schoolGrades.map(\.grade)
+    func schoolAverage(for subject: BacSubject) -> Double? {
+        let g = schoolGrades(for: subject).map(\.grade)
         guard !g.isEmpty else { return nil }
         return g.reduce(0, +) / Double(g.count)
+    }
+
+    func practiceAverage(for subject: BacSubject) -> Double? {
+        let g = practiceGrades(for: subject).map(\.grade)
+        guard !g.isEmpty else { return nil }
+        return g.reduce(0, +) / Double(g.count)
+    }
+
+    /// Notes scolaires officielles de la matière active (copies / contrôles du lycée) — distinctes des quiz (#59, #73).
+    var schoolGrades: [(date: Date, grade: Double, label: String)] {
+        schoolGrades(for: settings.activeSubject)
+    }
+
+    /// Scores d'entraînement & auto-évaluations de la matière active (sessions 45 min & quiz Coach) (#59, #73).
+    var practiceGrades: [(date: Date, grade: Double, label: String)] {
+        practiceGrades(for: settings.activeSubject)
+    }
+
+    var schoolAverage: Double? {
+        schoolAverage(for: settings.activeSubject)
     }
 
     var practiceAverage: Double? {
-        let g = practiceGrades.map(\.grade)
-        guard !g.isEmpty else { return nil }
-        return g.reduce(0, +) / Double(g.count)
+        practiceAverage(for: settings.activeSubject)
     }
 
-    /// Toutes les notes chronologiques (devoirs importés + sessions notées) pour rétrocompatibilité.
+    /// Toutes les notes chronologiques de la matière active (devoirs importés + sessions notées).
     var allProgressionGrades: [(date: Date, grade: Double, label: String)] {
         (schoolGrades + practiceGrades).sorted { $0.0 < $1.0 }
     }
 
-    /// Analyse macro / tendances & causes racines à travers tous les devoirs, sessions et échanges (#53).
+    /// Analyse macro / tendances & causes racines pour la matière demandée (Mode HLP ou Mode Philo, #53, #73).
     @MainActor
-    func refreshCoachObservation() async {
+    func refreshCoachObservation(for subject: BacSubject? = nil) async {
         guard !isRefreshingObservation else { return }
-        let totalSources = homeworkRecords.count + sessions.count + conversations.count
-        guard totalSources > 0 else { return }
+        let targetSubject = subject ?? settings.activeSubject
+        let subjectHomeworks = homeworkRecords(for: targetSubject)
+        let subjectSessions = sessions(for: targetSubject)
+        let subjectConversations = conversations(for: targetSubject)
+        let totalSources = subjectHomeworks.count + subjectSessions.count + subjectConversations.count
+        guard totalSources > 0 else {
+            coachObservations.removeValue(forKey: targetSubject.rawValue)
+            saveCoachObservation()
+            return
+        }
         isRefreshingObservation = true
         defer { isRefreshingObservation = false }
 
@@ -1005,30 +1083,34 @@ final class AppStore {
 
         if canCallAPI {
             var digestLines: [String] = []
-            if !homeworkRecords.isEmpty {
-                digestLines.append("DEVOIRS IMPORTÉS (\(homeworkRecords.count)) :")
-                for h in homeworkRecords.prefix(8) {
+            if !subjectHomeworks.isEmpty {
+                digestLines.append("DEVOIRS IMPORTÉS (\(subjectHomeworks.count)) :")
+                for h in subjectHomeworks.prefix(8) {
                     let g = h.grade.map { String(format: "%.1f/20", $0) } ?? "note non précisée"
                     digestLines.append("- [\(h.subject.shortBadge)] \(dateHeureFormatter.string(from: h.date)) | \(h.title) | \(g) | \(h.summary)")
                 }
             }
-            if !sessions.isEmpty {
-                digestLines.append("SESSIONS 45 MIN (\(sessions.count)) :")
-                for s in sessions.suffix(8) {
+            if !subjectSessions.isEmpty {
+                digestLines.append("SESSIONS 45 MIN (\(subjectSessions.count)) :")
+                for s in subjectSessions.suffix(8) {
                     let g = s.note.map { String(format: "%.1f/20", $0) } ?? "—"
                     digestLines.append("- [\(s.subject.shortBadge)] \(s.competence) | \(g) | \(s.bilan.prefix(120))")
                 }
             }
-            if !conversations.isEmpty {
-                digestLines.append("ÉCHANGES RÉCENTS (\(conversations.count)) :")
-                for c in conversations.prefix(6) {
+            if !subjectConversations.isEmpty {
+                digestLines.append("ÉCHANGES RÉCENTS (\(subjectConversations.count)) :")
+                for c in subjectConversations.prefix(6) {
                     digestLines.append("- [\(c.subject.shortBadge)] \(c.title) → \(c.previewText.prefix(120))")
                 }
             }
 
+            let subjectRole = targetSubject == .philo
+                ? "Tu es le Coach de Philosophie Tronc commun (coeff. 8, Dissertation / Explication de texte) de Claudia (Terminale, objectif 14-15/20 au bac 2027)."
+                : "Tu es le Coach de Spécialité HLP (coeff. 16, Question d'interprétation + Essai) de Claudia (Terminale, objectif 14-15/20 au bac 2027)."
+
             let prompt = """
-            Tu es le Coach HLP et Philosophie de Claudia (Terminale, Spécialité HLP coeff. 16 + Philosophie tronc commun coeff. 8, objectif 14-15/20 au bac 2027).
-            Analyse sa progression GLOBALE (macro, multi-devoirs, tendances transversales et causes racines — pas le détail tactique d'une seule copie).
+            \(subjectRole)
+            Analyse sa progression GLOBALE en \(targetSubject.fullTitle) (macro, multi-devoirs, tendances et causes racines — pas le détail tactique d'une seule copie).
             Réponds UNIQUEMENT par un objet JSON valide avec ces 4 champs texte courts en français (1 à 2 phrases max par champ, ton chaleureux, honnête, sans émoji) :
             {
               "progressWin": "Ce qui progresse réellement ou ses points forts durables",
@@ -1037,28 +1119,29 @@ final class AppStore {
               "drillPrompt": "Une question directe prête à envoyer au Coach pour faire un mini-exercice ciblé de 10 min sur ce point"
             }
 
-            Données de suivi :
+            Données de suivi (\(targetSubject.shortBadge)) :
             \(digestLines.joined(separator: "\n"))
             """
             let client = APIMode.client(apiKey: key, model: "mistral-medium-latest")
-            if let raw = try? await client.chat(messages: [ChatMessage(role: .user, text: prompt)]),
+            if let raw = try? await client.chat(messages: [ChatMessage(role: .user, text: prompt)], subject: targetSubject),
                let parsed = Self.parseCoachObservationJSON(
                    raw,
-                   homeworkCount: homeworkRecords.count,
-                   conversationCount: conversations.count,
-                   sessionCount: sessions.count
+                   homeworkCount: subjectHomeworks.count,
+                   conversationCount: subjectConversations.count,
+                   sessionCount: subjectSessions.count
                ) {
-                coachObservation = parsed
+                coachObservations[targetSubject.rawValue] = parsed
                 saveCoachObservation()
                 return
             }
         }
 
         // Repli déterministe propre si hors ligne ou sans clé API.
-        coachObservation = Self.buildFallbackObservation(
-            homeworks: homeworkRecords,
-            conversations: conversations,
-            sessions: sessions
+        coachObservations[targetSubject.rawValue] = Self.buildFallbackObservation(
+            homeworks: subjectHomeworks,
+            conversations: subjectConversations,
+            sessions: subjectSessions,
+            subject: targetSubject
         )
         saveCoachObservation()
     }
@@ -1100,21 +1183,27 @@ final class AppStore {
     static func buildFallbackObservation(
         homeworks: [HomeworkRecord],
         conversations: [ConversationThread],
-        sessions: [SessionEntry]
+        sessions: [SessionEntry],
+        subject: BacSubject = .hlp
     ) -> CoachObservation {
         let grades = homeworks.compactMap(\.grade) + sessions.compactMap(\.note)
         let avgStr = grades.isEmpty ? nil : String(format: "%.1f/20", grades.reduce(0, +) / Double(grades.count))
+        let matiere = subject == .philo ? "en Philosophie" : "en HLP"
         let win: String
         if let avg = avgStr {
-            win = "Tu as déjà \(homeworks.count) copie\(homeworks.count > 1 ? "s" : "") analysée\(homeworks.count > 1 ? "s" : "") et \(sessions.count) session\(sessions.count > 1 ? "s" : "") (moyenne \(avg)) : ta régularité paie !"
+            win = "Tu as déjà \(homeworks.count) copie\(homeworks.count > 1 ? "s" : "") analysée\(homeworks.count > 1 ? "s" : "") et \(sessions.count) session\(sessions.count > 1 ? "s" : "") \(matiere) (moyenne \(avg)) : ta régularité paie !"
         } else {
-            win = "Tu prends le bon réflexe en travaillant régulièrement avec le Coach (\(conversations.count) échange\(conversations.count > 1 ? "s" : "") enregistré\(conversations.count > 1 ? "s" : ""))."
+            win = "Tu prends le bon réflexe \(matiere) avec le Coach (\(conversations.count) échange\(conversations.count > 1 ? "s" : "") enregistré\(conversations.count > 1 ? "s" : ""))."
         }
         let watch = homeworks.isEmpty
-            ? "Importe ta prochaine copie corrigée dans le Coach pour que je puisse repérer les remarques récurrentes de ton professeur."
-            : "Continue à vérifier sur chaque copie que ta problématique pose une vraie tension philosophique et que chaque exemple sert une thèse explicite."
-        let focus = "Choisir 1 méthode précise cette semaine (problématiser en 2 phrases ou relier exemple → thèse) et la tester sur un mini-exercice de 15 min."
-        let drill = "Fais-moi un mini-exercice ciblé de 10 minutes pour m'entraîner à formuler une vraie problématique HLP et relier mes exemples à une thèse."
+            ? "Importe ta prochaine copie corrigée \(matiere) dans le Coach pour que je puisse repérer les remarques récurrentes de ton professeur."
+            : "Continue à vérifier sur chaque copie \(matiere) que ta problématique pose une vraie tension philosophique et que chaque exemple sert une thèse explicite."
+        let focus = subject == .philo
+            ? "Choisir 1 méthode précise cette semaine (problématiser avec un repère p. 310 ou bâtir un plan dialectique) et la tester sur un mini-exercice de 15 min."
+            : "Choisir 1 méthode précise cette semaine (problématiser en 2 phrases ou relier exemple → thèse) et la tester sur un mini-exercice de 15 min."
+        let drill = subject == .philo
+            ? "Fais-moi un mini-exercice ciblé de 10 minutes pour m'entraîner à problématiser un sujet de dissertation de Philosophie et utiliser un repère du programme."
+            : "Fais-moi un mini-exercice ciblé de 10 minutes pour m'entraîner à formuler une vraie problématique HLP et relier mes exemples à une thèse."
         return CoachObservation(
             updatedAt: Date(),
             homeworkCount: homeworks.count,

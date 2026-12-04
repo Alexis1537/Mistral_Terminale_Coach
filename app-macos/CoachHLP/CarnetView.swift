@@ -7,13 +7,18 @@ struct CarnetView: View {
     @Environment(AppStore.self) var store: AppStore
     @State private var showClear = false
     @State private var exportMessage = ""
+    @State private var onlyActiveSubject = true
+
+    var scopedSessions: [SessionEntry] {
+        onlyActiveSubject ? store.activeSessions : store.sessions
+    }
 
     var sessionsTries: [SessionEntry] {
-        store.sessions.sorted { $0.date > $1.date }
+        scopedSessions.sorted { $0.date > $1.date }
     }
 
     var notes: [Double] {
-        store.sessions.compactMap { $0.note }
+        scopedSessions.compactMap { $0.note }
     }
 
     var moyenne: Double? {
@@ -22,24 +27,47 @@ struct CarnetView: View {
     }
 
     var body: some View {
+        let subject = store.settings.activeSubject
         VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 12) {
                     CatMascotView(size: 56)
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("Carnet de bord").displayFont(19, .bold)
-                        Text("Ton journal de progression HLP : chaque session de 45 min terminée (objectif, note et bilan) s'enregistre ici pour suivre ton avancée vers 14/20.")
+                        HStack(spacing: 7) {
+                            Text("Carnet de bord").displayFont(19, .bold)
+                            if onlyActiveSubject {
+                                SubjectBadgePill(subject: subject)
+                            }
+                        }
+                        Text(onlyActiveSubject
+                             ? "Ton journal de progression \(subject.fullTitle) : chaque session de 45 min terminée (objectif, note et bilan) s'enregistre ici pour suivre ton avancée vers 14/20."
+                             : "Toutes tes sessions de 45 min enregistrées (HLP et Philosophie réunies).")
                             .font(.subheadline)
                             .foregroundColor(AppTheme.muted)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
+                SlidingPillSwitch(
+                    options: [
+                        SlidingPillOption(
+                            value: true,
+                            label: subject.modeLabel,
+                            icon: subject.icon,
+                            gradient: subject == .philo
+                                ? [Color(hex: 0x4f46e5), Color(hex: 0x0284c7)]
+                                : [Color(hex: 0x7c3aed), Color(hex: 0xec4899)]
+                        ),
+                        SlidingPillOption(value: false, label: "Toutes les matières (\(store.sessions.count))")
+                    ],
+                    selection: $onlyActiveSubject,
+                    compact: true
+                )
             }
             .card()
 
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 12) {
-                    stat("\(store.sessions.count)", "sessions")
+                    stat("\(scopedSessions.count)", "sessions")
                     stat(moyenne.map { String(format: "%.1f/20", $0) } ?? "—", "moyenne des notes")
                     stat(notes.isEmpty ? "—" : String(format: "%g/20", notes.max() ?? 0), "meilleure note")
                 }
@@ -72,6 +100,7 @@ struct CarnetView: View {
                         ForEach(sessionsTries) { s in
                             VStack(alignment: .leading, spacing: 3) {
                                 HStack {
+                                    SubjectBadgePill(subject: s.subject)
                                     Text(dateHeureFormatter.string(from: s.date))
                                         .font(.footnote)
                                         .foregroundColor(AppTheme.muted)

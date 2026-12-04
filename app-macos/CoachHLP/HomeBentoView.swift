@@ -86,9 +86,19 @@ struct HomeBentoView: View {
                 }
                 .transition(.opacity)
                 .task {
-                    let totalSources = store.homeworkRecords.count + store.conversations.count + store.sessions.count
+                    let totalSources = store.activeHomeworkRecords.count + store.activeConversations.count + store.activeSessions.count
                     if store.coachObservation == nil && totalSources > 0 {
                         await store.refreshCoachObservation()
+                    }
+                }
+                .onChange(of: store.settings.activeSubject) { _, newSubject in
+                    Task {
+                        let totalSources = store.homeworkRecords(for: newSubject).count
+                            + store.conversations(for: newSubject).count
+                            + store.sessions(for: newSubject).count
+                        if store.coachObservations[newSubject.rawValue] == nil && totalSources > 0 {
+                            await store.refreshCoachObservation(for: newSubject)
+                        }
                     }
                 }
             }
@@ -321,17 +331,21 @@ struct HomeBentoView: View {
         title: String,
         icon: String,
         widget: HomeWidgetID,
-        darkSurface: Bool = false
+        darkSurface: Bool = false,
+        subjectBadge: BacSubject? = nil
     ) -> some View {
         let isExpanded = store.expandedWidget == widget
         return HStack(spacing: 8) {
             Image(systemName: icon)
                 .font(.system(size: 14, weight: .semibold))
-                .foregroundColor(darkSurface ? Color(hex: 0xc4b5fd) : AppTheme.accent)
+                .foregroundColor(darkSurface ? Color(hex: 0xc4b5fd) : (subjectBadge == .philo ? Color(hex: 0x4f46e5) : AppTheme.accent))
             Text(title)
                 .displayFont(15, .bold)
                 .foregroundColor(darkSurface ? .white : AppTheme.ink)
                 .lineLimit(1)
+            if let subjectBadge {
+                SubjectBadgePill(subject: subjectBadge)
+            }
             Spacer()
             Button {
                 withAnimation(.spring(response: 0.36, dampingFraction: 0.85)) {
@@ -588,7 +602,7 @@ struct HomeBentoView: View {
         let timer = store.sessionTimer
 
         return VStack(alignment: .leading, spacing: 10) {
-            widgetHeader(title: "Bloc 45 min", icon: "timer", widget: .session)
+            widgetHeader(title: "Bloc 45 min", icon: "timer", widget: .session, subjectBadge: store.settings.activeSubject)
 
             if isExpanded {
                 // Switch coulissant style 21st.dev : Atelier ciblé vs Séance libre (#72)
@@ -920,12 +934,14 @@ struct HomeBentoView: View {
                 }
             } else {
                 if let activeAtelier = store.activeAtelier {
-                    Text("Atelier en cours : \(activeAtelier.skill.shortLabel) · \(activeAtelier.annale.annee)")
+                    Text("Atelier \(activeAtelier.subject.shortBadge) en cours : \(activeAtelier.skill.shortLabel) · \(activeAtelier.annale.annee)")
                         .font(.caption.weight(.semibold))
                         .foregroundColor(AppTheme.accentDark)
                         .fixedSize(horizontal: false, vertical: true)
                 } else {
-                    Text("Atelier ciblé sur annales + Prépabac ou bloc libre en 5 étapes guidées.")
+                    Text(store.settings.activeSubject == .philo
+                         ? "Atelier ciblé Philo sur annales + Prépabac (17 notions) ou bloc libre en 5 étapes."
+                         : "Atelier ciblé HLP sur annales + Prépabac ou bloc libre en 5 étapes guidées.")
                         .font(.caption)
                         .foregroundColor(Color(hex: 0x4c3575))
                         .fixedSize(horizontal: false, vertical: true)
@@ -1081,15 +1097,17 @@ struct HomeBentoView: View {
                 Divider().overlay(AppTheme.line)
 
                 VStack(alignment: .leading, spacing: 7) {
-                    Text("RÉCENTS")
+                    Text("RÉCENTS (\(store.settings.activeSubject.shortBadge.uppercased()))")
                         .font(.caption2.weight(.heavy))
                         .foregroundColor(AppTheme.muted)
-                    if store.conversations.isEmpty {
-                        Text("Tes derniers devoirs analysés et questions apparaîtront ici.")
+                    if store.activeConversations.isEmpty {
+                        Text(store.settings.activeSubject == .philo
+                             ? "Tes derniers devoirs et questions de Philosophie apparaîtront ici."
+                             : "Tes derniers devoirs et questions d'HLP apparaîtront ici.")
                             .font(.caption)
                             .foregroundColor(AppTheme.muted.opacity(0.85))
                     } else {
-                        ForEach(store.conversations.prefix(2)) { thread in
+                        ForEach(store.activeConversations.prefix(2)) { thread in
                             let grade = extractGradeOutOf20(from: thread.title)
                             Button {
                                 store.openConversation(thread.id)
@@ -1179,12 +1197,13 @@ struct HomeBentoView: View {
 
     private var observationWidget: some View {
         let isExpanded = store.expandedWidget == .observation
+        let subject = store.settings.activeSubject
         let obs = store.coachObservation
-        let totalSources = store.homeworkRecords.count + store.conversations.count + store.sessions.count
+        let totalSources = store.activeHomeworkRecords.count + store.activeConversations.count + store.activeSessions.count
 
         return VStack(alignment: .leading, spacing: 11) {
             HStack(spacing: 6) {
-                widgetHeader(title: "Observation", icon: "safari.fill", widget: .observation)
+                widgetHeader(title: "Observation", icon: "safari.fill", widget: .observation, subjectBadge: subject)
             }
 
             if let obs {
@@ -1296,8 +1315,10 @@ struct HomeBentoView: View {
             } else {
                 VStack(alignment: .leading, spacing: 12) {
                     Text(totalSources == 0
-                         ? "Importe ton premier devoir corrigé ou pose quelques questions au Coach : j'afficherai ici tes tendances globales, causes racines et ton cap de la semaine."
-                         : "Tu as déjà \(totalSources) élément\(totalSources > 1 ? "s" : "") enregistré\(totalSources > 1 ? "s" : ""). Génère ta première observation macro.")
+                         ? (subject == .philo
+                            ? "Importe ton premier devoir corrigé de Philosophie ou pose quelques questions en Mode Philo : j'afficherai ici tes tendances et ton cap de la semaine en Philo."
+                            : "Importe ton premier devoir corrigé d'HLP ou pose quelques questions au Coach : j'afficherai ici tes tendances globales, causes racines et ton cap de la semaine.")
+                         : "Tu as déjà \(totalSources) élément\(totalSources > 1 ? "s" : "") enregistré\(totalSources > 1 ? "s" : "") en \(subject.shortBadge). Génère ton observation macro.")
                         .font(.subheadline)
                         .foregroundColor(AppTheme.muted)
                         .fixedSize(horizontal: false, vertical: true)
@@ -1390,27 +1411,30 @@ struct HomeBentoView: View {
 
     private var progressionWidget: some View {
         let isExpanded = store.expandedWidget == .progression
+        let subject = store.settings.activeSubject
         let schoolAvg = store.schoolAverage
         let practiceAvg = store.practiceAverage
+        let schoolTint = subject == .philo ? Color(hex: 0x4f46e5) : Color(hex: 0x7c3aed)
+        let schoolBg = subject == .philo ? Color(hex: 0xeef2ff) : Color(hex: 0xf3ecff)
 
         return VStack(alignment: .leading, spacing: 11) {
-            widgetHeader(title: "Progression", icon: "chart.line.uptrend.xyaxis", widget: .progression)
+            widgetHeader(title: "Progression", icon: "chart.line.uptrend.xyaxis", widget: .progression, subjectBadge: subject)
 
-            // 2 cartes bien distinctes : Notes scolaires du lycée vs Scores Quiz & entraînements
+            // 2 cartes bien distinctes : Notes scolaires du lycée vs Scores Quiz & entraînements (filtrées par matière active)
             HStack(spacing: 8) {
                 dualScoreBox(
                     title: "Notes lycée",
                     icon: "graduationcap.fill",
                     average: schoolAvg,
-                    subtitle: "\(store.schoolGrades.count) copie\(store.schoolGrades.count > 1 ? "s" : "") prof",
-                    tint: Color(hex: 0x7c3aed),
-                    bg: Color(hex: 0xf3ecff)
+                    subtitle: "\(store.schoolGrades.count) copie\(store.schoolGrades.count > 1 ? "s" : "") \(subject.shortBadge)",
+                    tint: schoolTint,
+                    bg: schoolBg
                 )
                 dualScoreBox(
                     title: "Quiz Coach",
                     icon: "brain.head.profile",
                     average: practiceAvg,
-                    subtitle: "\(store.practiceGrades.count) séance\(store.practiceGrades.count > 1 ? "s" : "")",
+                    subtitle: "\(store.practiceGrades.count) séance\(store.practiceGrades.count > 1 ? "s" : "") \(subject.shortBadge)",
                     tint: Color(hex: 0x0d9488),
                     bg: Color(hex: 0xecfdf5)
                 )
@@ -1420,11 +1444,13 @@ struct HomeBentoView: View {
                 // Carnet détaillé en 2 colonnes séparées
                 HStack(alignment: .top, spacing: 12) {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("Copies scolaires (Lycée)")
+                        Text("Copies scolaires \(subject.shortBadge) (Lycée)")
                             .font(.caption.weight(.bold))
-                            .foregroundColor(Color(hex: 0x7c3aed))
+                            .foregroundColor(schoolTint)
                         if store.schoolGrades.isEmpty {
-                            Text("Importe un devoir noté dans Coach pour suivre tes notes du lycée.")
+                            Text(subject == .philo
+                                 ? "Importe un devoir noté de Philosophie dans Coach pour suivre tes notes du lycée."
+                                 : "Importe un devoir noté d'HLP dans Coach pour suivre tes notes du lycée.")
                                 .font(.caption)
                                 .foregroundColor(AppTheme.muted)
                         } else {
@@ -1434,7 +1460,7 @@ struct HomeBentoView: View {
                                     Spacer()
                                     Text(String(format: "%g/20", item.grade))
                                         .font(.caption.weight(.bold))
-                                        .foregroundColor(Color(hex: 0x7c3aed))
+                                        .foregroundColor(schoolTint)
                                 }
                                 Divider()
                             }
@@ -1447,11 +1473,11 @@ struct HomeBentoView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
 
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("Quiz & sessions 45 min")
+                        Text("Quiz & sessions 45 min (\(subject.shortBadge))")
                             .font(.caption.weight(.bold))
                             .foregroundColor(Color(hex: 0x0d9488))
                         if store.practiceGrades.isEmpty {
-                            Text("Enregistre une auto-évaluation en fin de bloc 45 min pour suivre tes entraînements.")
+                            Text("Enregistre une auto-évaluation en fin de bloc 45 min (\(subject.shortBadge)) pour suivre tes entraînements.")
                                 .font(.caption)
                                 .foregroundColor(AppTheme.muted)
                         } else {
@@ -1511,7 +1537,9 @@ struct HomeBentoView: View {
 
                     DualGradeSparklineView(
                         schoolGrades: store.schoolGrades.map(\.grade),
-                        practiceGrades: store.practiceGrades.map(\.grade)
+                        practiceGrades: store.practiceGrades.map(\.grade),
+                        subjectLabel: subject.shortBadge,
+                        schoolColor: schoolTint
                     )
                     .frame(height: 112)
 
@@ -1632,6 +1660,8 @@ struct HomeBentoView: View {
 private struct DualGradeSparklineView: View {
     let schoolGrades: [Double]
     let practiceGrades: [Double]
+    var subjectLabel: String = "HLP"
+    var schoolColor: Color = Color(hex: 0x7c3aed)
 
     var body: some View {
         GeometryReader { geo in
@@ -1641,7 +1671,7 @@ private struct DualGradeSparklineView: View {
 
             ZStack {
                 if schoolGrades.isEmpty && practiceGrades.isEmpty {
-                    Text("Tes courbes Lycée et Quiz apparaîtront ici dès ta première copie ou session notée.")
+                    Text("Tes courbes Lycée et Quiz (\(subjectLabel)) apparaîtront ici dès ta première copie ou session notée.")
                         .font(.caption)
                         .foregroundColor(AppTheme.muted.opacity(0.85))
                         .multilineTextAlignment(.center)
@@ -1655,7 +1685,7 @@ private struct DualGradeSparklineView: View {
                     .stroke(Color(hex: 0xd97706).opacity(0.6), style: StrokeStyle(lineWidth: 1.2, dash: [4, 4]))
 
                     curveLayer(grades: practiceGrades, width: w, height: h, color: Color(hex: 0x0d9488), dashed: true)
-                    curveLayer(grades: schoolGrades, width: w, height: h, color: Color(hex: 0x7c3aed), dashed: false)
+                    curveLayer(grades: schoolGrades, width: w, height: h, color: schoolColor, dashed: false)
                 }
             }
         }
