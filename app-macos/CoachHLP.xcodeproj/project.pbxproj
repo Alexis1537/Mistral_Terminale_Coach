@@ -13,6 +13,8 @@
 		591574CA06A53A51C481D537 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A046BABBCF89C62ECA07CCD /* Theme.swift */; };
 		A602C6FAD1D8F396716D842C /* Utils.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8460AF968333B70F462D05E6 /* Utils.swift */; };
 		4E2F61BD1F2C337FD126C68E /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7E191DB5FF872C7BCF3058C /* Models.swift */; };
+		4CA7D2B99064D337108C4CE2 /* AnnalesBank.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E173EBB555439890469EB15 /* AnnalesBank.swift */; };
+		D599FA2BAFB8A70FC265D4D6 /* AtelierEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = C21F8FB5E306F22E7B600D98 /* AtelierEngine.swift */; };
 		6E37D778218B6762399C0E5D /* Store.swift in Sources */ = {isa = PBXBuildFile; fileRef = B43C6AEFD0FF1E4809AEA98A /* Store.swift */; };
 		30E4E0EF14F65664F68F0736 /* KeychainHelper.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3FCDEE457E73977E3BE9477F /* KeychainHelper.swift */; };
 		F31ED5006E19783167BF172A /* UpdateController.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2081195B2B50F8978A8F7FC /* UpdateController.swift */; };
@@ -28,6 +30,7 @@
 		F81035D62BDDF8720CA8CAE6 /* CatMascotView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6726E26B57A66B4BA11DA4A8 /* CatMascotView.swift */; };
 		EBA998E45D44C57F510E1EEC /* RewardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 213F8467AFF653FB1A6BD178 /* RewardView.swift */; };
 		51D147A8E71804432B45A656 /* HomeBentoView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 30F934209B64FA8B6D263820 /* HomeBentoView.swift */; };
+		179E97132C7F77C0DEAD7347 /* AtelierStudioView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 51EF425A774F12B71B66466F /* AtelierStudioView.swift */; };
 		0B0ACFD3F01359E8F4F123D8 /* CorpusClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9A5734EBF29D27AA5105B81 /* CorpusClient.swift */; };
 		A88E34D60338065D33AC3DF0 /* RessourcesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C36B9AE1D37228E4FF833614 /* RessourcesView.swift */; };
 		9AE755AD18A819EEBB5D138B /* SessionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95EDB7F7FD9B62ED2C50B937 /* SessionView.swift */; };
@@ -69,6 +72,8 @@
 		2A046BABBCF89C62ECA07CCD /* Theme.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = Theme.swift; sourceTree = "<group>"; };
 		8460AF968333B70F462D05E6 /* Utils.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = Utils.swift; sourceTree = "<group>"; };
 		A7E191DB5FF872C7BCF3058C /* Models.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = Models.swift; sourceTree = "<group>"; };
+		0E173EBB555439890469EB15 /* AnnalesBank.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = AnnalesBank.swift; sourceTree = "<group>"; };
+		C21F8FB5E306F22E7B600D98 /* AtelierEngine.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = AtelierEngine.swift; sourceTree = "<group>"; };
 		B43C6AEFD0FF1E4809AEA98A /* Store.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = Store.swift; sourceTree = "<group>"; };
 		3FCDEE457E73977E3BE9477F /* KeychainHelper.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = KeychainHelper.swift; sourceTree = "<group>"; };
 		C2081195B2B50F8978A8F7FC /* UpdateController.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = UpdateController.swift; sourceTree = "<group>"; };
@@ -84,6 +89,7 @@
 		6726E26B57A66B4BA11DA4A8 /* CatMascotView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = CatMascotView.swift; sourceTree = "<group>"; };
 		213F8467AFF653FB1A6BD178 /* RewardView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = RewardView.swift; sourceTree = "<group>"; };
 		30F934209B64FA8B6D263820 /* HomeBentoView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = HomeBentoView.swift; sourceTree = "<group>"; };
+		51EF425A774F12B71B66466F /* AtelierStudioView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = AtelierStudioView.swift; sourceTree = "<group>"; };
 		B9A5734EBF29D27AA5105B81 /* CorpusClient.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = CorpusClient.swift; sourceTree = "<group>"; };
 		C36B9AE1D37228E4FF833614 /* RessourcesView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = RessourcesView.swift; sourceTree = "<group>"; };
 		95EDB7F7FD9B62ED2C50B937 /* SessionView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = SessionView.swift; sourceTree = "<group>"; };
@@ -161,6 +167,8 @@
 				2A046BABBCF89C62ECA07CCD /* Theme.swift */,
 				8460AF968333B70F462D05E6 /* Utils.swift */,
 				A7E191DB5FF872C7BCF3058C /* Models.swift */,
+				0E173EBB555439890469EB15 /* AnnalesBank.swift */,
+				C21F8FB5E306F22E7B600D98 /* AtelierEngine.swift */,
 				B43C6AEFD0FF1E4809AEA98A /* Store.swift */,
 				3FCDEE457E73977E3BE9477F /* KeychainHelper.swift */,
 				C2081195B2B50F8978A8F7FC /* UpdateController.swift */,
@@ -176,6 +184,7 @@
 				6726E26B57A66B4BA11DA4A8 /* CatMascotView.swift */,
 				213F8467AFF653FB1A6BD178 /* RewardView.swift */,
 				30F934209B64FA8B6D263820 /* HomeBentoView.swift */,
+				51EF425A774F12B71B66466F /* AtelierStudioView.swift */,
 				B9A5734EBF29D27AA5105B81 /* CorpusClient.swift */,
 				C36B9AE1D37228E4FF833614 /* RessourcesView.swift */,
 				95EDB7F7FD9B62ED2C50B937 /* SessionView.swift */,
@@ -335,6 +344,8 @@
 				591574CA06A53A51C481D537 /* Theme.swift in Sources */,
 				A602C6FAD1D8F396716D842C /* Utils.swift in Sources */,
 				4E2F61BD1F2C337FD126C68E /* Models.swift in Sources */,
+				4CA7D2B99064D337108C4CE2 /* AnnalesBank.swift in Sources */,
+				D599FA2BAFB8A70FC265D4D6 /* AtelierEngine.swift in Sources */,
 				6E37D778218B6762399C0E5D /* Store.swift in Sources */,
 				30E4E0EF14F65664F68F0736 /* KeychainHelper.swift in Sources */,
 				F31ED5006E19783167BF172A /* UpdateController.swift in Sources */,
@@ -350,6 +361,7 @@
 				F81035D62BDDF8720CA8CAE6 /* CatMascotView.swift in Sources */,
 				EBA998E45D44C57F510E1EEC /* RewardView.swift in Sources */,
 				51D147A8E71804432B45A656 /* HomeBentoView.swift in Sources */,
+				179E97132C7F77C0DEAD7347 /* AtelierStudioView.swift in Sources */,
 				0B0ACFD3F01359E8F4F123D8 /* CorpusClient.swift in Sources */,
 				A88E34D60338065D33AC3DF0 /* RessourcesView.swift in Sources */,
 				9AE755AD18A819EEBB5D138B /* SessionView.swift in Sources */,

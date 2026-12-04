@@ -24,8 +24,8 @@ struct PhotosManuelView: View {
             HStack {
                 CatMascotView(size: 60)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Manuels & photos").displayFont(19, .bold)
-                    Text("Importe une ou plusieurs pages de ton manuel scolaire ou de ton pré-bac (photos iPhone ou PDF) : Mistral OCR assemble et extrait le texte, et le coach peut te coacher dessus.")
+                    Text("Prépabac & manuels").displayFont(19, .bold)
+                    Text("Photographie des pages de ton Prépabac HLP (Hatier : cours, cartes mentales, méthodes clés, exos guidés ou corrigés expliqués) ou de ton manuel : Mistral OCR extrait le texte pour tes Ateliers 45 min et tes échanges avec le Coach.")
                         .font(.footnote)
                         .foregroundColor(AppTheme.muted)
                 }

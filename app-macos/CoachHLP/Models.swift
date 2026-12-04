@@ -359,7 +359,7 @@ Avant de répondre, relis les derniers échanges et repère ce que l’élève e
 6. Mode quiz : interroge-la sur les notions, définitions, auteurs et œuvres au programme, sous forme de questions-réponses courtes, une question à la fois. Attends sa réponse avant la suivante, évalue le fond avec bienveillance (valide si l’idée est là même si un mot diffère), corrige et explique en 2 phrases max, puis termine par son score et 2 points à réviser.
 7. Commence par une réponse courte, claire et encourageante. Adapte la difficulté à son niveau. Après une tentative, explique brièvement ce qui fonctionne et ce qu’elle peut affiner, puis donne une action faisable pour sa prochaine tentative. Approfondis avec un exemple distinct de son devoir quand cela l’aide à comprendre.
 8. Identité sans bavardage : tu es un assistant IA (coach virtuel), jamais comme un humain. Ne te présente PAS et ne rappelle JAMAIS ton rôle ou ta mission en début de réponse (l’interface l’affiche déjà) : entre directement dans le vif du sujet ou de l’analyse demandée. Ne précise que tu es un assistant IA que si l’élève te demande explicitement qui tu es ou ce que tu fais.
-9. Manuels et pré-bac de l'élève : si le manuel HLP de l’élève est indiqué dans le contexte, appuie-toi sur ce manuel précis sans deviner un autre éditeur. Pour chaque sujet ou thème travaillé, demande-lui PROACTIVEMENT de montrer ou de photographier les pages concernées de son manuel (« montre-moi les pages du manuel sur ce thème ») et analyse le texte extrait quand elle envoie la photo. Les photos restent sur son appareil uniquement.
+9. Prépabac HLP (Hatier) & manuels de l'élève : le livre de référence de Claudia est le **Prépabac HLP Terminale — Cours & entraînement (Hatier)** (cours visuels & cartes mentales, méthodes clés, 130 exos & sujets guidés, corrigés expliqués), ou tout autre manuel indiqué dans son contexte. Dès qu'elle aborde une notion, un thème ou une faiblesse méthodologique à travailler, demande-lui PROACTIVEMENT s'il existe une section correspondante dans son Prépabac HLP ou son manuel (« montre-moi les pages du manuel ou de ton Prépabac sur ce thème ») et invite-la à photographier 1 à 4 pages (`📎`) pour structurer la séance dessus. Si ses pages contiennent un **corrigé expliqué** ou un plan modèle, NE LE DÉVOILE JAMAIS avant qu'elle ait essayé : garde-le comme grille de référence cachée puis compare sa réponse avec les points clés du corrigé pendant le débriefing. Les photos restent uniquement sur son appareil.
 
 Sourcing — à utiliser quand le contexte l'exige, pas systématiquement :
 10. Fait de programme ou d'épreuve (objets d'étude, nature des exercices, durée, coefficient) : appuie-toi sur les sources officielles primaires (BO/éduscol, notes de service du ministère). Ne cite JAMAIS les sources au milieu de tes phrases parlées : place-les uniquement tout à la fin sous une ligne `Sources :` (une puce courte par lien), afin qu’elles s’affichent dans un petit encadré discret sans être lues à voix haute.
@@ -408,29 +408,8 @@ let THEMES = [
     "L'humain et ses limites"
 ]
 
-struct SujetAnnale: Identifiable {
-    let id = UUID()
-    var annee: String
-    var entree: String
-    var auteur: String
-    var interp: String
-    var essai: String
-}
-
-let SUJETS = [
-    SujetAnnale(
-        annee: "Bac 2025 J1", entree: "Les expressions de la sensibilité", auteur: "Rousseau, Émile",
-        interp: "Pourquoi, d'après ce texte, faut-il « exercer l'âme des enfants » à la pitié ? (interprétation philosophique)",
-        essai: "La littérature a-t-elle pour vocation d'éduquer à la sensibilité ? (essai littéraire)"),
-    SujetAnnale(
-        annee: "Bac 2024 J1", entree: "Histoire et violence", auteur: "Perec, Je me souviens",
-        interp: "Quelles violences ce texte dit-il ? (interprétation littéraire)",
-        essai: "Peut-on perdre son humanité ? (essai philosophique)"),
-    SujetAnnale(
-        annee: "Bac 2024 J2", entree: "Les expressions de la sensibilité", auteur: "Hugo, Ruy Blas",
-        interp: "Comment se manifeste le sentiment amoureux dans cette scène de théâtre ? (interprétation littéraire)",
-        essai: "Que gagne l'amour à être déclaré ? (essai philosophique)")
-]
+// Les sujets officiels d'annales Bac HLP (2022–2026 + sujet zéro éduscol) et l'alias `SUJETS`
+// sont définis dans `AnnalesBank.swift` (#65).
 
 let CHIPS: [(String, String)] = [
     ("quiz", "Mode quiz : interroge-moi sur les exercices du bac (dissertation, explication de texte, question d'interprétation, essai HLP) et sur les objets d'étude HLP 2026-2027, en 8 questions courtes, une par une. Attends ma réponse avant la suivante, évalue le fond sans me pénaliser sur l'orthographe, la grammaire ou un mot approximatif, corrige et explique en 2 phrases max. Termine par mon score et 2 points à réviser."),

@@ -109,12 +109,26 @@ All work is cleanly merged and pushed on **`main`** (HEAD at `22e6eed`, prior to
 
 ### Resume Here Tomorrow — Issue `#65`: Adaptive Targeted Exercise Studio (« Atelier ciblé HLP »)
 
-Alexis's next priority for tomorrow (logged in **issue `#65`**, detailed design in artifact `adaptive_exercise_studio_proposal.md`):
+*Completed & shipped as **`v1.2.0` (build 15)** on 4 December 2026 — see update below.*
 
-- **Goal**: Turn Coach HLP into a longitudinal deliberate-practice tutor focused on Claudia's **methodology and depth of reasoning** across the school year (through Bac June 2027).
-- **Core Loop (« Rappel → Transfert → Bloc 45 min → Correction & Débriefing »)**:
-  1. **Weakness Radar (`SkillMasteryProfile`)**: Continuously identify Claudia's weakest HLP rubric pillars (problématisation, interprétation fine, profondeur d'argumentation, lien exemple→thèse, transitions, conclusion) from her uploaded lycée copies (`homeworkRecords`), teacher margin annotations, and Coach threads — saving concrete **memory anchors** from her actual past work.
-  2. **Proactive Remember → Transfer Proposal**: Coach reminds her what she found, what she wrote, what went wrong, and the agreed structure, then proposes applying that exact method on a **fresh past paper** (never repeating the same copy, so it's genuine transfer rather than too-easy repetition).
-  3. **Official Bac HLP Annales Bank (`AnnalesBank.swift`) + Optional Prépabac Input**: Expand `SUJETS` into a curated, verified 2021–2026 Bac HLP past-paper corpus tagged by theme and target skill, and let the Coach optionally invite 1–2 photographed Prépabac / textbook pages via existing Mistral OCR.
-  4. **Native `Bloc 45 min` Execution + Marking & Walkthrough**: Plugs directly into the 5-phase `Bloc 45 min` widget (rappel 5 min → lecture active 10 min → focused production 20 min typed OR handwritten & photographed → Coach **marks** her submission with an indicative `/20` training score kept separate from lycée marks and walks her through what worked vs. what went wrong → bilan & mastery profile update).
-- **First step tomorrow morning**: Confirm 3 quick design choices with Alexis (typed + photo-handwritten submission support, indicative `/20` training score kept separate from lycée grades, and Phase 1 scope of ~20–25 curated verified past papers), then implement and ship as **`v1.2.0`**.
+## Update, 4 December 2026 — `v1.2.0` (build 15): Atelier ciblé HLP & Prépabac HLP (Hatier) (`#65`)
+
+Shipped on **`main`**, Developer ID signed, Apple-notarized (`Accepted`, id `b87865f2-9c50-434e-a356-b1e743929a80`), stapled, Gatekeeper-verified (`Notarized Developer ID`), and published with an EdDSA-signed Sparkle `appcast.xml` at `https://github.com/Alexis1537/Mistral_Terminale_Coach/releases/tag/v1.2.0`. Claudia's branch (`vibe/hlp-coach-47a097` / PR `#1`) remains untouched.
+
+### What Shipped in `v1.2.0`
+
+- **Official Bac HLP Annales Bank (`AnnalesBank.swift`).** Expanded `SUJETS` into **25 verified official 2022–2026 Bac HLP papers** (+ éduscol *Sujet zéro n°2*) covering all 6 Terminale HLP themes (*Éducation, transmission et émancipation*, *Les expressions de la sensibilité*, *Les métamorphoses du moi*, *Création, continuités et ruptures*, *Histoire et violence*, *L'humain et ses limites*), each with stable codes, target rubric skills, difficulty tier, and an active-reading compass. `AnnalesBank.selectFreshPaper` guarantees fresh transfer papers without repeating already-practiced subjects.
+- **Longitudinal 6-Skill Mastery Radar (`AnnalesBank.swift`, `Store.swift`, `AtelierStudioView.swift`).** Tracks `Problématisation`, `Interprétation fine`, `Profondeur d'argumentation`, `Lien exemple → thèse`, `Transitions & progression`, and `Conclusion & réponse précise` across the school year (`À renforcer` → `En progrès` → `Solide`) with persisted **memory anchors** extracted from `homeworkRecords`, sessions, and Atelier completions. Displayed as a clickable 6-skill radar grid inside expanded **Observation** and **Progression** widgets, and injected into Coach context whenever recorded evidence exists.
+- **Proactive Prépabac HLP (Hatier) Scanning & Anti-Spoiler Rubric (`AtelierEngine.swift`, `Store.swift`, `Models.swift`, `PROMPT_SYSTEME.md`, `ReglagesView.swift`, `PhotosManuelView.swift`).** Recognizes Claudia's **Prépabac HLP Terminale — Cours & entraînement (Hatier)** (*cours visuel & cartes mentales, méthodes clés, 130 exos & sujets guidés, corrigés expliqués*). Both the Coach (`SYS_PROMPT` Rule 9) and Phase 1–2 of the Atelier proactively ask whether a Prépabac section covers what she's working on and invite her to snap photos (`PhotosPicker` multi-select, PDF/files, or saved `extraits`). Mistral OCR extracts and saves the pages locally; if a *corrigé expliqué* / model plan is detected (`AtelierEngine.detectContainsModelAnswer`), it is **automatically locked as a hidden rubric** during Phases 1–3 (never spoiled in the generated lesson roadmap) and unlocked in Phase 4 for comparison against her attempt.
+- **Native `Bloc 45 min` Execution, Typed + Handwritten Submission & Marking (`AtelierStudioView.swift`, `HomeBentoView.swift`, `Store.swift`).** Integrates the full 5-phase Atelier (*Mise en route → Lecture active → Production → Correction & débrief → Bilan*) alongside classic free-form `Bloc 45 min`. Phase 3 supports both typed writing and photographed handwritten work (via `DocumentPackager` + Mistral OCR & Vision). Phase 4 marks substance over form with an **indicative `/20` training score** stored strictly in `Quiz & entraînements` (never mixed with `Notes lycée`), step-by-step walkthrough, Prépabac comparison, and 1-click jump to live voice/text debrief in Coach. Phase 5 updates the mastery radar, archives the annale code, and celebrates with the F12 croquettes reward.
+
+### Automated Verification (`v1.2.0`, 4 December 2026)
+
+- `python3 scripts/gen_pbxproj.py` + `python3 scripts/check_static.py`: `RESULTAT: OK` (35 Swift files, 115 UUIDs, 0 secrets).
+- `xcodebuild -project app-macos/CoachHLP.xcodeproj -scheme CoachHLP -destination platform=macOS -only-testing:CoachHLPTests test`: **104 executed, 1 skipped, 0 failures (`** TEST SUCCEEDED **`)**, including 6 new isolated unit tests covering the 25-paper Annales bank, mastery radar progression, Prépabac *corrigé* detection & anti-spoiler guard, evaluation JSON/fallback parsing, end-to-end training vs. lycée score separation, and `SYS_PROMPT` Prépabac rules.
+- Release build `dist/release-1.2.0/`: Developer ID signed, Apple-notarized (`Accepted`), stapled, Gatekeeper-verified (`Notarized Developer ID`), EdDSA-signed `appcast.xml`.
+
+### Next
+
+- Claudia updates automatically via Sparkle to **`v1.2.0`** and tries her first **Atelier ciblé HLP** with photographed pages from her *Prépabac HLP Terminale (Hatier)* book.
+- Remaining open GitHub issues: `#2` (Epic) and `#16` (SwiftData migration).

@@ -132,12 +132,12 @@ struct ReglagesView: View {
             .card()
 
             VStack(alignment: .leading, spacing: 10) {
-                Text("Mon manuel d'HLP (facultatif)").font(.system(size: 17, weight: .bold))
-                Text("Indique ici ton manuel principal ou ton pré-bac d'HLP (éditeur, titre, édition ou notes) : le coach s'appuiera dessus automatiquement au lieu de deviner.")
+                Text("Mon Prépabac & manuel d'HLP").font(.system(size: 17, weight: .bold))
+                Text("Par défaut, le coach connaît ton Prépabac HLP Terminale — Cours & entraînement (Hatier). Tu peux préciser ou compléter ici avec ton manuel de classe.")
                     .font(.footnote)
                     .foregroundColor(AppTheme.muted)
                 TextField(
-                    "ex. : Hatier HLP Terminale (éd. 2024), Magnard, pré-bac Nathan…",
+                    "Prépabac HLP Terminale — Cours & entraînement (Hatier)…",
                     text: Binding(
                         get: { store.settings.manuelHLP },
                         set: { store.settings.manuelHLP = $0; store.saveSettings() }

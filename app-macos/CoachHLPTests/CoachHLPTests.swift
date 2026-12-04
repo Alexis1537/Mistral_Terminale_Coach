@@ -1834,4 +1834,164 @@ final class StoreTests: XCTestCase {
         store.dismissToast()
         XCTAssertNil(store.activeToast)
     }
+
+    // MARK: - Atelier ciblé HLP (#65) & Prépabac HLP (Hatier)
+
+    func testBanqueAnnalesOfficielleCouvreLesSixThemesEtSelectionneSansRepetition() {
+        XCTAssertGreaterThanOrEqual(ANNALES_BAC_HLP.count, 25, "la banque Phase 1 doit contenir au moins 25 annales officielles")
+        let uniqueCodes = Set(ANNALES_BAC_HLP.map(\.code))
+        XCTAssertEqual(uniqueCodes.count, ANNALES_BAC_HLP.count, "chaque annale doit avoir un code stable unique")
+
+        for theme in THEMES {
+            let papers = AnnalesBank.papers(for: theme)
+            XCTAssertGreaterThanOrEqual(papers.count, 3, "le thème « \(theme) » doit avoir au moins 3 annales officielles")
+        }
+
+        let first = AnnalesBank.selectFreshPaper(
+            for: .problematisation,
+            preferredTheme: "Les expressions de la sensibilité",
+            excluding: []
+        )
+        let second = AnnalesBank.selectFreshPaper(
+            for: .problematisation,
+            preferredTheme: "Les expressions de la sensibilité",
+            excluding: [first.code]
+        )
+        XCTAssertNotEqual(first.code, second.code, "la sélection doit proposer une annale neuve (transfert sans répétition)")
+    }
+
+    func testRadarMaitriseDetecteFaiblesseEtProgresseSurLAnnee() {
+        let hw = HomeworkRecord(
+            date: Date(),
+            title: "Devoir synthétique sensibilité",
+            grade: 10.5,
+            pageCount: 2,
+            summary: "Problématique trop générale et exemples non reliés à la thèse.",
+            conversationID: nil
+        )
+        var profile = SkillMasteryProfile.bootstrap(from: [hw], sessions: [], conversations: [])
+        XCTAssertEqual(profile.entries.count, HLPSkill.allCases.count)
+        XCTAssertEqual(profile.entry(for: .problematisation).level, .aRenforcer)
+        XCTAssertNotNil(profile.entry(for: .problematisation).latestAnchor)
+        XCTAssertTrue([.problematisation, .lienExempleThese].contains(profile.prioritySkill))
+
+        // Progression vers En progrès puis Solide après des ateliers réussis
+        profile.update(.problematisation, score: 13.0, anchor: nil)
+        XCTAssertEqual(profile.entry(for: .problematisation).level, .enProgres)
+        profile.update(.problematisation, score: 15.0, anchor: nil)
+        profile.update(.problematisation, score: 15.5, anchor: nil)
+        XCTAssertEqual(profile.entry(for: .problematisation).level, .solide)
+    }
+
+    func testDetectionCorrigePrepabacEtGardeAntiSpoiler() {
+        let cours = "Fiche méthode : problématiser un sujet d'essai HLP. Étape 1 : repérer les mots-clés."
+        let corrige = "Sujet guidé — Corrigé expliqué : Proposition de plan en trois mouvements."
+        XCTAssertFalse(AtelierEngine.detectContainsModelAnswer(cours))
+        XCTAssertTrue(AtelierEngine.detectContainsModelAnswer(corrige))
+
+        let session = AtelierEngine.buildProposal(profile: .empty())
+        let lockedAttachment = AtelierPrepabacAttachment(
+            sourceLabel: "Prépabac HLP (Hatier) p. 92",
+            extractedText: corrige,
+            pageCount: 2,
+            containsModelAnswer: true
+        )
+        let lessonPrompt = AtelierEngine.buildPrepabacLessonPrompt(session: session, attachment: lockedAttachment)
+        XCTAssertTrue(lessonPrompt.contains("NE RÉVÈLE JAMAIS"), "un corrigé scanné doit rester caché pendant la préparation")
+
+        var withPrep = session
+        withPrep.prepabacAttachment = lockedAttachment
+        withPrep.draftText = "Voici ma tentative de problématique et de plan argumenté."
+        let markingPrompt = AtelierEngine.buildMarkingPrompt(session: withPrep)
+        XCTAssertTrue(markingPrompt.contains("CORRIGÉ EXPLIQUÉ"), "en phase 4 le Coach peut comparer la copie au corrigé Prépabac")
+    }
+
+    func testEvaluationAtelierJSONEtRepliHorsLigne() throws {
+        let json = """
+        {
+          "indicativeScore": 14.3,
+          "whatWorked": ["Tension bien posée", "Exemple littéraire analysé"],
+          "whatToFix": ["Transition I→II à préciser"],
+          "stepByStepWalkthrough": "Très beau progrès sur la problématisation.",
+          "nextMethodStep": "Toujours annoncer la limite de la partie I avant la partie II.",
+          "prepabacComparison": "Tu as bien repris la distinction clé de la fiche Prépabac."
+        }
+        """
+        let parsed = try XCTUnwrap(AtelierEngine.parseEvaluationJSON(json))
+        XCTAssertEqual(parsed.indicativeScore, 14.5, accuracy: 0.01)
+        XCTAssertEqual(parsed.whatWorked.count, 2)
+        XCTAssertEqual(parsed.prepabacComparison, "Tu as bien repris la distinction clé de la fiche Prépabac.")
+
+        var session = AtelierEngine.buildProposal(profile: .empty())
+        session.draftText = String(repeating: "argumentation ", count: 100)
+        let fallback = AtelierEngine.buildFallbackEvaluation(session: session, skillEntry: SkillMasteryProfile.empty().entry(for: session.skill))
+        XCTAssertEqual(fallback.indicativeScore, 12.5, accuracy: 0.01)
+    }
+
+    @MainActor
+    func testCycleCompletAtelierSepareNotesEntrainementEtNotesLycee() async throws {
+        let prevOverride = APIMode.override
+        defer { APIMode.override = prevOverride }
+        let fake = FakeCoachAPI()
+        fake.chatReply = """
+        {
+          "indicativeScore": 14.5,
+          "whatWorked": ["Bonne tension problématique"],
+          "whatToFix": ["Relier plus nettement l'exemple à la thèse"],
+          "stepByStepWalkthrough": "Solide progression par rapport à la copie précédente.",
+          "nextMethodStep": "Appliquer la boucle AEI à chaque référence.",
+          "prepabacComparison": "Cohérent avec la fiche méthode Prépabac."
+        }
+        """
+        APIMode.override = fake
+
+        let store = AppStore(defaults: suite)
+        // 1. Note officielle du lycée (10/20)
+        store.recordHomework(HomeworkRecord(
+            date: Date(),
+            title: "Copie lycée synthétique",
+            grade: 10.0,
+            pageCount: 2,
+            summary: "Problématique à resserrer.",
+            conversationID: nil
+        ))
+        XCTAssertEqual(store.schoolGrades.count, 1)
+        XCTAssertEqual(store.practiceGrades.count, 0)
+
+        // 2. Lancement d'un Atelier ciblé + attachement d'un extrait Prépabac enregistré
+        let firstAtelier = store.startTargetedAtelier(for: .problematisation, openSessionWidget: true)
+        XCTAssertEqual(store.expandedWidget, .session)
+        let extrait = ManuelExtrait(date: Date(), source: "Prépabac HLP Hatier — Méthode", texte: "Fiche méthode problématisation + Corrigé expliqué.")
+        await store.attachSavedExtraitToAtelier(extrait)
+        XCTAssertEqual(store.activeAtelier?.prepabacAttachment?.containsModelAnswer, true)
+
+        // 3. Production + correction notée (/20 entraînement)
+        store.updateActiveAtelierDraft("D'un côté la littérature éduque nos émotions, mais d'un autre côté elle échappe à toute morale utilitaire.")
+        let eval = await store.markActiveAtelier()
+        XCTAssertEqual(eval?.indicativeScore, 14.5)
+        XCTAssertEqual(store.sessionTimer.phase, .autoEvaluation)
+
+        // 4. Bilan & clôture : la note 14.5 va dans Quiz & entraînements, JAMAIS dans Notes lycée !
+        store.completeActiveAtelier(bilan: "Toujours poser le paradoxe avant d'annoncer mon plan.")
+        XCTAssertNil(store.activeAtelier)
+        XCTAssertEqual(store.schoolGrades.count, 1, "les notes lycée ne doivent pas être mélangées avec les notes d'atelier")
+        XCTAssertEqual(store.schoolGrades.first?.grade, 10.0)
+        XCTAssertEqual(store.practiceGrades.count, 1)
+        XCTAssertEqual(store.practiceGrades.first?.grade, 14.5)
+        XCTAssertTrue(store.completedAtelierAnnaleCodes.contains(firstAtelier.annale.code))
+        XCTAssertTrue(store.reward.isPresented, "la récompense croquettes F12 doit célébrer la fin de l'atelier")
+
+        // 5. Persistance & sujet neuf au prochain atelier
+        let reloaded = AppStore(defaults: suite)
+        XCTAssertTrue(reloaded.completedAtelierAnnaleCodes.contains(firstAtelier.annale.code))
+        let secondAtelier = reloaded.startTargetedAtelier(for: .problematisation, openSessionWidget: false)
+        XCTAssertNotEqual(secondAtelier.annale.code, firstAtelier.annale.code, "le prochain atelier doit proposer une annale neuve")
+    }
+
+    func testPromptSystemeInviteProactivementAuPrepabacHatier() {
+        XCTAssertTrue(SYS_PROMPT.contains("Prépabac HLP Terminale"))
+        XCTAssertTrue(SYS_PROMPT.contains("Hatier"))
+        XCTAssertTrue(SYS_PROMPT.contains("corrigé expliqué"))
+        XCTAssertTrue(SYS_PROMPT.contains("NE LE DÉVOILE JAMAIS"))
+    }
 }

@@ -27,6 +27,17 @@ final class AppStore {
     var homeworkRecords: [HomeworkRecord]
     var coachObservation: CoachObservation?
     var isRefreshingObservation = false
+    /// Radar longitudinal de maîtrise des 6 compétences HLP (#65).
+    var skillProfile: SkillMasteryProfile
+    /// Atelier ciblé HLP actif dans le Bloc 45 min (#65).
+    var activeAtelier: AtelierSession?
+    /// Codes d'annales déjà travaillés en atelier pour garantir des sujets toujours neufs (transfert).
+    var completedAtelierAnnaleCodes: [String]
+    var isPreparingAtelier = false
+    var isScanningPrepabac = false
+    var isScanningAtelierWork = false
+    var isMarkingAtelier = false
+    var atelierStatusMessage = ""
     /// Widget actuellement agrandi in situ sur la page d'Accueil (#59).
     var expandedWidget: HomeWidgetID? = nil
     /// Minuteur partagé du Bloc 45 min : continue de tourner en arrière-plan quand le widget est réduit.
@@ -82,6 +93,9 @@ final class AppStore {
         activeConversationID = nil
         homeworkRecords = []
         coachObservation = nil
+        skillProfile = SkillMasteryProfile.empty()
+        activeAtelier = nil
+        completedAtelierAnnaleCodes = []
         planning = [:]
         checklist = [Bool](repeating: false, count: CHECKLIST_ITEMS.count)
         settings = Settings()
@@ -91,6 +105,19 @@ final class AppStore {
         conversations = load("conversations", [ConversationThread].self, [])
         homeworkRecords = load("homeworkRecords", [HomeworkRecord].self, [])
         coachObservation = load("coachObservation", CoachObservation?.self, nil)
+        completedAtelierAnnaleCodes = load("completedAtelierAnnaleCodes", [String].self, [])
+        activeAtelier = load("activeAtelier", AtelierSession?.self, nil)
+        let loadedProfile = load("skillProfile", SkillMasteryProfile?.self, nil)
+        if var p = loadedProfile {
+            p.ensureAllSkills()
+            skillProfile = p
+        } else {
+            skillProfile = SkillMasteryProfile.bootstrap(
+                from: homeworkRecords,
+                sessions: sessions,
+                conversations: conversations
+            )
+        }
         planning = load("planning", [Int: DayPlan].self, [:])
         checklist = load("checklist", [Bool].self, [Bool](repeating: false, count: CHECKLIST_ITEMS.count))
         settings = load("settings", Settings.self, Settings())
@@ -156,6 +183,17 @@ final class AppStore {
         } else {
             defaults.removeObject(forKey: "coachHLP.coachObservation")
         }
+    }
+    func saveSkillProfile() { save("skillProfile", skillProfile) }
+    func saveActiveAtelier() {
+        if let atelier = activeAtelier {
+            save("activeAtelier", atelier)
+        } else {
+            defaults.removeObject(forKey: "coachHLP.activeAtelier")
+        }
+    }
+    func saveCompletedAtelierAnnales() {
+        save("completedAtelierAnnaleCodes", completedAtelierAnnaleCodes)
     }
     func savePlanning() { save("planning", planning) }
     func saveChecklist() { save("checklist", checklist) }
@@ -322,6 +360,10 @@ final class AppStore {
         activeConversationID = nil
         homeworkRecords = []
         coachObservation = nil
+        skillProfile = SkillMasteryProfile.empty()
+        activeAtelier = nil
+        completedAtelierAnnaleCodes = []
+        atelierStatusMessage = ""
         planning = [:]
         checklist = [Bool](repeating: false, count: CHECKLIST_ITEMS.count)
         settings = Settings()
@@ -331,7 +373,7 @@ final class AppStore {
         homeworkWarningMessage = ""
         reward = RewardState()
         hasCompletedOnboarding = false
-        ["sessions", "chat", "conversations", "homeworkRecords", "coachObservation", "planning", "checklist", "settings", "extraits", "hasCompletedOnboarding"].forEach {
+        ["sessions", "chat", "conversations", "homeworkRecords", "coachObservation", "skillProfile", "activeAtelier", "completedAtelierAnnaleCodes", "planning", "checklist", "settings", "extraits", "hasCompletedOnboarding"].forEach {
             defaults.removeObject(forKey: "coachHLP." + $0)
         }
         KeychainHelper.delete()
@@ -485,13 +527,383 @@ final class AppStore {
         recordHomework(record)
     }
 
-    /// Ajoute un devoir analysé au journal longitudinal (#53) et met à jour l'observation macro.
+    /// Ajoute un devoir analysé au journal longitudinal (#53) et met à jour l'observation macro + radar de maîtrise (#65).
     func recordHomework(_ record: HomeworkRecord) {
         homeworkRecords.insert(record, at: 0)
         if homeworkRecords.count > 60 {
             homeworkRecords = Array(homeworkRecords.prefix(60))
         }
         saveHomeworkRecords()
+        skillProfile = SkillMasteryProfile.bootstrap(
+            from: homeworkRecords,
+            sessions: sessions,
+            conversations: conversations,
+            existing: skillProfile
+        )
+        saveSkillProfile()
+        if APIMode.override == nil {
+            Task { @MainActor in
+                await refreshCoachObservation()
+            }
+        }
+    }
+
+    // MARK: - Atelier ciblé HLP (#65) : Rappel → Transfert → Prépabac → Bloc 45 min → Correction & Débriefing
+
+    /// Synchronise le radar des 6 compétences HLP à partir des copies, séances et échanges actuels.
+    func refreshSkillProfileFromHistory() {
+        skillProfile = SkillMasteryProfile.bootstrap(
+            from: homeworkRecords,
+            sessions: sessions,
+            conversations: conversations,
+            existing: skillProfile
+        )
+        saveSkillProfile()
+    }
+
+    /// Lance un nouvel Atelier ciblé HLP sur une annale officielle neuve (transfert sans répétition).
+    @MainActor
+    @discardableResult
+    func startTargetedAtelier(
+        for requestedSkill: HLPSkill? = nil,
+        theme: String? = nil,
+        openSessionWidget: Bool = true
+    ) -> AtelierSession {
+        refreshSkillProfileFromHistory()
+        let chosenTheme = theme ?? settings.theme
+        let proposal = AtelierEngine.buildProposal(
+            profile: skillProfile,
+            requestedSkill: requestedSkill,
+            preferredTheme: chosenTheme,
+            completedAnnaleCodes: Set(completedAtelierAnnaleCodes),
+            manuelHLP: settings.manuelHLP
+        )
+        activeAtelier = proposal
+        saveActiveAtelier()
+        atelierStatusMessage = ""
+        sessionTimer.reset()
+        if openSessionWidget {
+            expandedWidget = .session
+        }
+        return proposal
+    }
+
+    /// Change l'annale de l'atelier en cours pour un autre sujet officiel neuf (sans perdre le rappel).
+    @MainActor
+    func swapActiveAtelierAnnale(to specificAnnale: SujetAnnale? = nil) {
+        guard var atelier = activeAtelier else { return }
+        let nextAnnale: SujetAnnale
+        if let specificAnnale {
+            nextAnnale = specificAnnale
+        } else {
+            var excluded = Set(completedAtelierAnnaleCodes)
+            excluded.insert(atelier.annale.code)
+            let entry = skillProfile.entry(for: atelier.skill)
+            nextAnnale = AnnalesBank.selectFreshPaper(
+                for: atelier.skill,
+                preferredTheme: nil,
+                excluding: excluded,
+                preferredDifficulty: entry.level.recommendedDifficulty
+            )
+        }
+        atelier.annale = nextAnnale
+        atelier.evaluation = nil
+        atelier.prepabacPrompt = """
+        As-tu dans ton \(AtelierEngine.effectiveBookTitle(manuelHLP: settings.manuelHLP)) une rubrique qui traite de « \(nextAnnale.entree) » ou de « \(atelier.skill.label) » (\(atelier.skill.prepabacSectionHint)) ? Tu peux photographier 1 à 4 pages (cours, carte mentale, méthode clé ou corrigé expliqué) : j'en construirai la feuille de route — et si un corrigé est présent, je le garde caché jusqu'à ta correction !
+        """
+        activeAtelier = atelier
+        saveActiveAtelier()
+        showToast("Nouveau sujet sélectionné", subtitle: "\(nextAnnale.annee) — \(nextAnnale.auteur)", icon: "arrow.triangle.2.circlepath", style: .accent)
+    }
+
+    @MainActor
+    func setActiveAtelierExercisePart(_ part: AtelierExercisePart) {
+        guard var atelier = activeAtelier else { return }
+        atelier.exercisePart = part
+        activeAtelier = atelier
+        saveActiveAtelier()
+    }
+
+    @MainActor
+    func updateActiveAtelierDraft(_ text: String) {
+        guard var atelier = activeAtelier else { return }
+        atelier.draftText = text
+        activeAtelier = atelier
+        saveActiveAtelier()
+    }
+
+    @MainActor
+    func togglePrepabacModelAnswerLock() {
+        guard var atelier = activeAtelier, var prep = atelier.prepabacAttachment else { return }
+        prep.containsModelAnswer.toggle()
+        atelier.prepabacAttachment = prep
+        activeAtelier = atelier
+        saveActiveAtelier()
+    }
+
+    @MainActor
+    func dismissActiveAtelier() {
+        activeAtelier = nil
+        atelierStatusMessage = ""
+        saveActiveAtelier()
+    }
+
+    /// Scanne 1 à 4+ pages du Prépabac HLP (Hatier) via Mistral OCR, les enregistre dans `extraits`,
+    /// détecte automatiquement la présence éventuelle d'un corrigé expliqué (verrouillé jusqu'en phase 4),
+    /// et génère la feuille de route structurée de l'atelier.
+    @MainActor
+    @discardableResult
+    func attachPrepabacPages(_ pages: [PackagedPage], sourceLabel: String = "") async -> Bool {
+        guard !pages.isEmpty, !isScanningPrepabac, activeAtelier != nil else { return false }
+        isScanningPrepabac = true
+        atelierStatusMessage = "Lecture Mistral OCR de \(pages.count) page\(pages.count > 1 ? "s" : "") Prépabac…"
+        defer { isScanningPrepabac = false }
+
+        let packaged = await Task.detached(priority: .userInitiated) {
+            DocumentPackager.package(pages: pages)
+        }.value
+
+        guard let packaged else {
+            atelierStatusMessage = "Impossible d'assembler les pages Prépabac."
+            return false
+        }
+
+        let key = APIMode.override != nil ? nil : KeychainHelper.load()
+        let ocrResult = await OCRService.extractDocument(
+            packaged,
+            mode: settings.ocr,
+            apiKey: key,
+            visionModel: settings.model,
+            analyzeHandwriting: false
+        ) { step in
+            await MainActor.run { self.atelierStatusMessage = step }
+        }
+
+        guard ocrResult.hasContent else {
+            atelierStatusMessage = ocrResult.warning ?? "Aucun texte reconnu sur ces pages Prépabac."
+            return false
+        }
+
+        let cleanSource = sourceLabel.trimmingCharacters(in: .whitespacesAndNewlines)
+        let finalLabel: String
+        if !cleanSource.isEmpty {
+            finalLabel = cleanSource
+        } else if let atelier = activeAtelier {
+            finalLabel = "Prépabac HLP (Hatier) — \(atelier.skill.shortLabel) · \(atelier.annale.entree)"
+        } else {
+            finalLabel = "Prépabac HLP (Hatier)"
+        }
+
+        // Sauvegarde dans la bibliothèque locale Manuels & Prépabac pour réutilisation future.
+        addExtrait(source: finalLabel, texte: ocrResult.documentText)
+
+        let containsModel = AtelierEngine.detectContainsModelAnswer(ocrResult.documentText)
+        let attachment = AtelierPrepabacAttachment(
+            sourceLabel: finalLabel,
+            extractedText: ocrResult.documentText,
+            pageCount: ocrResult.pageCount,
+            containsModelAnswer: containsModel
+        )
+        await applyPrepabacAttachment(attachment)
+        return true
+    }
+
+    /// Réutilise un extrait Prépabac / manuel déjà scanné dans l'atelier actif.
+    @MainActor
+    func attachSavedExtraitToAtelier(_ extrait: ManuelExtrait) async {
+        guard activeAtelier != nil else { return }
+        let attachment = AtelierPrepabacAttachment(
+            sourceLabel: extrait.source.isEmpty ? "Prépabac HLP (Hatier)" : extrait.source,
+            extractedText: extrait.texte,
+            pageCount: 1,
+            containsModelAnswer: AtelierEngine.detectContainsModelAnswer(extrait.texte)
+        )
+        await applyPrepabacAttachment(attachment)
+    }
+
+    @MainActor
+    private func applyPrepabacAttachment(_ attachment: AtelierPrepabacAttachment) async {
+        guard var atelier = activeAtelier else { return }
+        atelier.prepabacAttachment = attachment
+        activeAtelier = atelier
+        saveActiveAtelier()
+
+        let key = APIMode.override != nil ? nil : KeychainHelper.load()
+        let canCallAPI = APIMode.override != nil || (key != nil && !key!.isEmpty)
+        if canCallAPI {
+            atelierStatusMessage = "Le Coach structure ta feuille de route à partir de ton Prépabac…"
+            let prompt = AtelierEngine.buildPrepabacLessonPrompt(session: atelier, attachment: attachment)
+            let client = APIMode.client(apiKey: key, model: "mistral-medium-latest")
+            if let guide = try? await client.chat(messages: [ChatMessage(role: .user, text: prompt)]),
+               !guide.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                if var latest = activeAtelier {
+                    latest.structuredLessonGuide = guide.trimmingCharacters(in: .whitespacesAndNewlines)
+                    activeAtelier = latest
+                    saveActiveAtelier()
+                }
+            }
+        } else {
+            if var latest = activeAtelier {
+                let lockNote = attachment.containsModelAnswer
+                    ? "Corrigé expliqué détecté et gardé caché jusqu'à la phase 4."
+                    : "Repères de cours prêts pour ta lecture active."
+                latest.structuredLessonGuide = "Pages Prépabac enregistrées (« \(attachment.sourceLabel) »). \(lockNote) Appuie-toi sur les définitions et la méthode « \(latest.skill.label) » pendant ta rédaction de 20 min."
+                activeAtelier = latest
+                saveActiveAtelier()
+            }
+        }
+
+        atelierStatusMessage = ""
+        showToast(
+            "Prépabac intégré à l'atelier",
+            subtitle: attachment.containsModelAnswer ? "Corrigé verrouillé jusqu'à la correction" : "\(attachment.pageCount) page(s) structurée(s)",
+            icon: "book.pages.fill",
+            style: .success
+        )
+    }
+
+    /// Scanne les photos d'un brouillon manuscrit écrit sur papier pendant la phase 3 (Production).
+    @MainActor
+    @discardableResult
+    func attachAtelierHandwrittenPages(_ pages: [PackagedPage]) async -> Bool {
+        guard !pages.isEmpty, !isScanningAtelierWork, activeAtelier != nil else { return false }
+        isScanningAtelierWork = true
+        atelierStatusMessage = "Lecture de ton brouillon manuscrit (\(pages.count) page\(pages.count > 1 ? "s" : ""))…"
+        defer { isScanningAtelierWork = false }
+
+        let packaged = await Task.detached(priority: .userInitiated) {
+            DocumentPackager.package(pages: pages)
+        }.value
+
+        guard let packaged else {
+            atelierStatusMessage = "Impossible d'assembler les photos de ton brouillon."
+            return false
+        }
+
+        let key = APIMode.override != nil ? nil : KeychainHelper.load()
+        let ocrResult = await OCRService.extractDocument(
+            packaged,
+            mode: settings.ocr,
+            apiKey: key,
+            visionModel: settings.model,
+            analyzeHandwriting: true
+        ) { step in
+            await MainActor.run { self.atelierStatusMessage = step }
+        }
+
+        guard ocrResult.hasContent else {
+            atelierStatusMessage = ocrResult.warning ?? "Aucun texte manuscrit reconnu — vérifie la netteté des photos."
+            return false
+        }
+
+        if var atelier = activeAtelier {
+            let combined = ocrResult.combinedForCoach
+            if atelier.handwrittenOCRText.isEmpty {
+                atelier.handwrittenOCRText = combined
+                atelier.handwrittenPageCount = ocrResult.pageCount
+            } else {
+                atelier.handwrittenOCRText += "\n\n---\n\n" + combined
+                atelier.handwrittenPageCount += ocrResult.pageCount
+            }
+            activeAtelier = atelier
+            saveActiveAtelier()
+        }
+        atelierStatusMessage = ""
+        showToast("Brouillon manuscrit lu", subtitle: "\(ocrResult.pageCount) page(s) prête(s) pour la correction", icon: "doc.viewfinder.fill", style: .success)
+        return true
+    }
+
+    /// Corrige la production de l'atelier (clavier et/ou manuscrit), attribue une note d'entraînement /20
+    /// strictement séparée des notes lycée, et prépare le débriefing pas à pas en phase 4.
+    @MainActor
+    @discardableResult
+    func markActiveAtelier() async -> AtelierEvaluation? {
+        guard let atelier = activeAtelier, atelier.hasSubmission, !isMarkingAtelier else { return nil }
+        isMarkingAtelier = true
+        atelierStatusMessage = "Le Coach lit ta production et prépare la correction…"
+        defer { isMarkingAtelier = false }
+
+        let entry = skillProfile.entry(for: atelier.skill)
+        let key = APIMode.override != nil ? nil : KeychainHelper.load()
+        let canCallAPI = APIMode.override != nil || (key != nil && !key!.isEmpty)
+
+        var evaluation: AtelierEvaluation?
+        if canCallAPI {
+            let prompt = AtelierEngine.buildMarkingPrompt(session: atelier)
+            let client = APIMode.client(apiKey: key, model: settings.model)
+            if let raw = try? await client.chat(messages: [ChatMessage(role: .user, text: prompt)]) {
+                evaluation = AtelierEngine.parseEvaluationJSON(raw, skillEntry: entry)
+            }
+        }
+        let finalEval = evaluation ?? AtelierEngine.buildFallbackEvaluation(session: atelier, skillEntry: entry)
+
+        if var latest = activeAtelier {
+            latest.evaluation = finalEval
+            activeAtelier = latest
+            saveActiveAtelier()
+        }
+        atelierStatusMessage = ""
+        sessionTimer.selectPhase(Phase.autoEvaluation.rawValue)
+        showToast(
+            String(format: "Correction prête — %g/20 (entraînement)", finalEval.indicativeScore),
+            subtitle: "Séparée de tes notes lycée",
+            icon: "checkmark.seal.fill",
+            style: .success
+        )
+        return finalEval
+    }
+
+    /// Clôture l'atelier actif en phase 5 (Bilan) :
+    /// - enregistre la séance + la note d'entraînement dans `sessions` (Quiz & entraînements, JAMAIS Notes lycée),
+    /// - marque l'annale comme travaillée (garantit un sujet neuf la prochaine fois),
+    /// - met à jour `skillProfile` + nouvelle ancre mémorielle,
+    /// - déclenche la récompense F12 (croquettes du chat).
+    @MainActor
+    func completeActiveAtelier(bilan: String) {
+        guard let atelier = activeAtelier else { return }
+        let trimmedBilan = bilan.trimmingCharacters(in: .whitespacesAndNewlines)
+        let finalBilan = trimmedBilan.isEmpty
+            ? (atelier.evaluation?.nextMethodStep ?? "Atelier « \(atelier.skill.label) » terminé sur \(atelier.annale.annee).")
+            : trimmedBilan
+
+        let trainingScore = atelier.evaluation?.indicativeScore
+        let objectif = "Atelier \(atelier.skill.shortLabel) — \(atelier.annale.annee) (\(atelier.annale.auteur))"
+
+        addSession(
+            objectif: objectif,
+            competence: atelier.skill.competenceName,
+            note: trainingScore,
+            bilan: finalBilan,
+            blocTermine: true
+        )
+
+        if !completedAtelierAnnaleCodes.contains(atelier.annale.code) {
+            completedAtelierAnnaleCodes.append(atelier.annale.code)
+            saveCompletedAtelierAnnales()
+        }
+
+        let newAnchor = SkillMemoryAnchor(
+            date: Date(),
+            sourceTitle: "\(atelier.annale.annee) — \(atelier.annale.auteur)",
+            whatWorked: atelier.evaluation?.whatWorked.first ?? "Transfert réalisé sur une annale officielle neuve.",
+            whatSlipped: atelier.evaluation?.whatToFix.first ?? "Poursuivre l'approfondissement sur ce pilier.",
+            agreedMethod: atelier.evaluation?.nextMethodStep ?? SkillMasteryProfile.defaultMethodFor(skill: atelier.skill)
+        )
+        skillProfile.update(atelier.skill, score: trainingScore, anchor: newAnchor)
+        saveSkillProfile()
+
+        activeAtelier = nil
+        atelierStatusMessage = ""
+        saveActiveAtelier()
+        sessionTimer.reset()
+
+        showToast(
+            "Atelier enregistré !",
+            subtitle: "\(atelier.skill.label) : \(skillProfile.entry(for: atelier.skill).level.label)",
+            icon: "sparkles",
+            style: .success
+        )
+
         if APIMode.override == nil {
             Task { @MainActor in
                 await refreshCoachObservation()
@@ -830,21 +1242,31 @@ final class AppStore {
                     history.append(ChatMessage(role: .user, text: "[Direction de ton]\n" + directivesTon.joined(separator: "\n")))
                 }
 
-                // Contexte manuel HLP renseigné par l'élève dans Réglages (évite au coach de deviner).
+                // Contexte manuel / Prépabac personnalisé si renseigné dans Réglages
+                // (sinon le Prépabac HLP Terminale Hatier est déjà connu via SYS_PROMPT règle 9).
                 let manuel = settings.manuelHLP.trimmingCharacters(in: .whitespacesAndNewlines)
                 if !manuel.isEmpty {
                     history.append(ChatMessage(
                         role: .user,
-                        text: "[Contexte élève — manuel HLP principal]\nL'élève utilise ce manuel d'HLP : \(manuel). Appuie-toi dessus quand tu parles de son manuel, sans deviner un autre éditeur."
+                        text: "[Contexte élève — Prépabac & manuel HLP]\nLivre de référence de l'élève : \(manuel). Appuie-toi dessus quand tu parles de son Prépabac ou de son manuel, sans deviner un autre éditeur."
                     ))
                 }
 
-                // Mémoire longitudinale (#53) : le Coach connaît les tendances repérées sur les copies précédentes.
+                // Mémoire longitudinale (#53) + Radar des 6 compétences HLP (#65, injecté dès qu'il y a des données réelles).
                 if let obs = coachObservation {
                     history.append(ChatMessage(
                         role: .user,
                         text: "[Mémoire de progression — Observation du coach]\nPoint fort : \(obs.progressWin)\nTendance à surveiller : \(obs.watchTrend)\nCap de la semaine : \(obs.weeklyFocus)"
                     ))
+                }
+                if skillProfile.hasRecordedEvidence {
+                    let radarSummary = skillProfile.promptSummaryForCoach
+                    if !radarSummary.isEmpty {
+                        history.append(ChatMessage(
+                            role: .user,
+                            text: "[Radar de maîtrise HLP — ancres mémorielles]\n\(radarSummary)"
+                        ))
+                    }
                 }
 
                 // Grounding contextuel : le bloc méthode n'est injecté que quand le
