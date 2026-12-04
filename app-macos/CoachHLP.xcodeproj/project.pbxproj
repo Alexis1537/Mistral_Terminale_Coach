@@ -14,6 +14,7 @@
 		A602C6FAD1D8F396716D842C /* Utils.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8460AF968333B70F462D05E6 /* Utils.swift */; };
 		4E2F61BD1F2C337FD126C68E /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7E191DB5FF872C7BCF3058C /* Models.swift */; };
 		4CA7D2B99064D337108C4CE2 /* AnnalesBank.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E173EBB555439890469EB15 /* AnnalesBank.swift */; };
+		8220F8C0FA2724DA85E78C8C /* PrepabacIndex.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD499C623368E547C0852929 /* PrepabacIndex.swift */; };
 		D599FA2BAFB8A70FC265D4D6 /* AtelierEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = C21F8FB5E306F22E7B600D98 /* AtelierEngine.swift */; };
 		6E37D778218B6762399C0E5D /* Store.swift in Sources */ = {isa = PBXBuildFile; fileRef = B43C6AEFD0FF1E4809AEA98A /* Store.swift */; };
 		30E4E0EF14F65664F68F0736 /* KeychainHelper.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3FCDEE457E73977E3BE9477F /* KeychainHelper.swift */; };
@@ -73,6 +74,7 @@
 		8460AF968333B70F462D05E6 /* Utils.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = Utils.swift; sourceTree = "<group>"; };
 		A7E191DB5FF872C7BCF3058C /* Models.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = Models.swift; sourceTree = "<group>"; };
 		0E173EBB555439890469EB15 /* AnnalesBank.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = AnnalesBank.swift; sourceTree = "<group>"; };
+		DD499C623368E547C0852929 /* PrepabacIndex.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = PrepabacIndex.swift; sourceTree = "<group>"; };
 		C21F8FB5E306F22E7B600D98 /* AtelierEngine.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = AtelierEngine.swift; sourceTree = "<group>"; };
 		B43C6AEFD0FF1E4809AEA98A /* Store.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = Store.swift; sourceTree = "<group>"; };
 		3FCDEE457E73977E3BE9477F /* KeychainHelper.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift.swift; path = KeychainHelper.swift; sourceTree = "<group>"; };
@@ -168,6 +170,7 @@
 				8460AF968333B70F462D05E6 /* Utils.swift */,
 				A7E191DB5FF872C7BCF3058C /* Models.swift */,
 				0E173EBB555439890469EB15 /* AnnalesBank.swift */,
+				DD499C623368E547C0852929 /* PrepabacIndex.swift */,
 				C21F8FB5E306F22E7B600D98 /* AtelierEngine.swift */,
 				B43C6AEFD0FF1E4809AEA98A /* Store.swift */,
 				3FCDEE457E73977E3BE9477F /* KeychainHelper.swift */,
@@ -345,6 +348,7 @@
 				A602C6FAD1D8F396716D842C /* Utils.swift in Sources */,
 				4E2F61BD1F2C337FD126C68E /* Models.swift in Sources */,
 				4CA7D2B99064D337108C4CE2 /* AnnalesBank.swift in Sources */,
+				8220F8C0FA2724DA85E78C8C /* PrepabacIndex.swift in Sources */,
 				D599FA2BAFB8A70FC265D4D6 /* AtelierEngine.swift in Sources */,
 				6E37D778218B6762399C0E5D /* Store.swift in Sources */,
 				30E4E0EF14F65664F68F0736 /* KeychainHelper.swift in Sources */,

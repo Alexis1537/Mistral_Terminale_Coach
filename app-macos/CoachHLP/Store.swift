@@ -608,9 +608,7 @@ final class AppStore {
         }
         atelier.annale = nextAnnale
         atelier.evaluation = nil
-        atelier.prepabacPrompt = """
-        As-tu dans ton \(AtelierEngine.effectiveBookTitle(manuelHLP: settings.manuelHLP)) une rubrique qui traite de « \(nextAnnale.entree) » ou de « \(atelier.skill.label) » (\(atelier.skill.prepabacSectionHint)) ? Tu peux photographier 1 à 4 pages (cours, carte mentale, méthode clé ou corrigé expliqué) : j'en construirai la feuille de route — et si un corrigé est présent, je le garde caché jusqu'à ta correction !
-        """
+        atelier.prepabacPrompt = atelier.prepabacRecommendation.atelierPromptText
         activeAtelier = atelier
         saveActiveAtelier()
         showToast("Nouveau sujet sélectionné", subtitle: "\(nextAnnale.annee) — \(nextAnnale.auteur)", icon: "arrow.triangle.2.circlepath", style: .accent)
@@ -620,6 +618,7 @@ final class AppStore {
     func setActiveAtelierExercisePart(_ part: AtelierExercisePart) {
         guard var atelier = activeAtelier else { return }
         atelier.exercisePart = part
+        atelier.prepabacPrompt = atelier.prepabacRecommendation.atelierPromptText
         activeAtelier = atelier
         saveActiveAtelier()
     }
@@ -1273,6 +1272,11 @@ final class AppStore {
                 // message porte sur la méthode/quiz/épreuve — jamais systématiquement.
                 if let contexte = contexteCoach(pour: apiText) {
                     history.append(ChatMessage(role: .user, text: "[Contexte de travail — méthode du bac HLP]\n\(contexte)"))
+                }
+                // Sommaire exact du Prépabac HLP (Hatier) injecté uniquement si la question porte
+                // sur un thème/auteur du programme, une méthode bac ou le Prépabac (#66).
+                if let prepabacCtx = PrepabacIndex.contextForCoachMessage(apiText, currentTheme: settings.theme) {
+                    history.append(ChatMessage(role: .user, text: prepabacCtx))
                 }
                 history.append(ChatMessage(role: .user, text: apiText, estInstruction: instructionSysteme))
 

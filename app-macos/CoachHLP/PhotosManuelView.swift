@@ -34,9 +34,90 @@ struct PhotosManuelView: View {
 
             VStack(alignment: .leading, spacing: 10) {
                 Text("Importer des pages").displayFont(17, .bold)
-                Text("Nom de la source (ex. : manuel HLP p. 42–45, pré-bac ch. 3)").foregroundColor(AppTheme.muted).font(.subheadline)
-                TextField("Manuel / pré-bac…", text: $sourceName)
+                Text("Nom de la source (ex. : Prépabac Hatier — Ch. 2 Mémo visuel p. 50)")
+                    .foregroundColor(AppTheme.muted)
+                    .font(.subheadline)
+                TextField("Prépabac Hatier / manuel…", text: $sourceName)
                     .textFieldStyle(.roundedBorder)
+
+                DisclosureGroup("Sommaire de ton Prépabac HLP (Hatier) — cliquer pour pré-remplir la page") {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(spacing: 6) {
+                            ForEach(PrepabacIndex.methodesBac) { m in
+                                Button("Méthode · \(m.labelCourt)") {
+                                    sourceName = "Prépabac Hatier — \(m.labelComplet)"
+                                }
+                                .font(.caption2.weight(.bold))
+                                .padding(.horizontal, 9)
+                                .padding(.vertical, 5)
+                                .background(AppTheme.accentSoft)
+                                .foregroundColor(AppTheme.accentDark)
+                                .clipShape(Capsule())
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        ForEach(PrepabacIndex.chapters) { ch in
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("Ch. \(ch.numero) — \(ch.titreLivre)")
+                                    .font(.caption.weight(.bold))
+                                    .foregroundColor(AppTheme.ink)
+                                ScrollView(.horizontal, showsIndicators: false) {
+                                    HStack(spacing: 5) {
+                                        ForEach(ch.fiches) { fiche in
+                                            Button(fiche.labelCourt) {
+                                                sourceName = "Prépabac Hatier — Ch. \(ch.numero) \(fiche.labelComplet)"
+                                            }
+                                            .font(.caption2.weight(.semibold))
+                                            .padding(.horizontal, 8)
+                                            .padding(.vertical, 4)
+                                            .background(Color.white)
+                                            .foregroundColor(AppTheme.ink)
+                                            .overlay(Capsule().stroke(AppTheme.line, lineWidth: 1))
+                                            .clipShape(Capsule())
+                                            .buttonStyle(.plain)
+                                            .help(fiche.titre)
+                                        }
+                                        Button("Mémo p. \(ch.pageMemoVisuel)") {
+                                            sourceName = "Prépabac Hatier — Ch. \(ch.numero) Mémo visuel (p. \(ch.pageMemoVisuel))"
+                                        }
+                                        .font(.caption2.weight(.bold))
+                                        .padding(.horizontal, 8)
+                                        .padding(.vertical, 4)
+                                        .background(Color(hex: 0xf0f9ff))
+                                        .foregroundColor(Color(hex: 0x0369a1))
+                                        .clipShape(Capsule())
+                                        .buttonStyle(.plain)
+
+                                        Button("Sujets p. \(ch.pageExercicesSujets)") {
+                                            sourceName = "Prépabac Hatier — Ch. \(ch.numero) Exercices & sujets (p. \(ch.pageExercicesSujets))"
+                                        }
+                                        .font(.caption2.weight(.bold))
+                                        .padding(.horizontal, 8)
+                                        .padding(.vertical, 4)
+                                        .background(Color(hex: 0xfdf2f8))
+                                        .foregroundColor(Color(hex: 0xbe185d))
+                                        .clipShape(Capsule())
+                                        .buttonStyle(.plain)
+
+                                        Button("Corrigés p. \(ch.pageCorriges)") {
+                                            sourceName = "Prépabac Hatier — Ch. \(ch.numero) Corrigés (p. \(ch.pageCorriges))"
+                                        }
+                                        .font(.caption2.weight(.bold))
+                                        .padding(.horizontal, 8)
+                                        .padding(.vertical, 4)
+                                        .background(Color(hex: 0xecfdf3))
+                                        .foregroundColor(Color(hex: 0x15803d))
+                                        .clipShape(Capsule())
+                                        .buttonStyle(.plain)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    .padding(.top, 6)
+                }
+                .font(.caption.weight(.semibold))
+                .foregroundColor(AppTheme.accentDark)
                 HStack(spacing: 10) {
                     PhotosPicker(
                         selection: $pickerItems,

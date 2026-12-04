@@ -103,6 +103,16 @@ struct AtelierSession: Codable, Identifiable, Equatable {
     var activeQuestion: String {
         exercisePart.promptQuestion(for: annale)
     }
+
+    /// Recommandation exacte de fiches et numéros de pages dans le Prépabac HLP Hatier (#66).
+    var prepabacRecommendation: PrepabacRecommendation {
+        PrepabacIndex.recommend(
+            forTheme: annale.entree,
+            skill: skill,
+            exercisePart: exercisePart,
+            questionText: "\(annale.auteur) \(activeQuestion)"
+        )
+    }
 }
 
 /// Moteur pédagogique « Rappel → Transfert → Prépabac → Correction & Débriefing » (#65).
@@ -157,7 +167,6 @@ enum AtelierEngine {
         )
         let part = recommendedExercisePart(for: skill)
         let anchor = entry.latestAnchor
-        let book = effectiveBookTitle(manuelHLP: manuelHLP)
 
         let rappel: String
         if let anchor {
@@ -172,9 +181,13 @@ enum AtelierEngine {
             """
         }
 
-        let prepabacPrompt = """
-        As-tu dans ton \(book) une rubrique qui traite de « \(annale.entree) » ou de « \(skill.label) » (\(skill.prepabacSectionHint)) ? Tu peux photographier 1 à 4 pages (cours, carte mentale, méthode clé ou même corrigé expliqué) : j'en construirai la feuille de route de ton atelier — et si tu photographies un corrigé, je le garde caché jusqu'à ta correction !
-        """
+        let rec = PrepabacIndex.recommend(
+            forTheme: annale.entree,
+            skill: skill,
+            exercisePart: part,
+            questionText: "\(annale.auteur) \(part.promptQuestion(for: annale))"
+        )
+        let prepabacPrompt = rec.atelierPromptText
 
         return AtelierSession(
             skill: skill,

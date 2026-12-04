@@ -248,6 +248,40 @@ struct AtelierStudioView: View {
                     .foregroundColor(AppTheme.ink)
                     .fixedSize(horizontal: false, vertical: true)
 
+                // Puces des pages exactes recommandées dans le Sommaire Prépabac Hatier (#66)
+                let rec = atelier.prepabacRecommendation
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(Array(rec.quickPills.enumerated()), id: \.offset) { _, pill in
+                            let isChosen = prepabacSourceInput == pill.suggestedSource
+                            Button {
+                                prepabacSourceInput = pill.suggestedSource
+                            } label: {
+                                HStack(spacing: 5) {
+                                    Text(pill.pageLabel)
+                                        .font(.caption2.weight(.heavy))
+                                        .padding(.horizontal, 6)
+                                        .padding(.vertical, 2)
+                                        .background(isChosen ? Color.white.opacity(0.25) : Color(hex: 0xe0f2fe))
+                                        .foregroundColor(isChosen ? .white : Color(hex: 0x0369a1))
+                                        .clipShape(Capsule())
+                                    Text(pill.label)
+                                        .font(.caption2.weight(.semibold))
+                                        .lineLimit(1)
+                                }
+                                .padding(.horizontal, 9)
+                                .padding(.vertical, 5)
+                                .background(isChosen ? Color(hex: 0x0284c7) : Color.white)
+                                .foregroundColor(isChosen ? .white : AppTheme.ink)
+                                .overlay(Capsule().stroke(Color(hex: 0x7dd3fc), lineWidth: 1))
+                                .clipShape(Capsule())
+                            }
+                            .buttonStyle(.plain)
+                            .help("Cliquer pour pré-remplir le nom de la source avant d'importer tes photos")
+                        }
+                    }
+                }
+
                 HStack(spacing: 8) {
                     TextField("Section / pages (ex. Prépabac p. 74–76, fiche méthode…)", text: $prepabacSourceInput)
                         .textFieldStyle(.roundedBorder)

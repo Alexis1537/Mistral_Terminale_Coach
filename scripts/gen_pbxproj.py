@@ -23,6 +23,7 @@ SOURCES = [
     "Utils.swift",
     "Models.swift",
     "AnnalesBank.swift",
+    "PrepabacIndex.swift",
     "AtelierEngine.swift",
     "Store.swift",
     "KeychainHelper.swift",

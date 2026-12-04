@@ -1994,4 +1994,76 @@ final class StoreTests: XCTestCase {
         XCTAssertTrue(SYS_PROMPT.contains("corrigé expliqué"))
         XCTAssertTrue(SYS_PROMPT.contains("NE LE DÉVOILE JAMAIS"))
     }
+
+    // MARK: - Sommaire Prépabac HLP (Hatier) (#66)
+
+    func testSommairePrepabacCouvreSixChapitresEt36FichesAvecPagesExactes() {
+        XCTAssertEqual(PrepabacIndex.chapters.count, 6)
+        let courseFicheNumbers = PrepabacIndex.chapters.flatMap { $0.fiches.map(\.numero) }
+        let methodFicheNumbers = PrepabacIndex.methodesBac.map(\.numero)
+        XCTAssertEqual(courseFicheNumbers + methodFicheNumbers, Array(1...36))
+
+        // Vérifie les pages exactes du sommaire photographié
+        XCTAssertEqual(PrepabacIndex.chapters[0].pageMemoVisuel, 20)
+        XCTAssertEqual(PrepabacIndex.chapters[0].pageExercicesSujets, 22)
+        XCTAssertEqual(PrepabacIndex.chapters[0].pageCorriges, 29)
+        XCTAssertEqual(PrepabacIndex.chapters[1].pageMemoVisuel, 50)
+        XCTAssertEqual(PrepabacIndex.chapters[2].pageMemoVisuel, 80)
+        XCTAssertEqual(PrepabacIndex.chapters[3].pageMemoVisuel, 110)
+        XCTAssertEqual(PrepabacIndex.chapters[4].pageMemoVisuel, 140)
+        XCTAssertEqual(PrepabacIndex.chapters[5].pageMemoVisuel, 170)
+        XCTAssertEqual(PrepabacIndex.ficheMethodeInterpretation.page, 188)
+        XCTAssertEqual(PrepabacIndex.ficheMethodeEssai.page, 190)
+
+        for theme in THEMES {
+            let ch = PrepabacIndex.chapter(forTheme: theme)
+            XCTAssertEqual(ch.theme, theme)
+            XCTAssertNotNil(ch.oeuvreCle)
+        }
+    }
+
+    func testRecommandationPrepabacProposePagesExactesSelonThemeEtExercice() {
+        let recEssai = PrepabacIndex.recommend(
+            forTheme: "Histoire et violence",
+            skill: .problematisation,
+            exercisePart: .essai,
+            questionText: "Wisława Szymborska — Peut-on conserver son humanité face à l'inhumain ?"
+        )
+        XCTAssertEqual(recEssai.chapter.numero, 5)
+        XCTAssertEqual(recEssai.methodeFiche.page, 190)
+        XCTAssertEqual(recEssai.pageMemoVisuel, 140)
+        XCTAssertEqual(recEssai.pageExercicesSujets, 142)
+        XCTAssertEqual(recEssai.pageCorriges, 150)
+        XCTAssertTrue(recEssai.topFiches.contains { $0.numero == 26 && $0.page == 134 })
+        XCTAssertTrue(recEssai.atelierPromptText.contains("p. 190"))
+        XCTAssertTrue(recEssai.atelierPromptText.contains("p. 140"))
+
+        let recInterp = PrepabacIndex.recommend(
+            forTheme: "Les métamorphoses du moi",
+            skill: .interpretationFine,
+            exercisePart: .interpretation,
+            questionText: "Nietzsche — pourquoi sommes-nous étrangers à nous-mêmes ?"
+        )
+        XCTAssertEqual(recInterp.chapter.numero, 3)
+        XCTAssertEqual(recInterp.methodeFiche.page, 188)
+        XCTAssertTrue(recInterp.topFiches.contains { $0.numero == 15 && $0.page == 74 })
+    }
+
+    func testContexteCoachPrepabacInjectePagesSeulementQuandPertinent() {
+        // Ne pollue pas une courte demande conversationnelle générique
+        XCTAssertNil(PrepabacIndex.contextForCoachMessage("Comment j’améliore le deuxième ?", currentTheme: THEMES[1]))
+        XCTAssertNil(PrepabacIndex.contextForCoachMessage("Le deuxième argument.", currentTheme: THEMES[1]))
+
+        // Cible précisément le bon chapitre & les pages exactes sur une question HLP
+        let ctxArendt = PrepabacIndex.contextForCoachMessage("Peux-tu m'aider sur Hannah Arendt et la violence ?", currentTheme: THEMES[1])
+        XCTAssertNotNil(ctxArendt)
+        XCTAssertTrue(ctxArendt?.contains("Chapitre 5") == true)
+        XCTAssertTrue(ctxArendt?.contains("p. 138") == true)
+        XCTAssertTrue(ctxArendt?.contains("p. 140") == true)
+
+        let ctxMethode = PrepabacIndex.contextForCoachMessage("Comment réussir une question d'interprétation dans mon Prépabac ?", currentTheme: "Les expressions de la sensibilité")
+        XCTAssertNotNil(ctxMethode)
+        XCTAssertTrue(ctxMethode?.contains("p. 188") == true)
+        XCTAssertTrue(ctxMethode?.contains("p. 50") == true)
+    }
 }

@@ -130,5 +130,16 @@ Shipped on **`main`**, Developer ID signed, Apple-notarized (`Accepted`, id `b87
 
 ### Next
 
-- Claudia updates automatically via Sparkle to **`v1.2.0`** and tries her first **Atelier ciblé HLP** with photographed pages from her *Prépabac HLP Terminale (Hatier)* book.
+- Claudia updates automatically via Sparkle to **`v1.2.1`** and tries her first **Atelier ciblé HLP** using exact page guidance from her *Prépabac HLP Terminale (Hatier)* book.
 - Remaining open GitHub issues: `#2` (Epic) and `#16` (SwiftData migration).
+
+## Update, 4 December 2026 (late morning) — `v1.2.1` (build 16): Structured *Prépabac HLP (Hatier)* Sommaire Index (`#66`)
+
+Shipped on **`main`**, Developer ID signed, Apple-notarized (`Accepted`, id `ee1ee0c6-7612-45b4-82e7-9e2da70401d4`), stapled, Gatekeeper-verified (`Notarized Developer ID`), and published with an EdDSA-signed Sparkle `appcast.xml` at `https://github.com/Alexis1537/Mistral_Terminale_Coach/releases/tag/v1.2.1`. Claudia's branch (`vibe/hlp-coach-47a097` / PR `#1`) remains untouched.
+
+- **Complete 36-Fiche Sommaire Index (`PrepabacIndex.swift`).** Indexed all 6 chapters, 34 course fiches & *œuvres clés*, 6 *Mémos visuels* (p. 20, 50, 80, 110, 140, 170), *Exercices & sujets* / *Corrigés* ranges, and the 2 *Méthodes du bac* fiches (Fiche 35 p. 188 *Interprétation*, Fiche 36 p. 190 *Essai*) directly from Alexis's photos of Claudia's book (titles & page numbers only, zero copyrighted body text).
+- **Exact Page Guidance in Atelier, Coach & Resources (`AtelierEngine.swift`, `AtelierStudioView.swift`, `Store.swift`, `PhotosManuelView.swift`).**
+  - Phase 1–2 of the **Atelier ciblé HLP** now automatically displays exact recommended page pills (Method, Mémo visuel, top 2 relevant course fiches for the active annale/author, and Sujets/Corrigés) and pre-fills the source label in 1 click. Switching annale or toggling *Essai ↔ Interprétation* updates the recommended pages immediately.
+  - Coach (`Store.sendChat`) conditionally injects the matching chapter & exact page numbers whenever Claudia asks about a Terminale HLP theme, author, exam method, or her Prépabac (while staying silent on generic short follow-ups).
+  - **Ressources → Prépabac & manuels** includes a collapsible clickable Sommaire to pre-fill source references in 1 click before scanning.
+- **Automated Verification (`v1.2.1`).** `python3 scripts/gen_pbxproj.py` + `python3 scripts/check_static.py` (`RESULTAT: OK`, 36 Swift files, 117 UUIDs, 0 secrets); `xcodebuild test` (`CoachHLPTests` on macOS): **107 executed, 1 skipped, 0 failures (`** TEST SUCCEEDED **`)**.
