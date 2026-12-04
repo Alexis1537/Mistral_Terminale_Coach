@@ -85,7 +85,8 @@ func formatCoachAnswerForExport(_ message: ChatMessage, asMarkdown: Bool) -> Str
 func formatCoachAnswerForCopy(_ message: ChatMessage) -> String {
     let sansSources = separerCorpsEtSources(message.text).corps
     let sansChoix = separerCorpsEtChoix(sansSources).corps
-    return stripMarkdownForPlainText(sansChoix)
+    let sansAtelier = separerCorpsEtAtelier(sansChoix).corps
+    return stripMarkdownForPlainText(sansAtelier)
 }
 
 /// Formate toute la conversation du coach pour l'export en Markdown (.md) ou texte brut (.txt).

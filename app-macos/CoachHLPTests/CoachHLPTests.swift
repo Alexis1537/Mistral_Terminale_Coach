@@ -2066,4 +2066,29 @@ final class StoreTests: XCTestCase {
         XCTAssertTrue(ctxMethode?.contains("p. 188") == true)
         XCTAssertTrue(ctxMethode?.contains("p. 50") == true)
     }
+
+    func testBaliseAtelierCoachExtraiteEtMasqueeEnVoixEtCopie() throws {
+        let raw = """
+        Tu pourrais travailler le Chapitre 5 (Histoire et violence — Mémo visuel p. 140) de ton Prépabac. Veux-tu que je te prépare un Atelier de 45 min ?
+        [ATELIER:problematisation|Histoire et violence]
+        """
+        let parsed = separerCorpsEtAtelier(raw)
+        XCTAssertFalse(parsed.corps.contains("[ATELIER"))
+        let suggestion = try XCTUnwrap(parsed.suggestion)
+        XCTAssertEqual(suggestion.skill, .problematisation)
+        XCTAssertEqual(suggestion.chapter.numero, 5)
+        XCTAssertEqual(suggestion.theme, "Histoire et violence")
+
+        // Jamais lu à voix haute ni copié dans les notes
+        let vocal = nettoyerPourLaVoix(raw)
+        XCTAssertFalse(vocal.contains("ATELIER"))
+        let copied = formatCoachAnswerForCopy(ChatMessage(role: .assistant, text: raw))
+        XCTAssertFalse(copied.contains("ATELIER"))
+
+        // Le prompt système intériorise en permanence les 6 chapitres + méthodes p. 188 / 190
+        XCTAssertTrue(SYS_PROMPT.contains("Mémo visuel p. 20"))
+        XCTAssertTrue(SYS_PROMPT.contains("Mémo visuel p. 140"))
+        XCTAssertTrue(SYS_PROMPT.contains("p. 188"))
+        XCTAssertTrue(SYS_PROMPT.contains("p. 190"))
+    }
 }

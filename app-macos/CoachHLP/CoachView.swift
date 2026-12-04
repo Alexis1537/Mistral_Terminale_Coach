@@ -1095,7 +1095,10 @@ struct CoachView: View {
         let parsedChoices = message.role == .assistant
             ? separerCorpsEtChoix(parsedSources.corps)
             : (corps: message.text, choix: [CoachChoiceOption]())
-        let displayText = parsedChoices.corps.isEmpty ? parsedSources.corps : parsedChoices.corps
+        let parsedAtelier = message.role == .assistant
+            ? separerCorpsEtAtelier(parsedChoices.corps)
+            : (corps: message.text, suggestion: nil as CoachAtelierSuggestion?)
+        let displayText = parsedAtelier.corps.isEmpty ? parsedSources.corps : parsedAtelier.corps
         let hasSources = message.role == .assistant && (!message.sources.isEmpty || !parsedSources.sources.isEmpty)
         let isStreamingThis = isLatestAssistant && store.chatSending
 
@@ -1167,6 +1170,65 @@ struct CoachView: View {
                     y: 3
                 )
                 .frame(maxWidth: message.role == .user ? 560 : 720, alignment: message.role == .user ? .trailing : .leading)
+
+                // Bouton 1-clic de création d'Atelier ciblé 45 min proposé par le Coach (#68)
+                if message.role == .assistant && !isStreamingThis, let suggestion = parsedAtelier.suggestion {
+                    Button {
+                        store.startTargetedAtelier(
+                            for: suggestion.skill,
+                            theme: suggestion.theme,
+                            openSessionWidget: true
+                        )
+                        store.showToast(
+                            "Atelier ciblé prêt !",
+                            subtitle: "Ch. \(suggestion.chapter.numero) — \(suggestion.chapter.titreLivre) · Prépabac p. \(suggestion.chapter.pageMemoVisuel)",
+                            icon: "sparkles",
+                            style: .accent
+                        )
+                    } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: "sparkles")
+                                .font(.subheadline.weight(.bold))
+                                .foregroundColor(.white)
+                                .frame(width: 32, height: 32)
+                                .background(
+                                    LinearGradient(
+                                        colors: [AppTheme.accent, Color(hex: 0x0284c7)],
+                                        startPoint: .topLeading,
+                                        endPoint: .bottomTrailing
+                                    )
+                                )
+                                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Lancer l'Atelier 45 min : Ch. \(suggestion.chapter.numero) — \(suggestion.chapter.titreLivre)")
+                                    .font(.caption.weight(.bold))
+                                    .foregroundColor(AppTheme.ink)
+                                Text("Axe : \(suggestion.skill.label) · Prépabac Hatier : Mémo p. \(suggestion.chapter.pageMemoVisuel) · Sujets p. \(suggestion.chapter.pageExercicesSujets)")
+                                    .font(.caption2)
+                                    .foregroundColor(AppTheme.muted)
+                            }
+                            Spacer()
+                            Image(systemName: "arrow.right.circle.fill")
+                                .font(.title3)
+                                .foregroundColor(AppTheme.accent)
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
+                        .background(
+                            LinearGradient(
+                                colors: [Color(hex: 0xf5f0ff), Color(hex: 0xf0f9ff)],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
+                        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(AppTheme.accent.opacity(0.4), lineWidth: 1.2))
+                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                    .popRow(cornerRadius: 14)
+                    .frame(maxWidth: 720, alignment: .leading)
+                    .accessibilityIdentifier("coachLaunchAtelierButton")
+                }
 
                 // Cartes de choix cliquables (A, B, C…) sous la dernière réponse du Coach
                 if isLatestAssistant && !isStreamingThis && !parsedChoices.choix.isEmpty {

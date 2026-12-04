@@ -130,7 +130,7 @@ Shipped on **`main`**, Developer ID signed, Apple-notarized (`Accepted`, id `b87
 
 ### Next
 
-- Claudia updates automatically via Sparkle to **`v1.2.1`** and tries her first **Atelier ciblé HLP** using exact page guidance from her *Prépabac HLP Terminale (Hatier)* book.
+- Claudia updates automatically via Sparkle to **`v1.2.2`** and tries her first **Atelier ciblé HLP** using exact page guidance from her *Prépabac HLP Terminale (Hatier)* book (either from the `Bloc 45 min` widget or via a 1-click Coach suggestion).
 - Remaining open GitHub issues: `#2` (Epic) and `#16` (SwiftData migration).
 
 ## Update, 4 December 2026 (late morning) — `v1.2.1` (build 16): Structured *Prépabac HLP (Hatier)* Sommaire Index (`#66`)
@@ -143,3 +143,11 @@ Shipped on **`main`**, Developer ID signed, Apple-notarized (`Accepted`, id `ee1
   - Coach (`Store.sendChat`) conditionally injects the matching chapter & exact page numbers whenever Claudia asks about a Terminale HLP theme, author, exam method, or her Prépabac (while staying silent on generic short follow-ups).
   - **Ressources → Prépabac & manuels** includes a collapsible clickable Sommaire to pre-fill source references in 1 click before scanning.
 - **Automated Verification (`v1.2.1`).** `python3 scripts/gen_pbxproj.py` + `python3 scripts/check_static.py` (`RESULTAT: OK`, 36 Swift files, 117 UUIDs, 0 secrets); `xcodebuild test` (`CoachHLPTests` on macOS): **107 executed, 1 skipped, 0 failures (`** TEST SUCCEEDED **`)**.
+
+## Update, 4 December 2026 (midday) — `v1.2.2` (build 17): Responsive Atelier Widget Fix & 1-Click Coach Session Launcher (`#67`, `#68`)
+
+Shipped on **`main`**, Developer ID signed, Apple-notarized (`Accepted`, id `2abdd45b-9f80-49c6-a8fb-17077ef85957`), stapled, Gatekeeper-verified (`Notarized Developer ID`), and published with an EdDSA-signed Sparkle `appcast.xml` at `https://github.com/Alexis1537/Mistral_Terminale_Coach/releases/tag/v1.2.2`.
+
+- **Fixed `Atelier ciblé HLP` click & above-the-fold layout (`HomeBentoView.swift`, `#67`).** Replaced `ViewThatFits` around expanded `sessionWidget` with a direct `HStack`, introduced `ConditionalCardTapModifier` so expanded cards (`bac`, `session`, `observation`, `progression`) never attach an outer `.onTapGesture` that can fight child buttons on macOS, moved `AtelierStudioView` immediately above the fold under a compact 1-row Chrono + 5-step phase bar, and added clear active checkmarks + a **Nouvel atelier** button.
+- **Internalized full 6-chapter Prépabac structure in `SYS_PROMPT` + 1-click guided Atelier launcher in Coach (`Models.swift`, `SpeechText.swift`, `Utils.swift`, `CoachView.swift`, `#68`).** Baked the complete 6-chapter *Prépabac HLP Terminale (Hatier)* page map (including *œuvres clés*, *Mémos visuels*, *Sujets/Corrigés*, and *Méthodes du bac* p. 188 / p. 190) permanently into `SYS_PROMPT` Rule 9 so the Coach proactively suggests the exact chapter and offers to create a guided 45-min Atelier session via `[ATELIER:skill|theme]` (stripped cleanly from TTS and plain-text copy, rendered as a 1-click **Lancer l'Atelier 45 min** card directly under the Coach bubble).
+- **Automated Verification (`v1.2.2`).** `python3 scripts/check_static.py` (`RESULTAT: OK`, 36 Swift files, 0 secrets); `xcodebuild test` (`CoachHLPTests` on macOS): **108 executed, 1 skipped, 0 failures (`** TEST SUCCEEDED **`)**.

@@ -126,12 +126,79 @@ func separerCorpsEtSources(_ texte: String) -> (corps: String, sources: [InlineS
     return (corps, items)
 }
 
+/// Proposition d'Atelier ciblé 45 min émise par le Coach via `[ATELIER:competence|theme]` (#68).
+struct CoachAtelierSuggestion: Equatable {
+    let skill: HLPSkill
+    let chapter: PrepabacChapter
+    var theme: String { chapter.theme }
+}
+
+/// Sépare le corps de la réponse du Coach d'une éventuelle balise `[ATELIER:competence|theme]` (#68).
+func separerCorpsEtAtelier(_ texte: String) -> (corps: String, suggestion: CoachAtelierSuggestion?) {
+    let pattern = #"\[ATELIER\s*:\s*([^\|\]]+?)\s*(?:\|\s*([^\]]+))?\]"#
+    guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else {
+        return (texte, nil)
+    }
+    let ns = texte as NSString
+    let matches = regex.matches(in: texte, range: NSRange(location: 0, length: ns.length))
+    guard let last = matches.last else {
+        return (texte, nil)
+    }
+
+    let rawSkill = ns.substring(with: last.range(at: 1)).trimmingCharacters(in: .whitespacesAndNewlines)
+    let rawTheme = last.numberOfRanges >= 3 && last.range(at: 2).location != NSNotFound
+        ? ns.substring(with: last.range(at: 2)).trimmingCharacters(in: .whitespacesAndNewlines)
+        : ""
+
+    let skill = parseHLPSkill(rawSkill) ?? .problematisation
+    let chapter = parsePrepabacChapter(rawTheme) ?? PrepabacIndex.chapters[1]
+
+    var cleaned = texte
+    for match in matches.reversed() {
+        if let swiftRange = Range(match.range, in: cleaned) {
+            cleaned.removeSubrange(swiftRange)
+        }
+    }
+    cleaned = cleaned.replacingOccurrences(of: #"\n{3,}"#, with: "\n\n", options: .regularExpression)
+        .trimmingCharacters(in: .whitespacesAndNewlines)
+
+    return (cleaned, CoachAtelierSuggestion(skill: skill, chapter: chapter))
+}
+
+private func parseHLPSkill(_ raw: String) -> HLPSkill? {
+    if let direct = HLPSkill(rawValue: raw) { return direct }
+    let lower = raw.lowercased()
+    if let byCase = HLPSkill.allCases.first(where: { $0.rawValue.lowercased() == lower || $0.label.lowercased() == lower || $0.shortLabel.lowercased() == lower }) {
+        return byCase
+    }
+    if lower.contains("interpr") { return .interpretationFine }
+    if lower.contains("probl") { return .problematisation }
+    if lower.contains("exempl") { return .lienExempleThese }
+    if lower.contains("transit") { return .transitions }
+    if lower.contains("conclu") { return .conclusion }
+    if lower.contains("argum") || lower.contains("profond") { return .profondeurArgumentation }
+    return nil
+}
+
+private func parsePrepabacChapter(_ raw: String) -> PrepabacChapter? {
+    let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !trimmed.isEmpty else { return nil }
+    let lower = trimmed.lowercased()
+    for ch in PrepabacIndex.chapters {
+        if lower.contains("ch. \(ch.numero)") || lower.contains("chapitre \(ch.numero)") || lower == "\(ch.numero)" {
+            return ch
+        }
+    }
+    return PrepabacIndex.chapter(forTheme: trimmed)
+}
+
 /// Nettoie un texte markdown (sortie du modèle) pour la lecture à voix haute :
 /// images, liens, gras/italique, titres, puces et TOUTES les citations de sources
 /// sont supprimés ; chaque élément de liste se termine par une virgule.
 func nettoyerPourLaVoix(_ texte: String) -> String {
     var t = texte
-    // Les blocs de choix interactifs [CHOIX]...[/CHOIX] ne se lisent jamais comme des balises brutes.
+    // Les balises interactives [ATELIER:...] et [CHOIX]...[/CHOIX] ne se lisent jamais à voix haute.
+    t = t.replacingOccurrences(of: #"\[ATELIER\s*:[^\]]*\]"#, with: "", options: [.regularExpression, .caseInsensitive])
     if let choiceRange = t.range(of: #"\[CHOIX\][\s\S]*?(?:\[/CHOIX\]|$)"#, options: [.regularExpression, .caseInsensitive]) {
         t.removeSubrange(choiceRange)
     }
@@ -205,8 +272,8 @@ struct DecoupeurFluxParole {
     }
 
     private mutating func extraire(final: Bool) -> [String] {
-        // Coupe dès qu'un bloc [CHOIX] ou un titre de section Sources apparaît.
-        if let plageChoix = tampon.range(of: #"\[CHOIX\]"#, options: [.regularExpression, .caseInsensitive]) {
+        // Coupe dès qu'une balise [ATELIER:...], [CHOIX] ou un titre de section Sources apparaît.
+        if let plageChoix = tampon.range(of: #"\[(?:CHOIX|ATELIER\s*:)"#, options: [.regularExpression, .caseInsensitive]) {
             let avant = String(tampon[..<plageChoix.lowerBound])
             tampon = ""
             dansLesSources = true
