@@ -289,7 +289,20 @@ Shipped on **`main`** (`352c4b1`), Developer ID signed, Apple-notarized (`Accept
   - Fixed `VoxtralPCMDecoder.detectEncoding` so subnormal Float32 leading-silence samples (`Float.leastNonzeroMagnitude`) no longer trigger false `.int16LE` fallbacks.
 - **Automated Verification (`v1.3.8`).** `python3 scripts/check_static.py` (`RESULTAT: OK`, 37 Swift files, 119 UUIDs, 0 secrets); `xcodebuild test` (`CoachHLPTests` on macOS): **125 executed, 1 skipped, 0 failures (`** TEST SUCCEEDED **`)**.
 
+## Update, 5 December 2026 — `v1.3.9` (build 29): Rock-Solid HTTP/2 MP3 Voxtral Pipeline Decoded into Gapless `AVAudioEngine` (`#82`)
+
+Shipped on **`main`** (`c3d55e7`), Developer ID signed, Apple-notarized (`Accepted`, id `e3794347-72e6-446d-8a14-dfb4efd1c43e`), stapled, Gatekeeper-verified (`Notarized Developer ID`), and published with an EdDSA-signed Sparkle `appcast.xml` at `https://github.com/Alexis1537/Mistral_Terminale_Coach/releases/tag/v1.3.9`. Claudia's branch (`vibe/hlp-coach-47a097` / PR `#1`) remains untouched.
+
+- **Root cause proven via live CFNetwork + CoreAudio telemetry & benchmark (`#82`).**
+  - CoreAudio / UAD2 had **zero** dropouts or errors.
+  - Mistral's `stream: true, response_format: "pcm"` SSE endpoint (~900 KB–2 MB/segment) routinely froze for **4.6 s – 46 s** mid-stream and dropped with `Connection reset by peer (-1017)` across both HTTP/3 and HTTP/2.
+  - Live benchmark proved `stream: false, response_format: "mp3"` over sequential HTTP/2 (~66 KB/segment, **14× smaller**) completes reliably in **1.22–1.57 s** (~5× faster than real-time playback) with zero stalls, whereas 2-way parallel requests incur server-side worker contention (5.76 s).
+- **Transport & playback upgrade (`MistralAPI.swift`, `Speech.swift`, `#82`).**
+  - Switched `SpeechService` (`speak` and `beginStreamingSpeak`) to **sequential HTTP/2 MP3 lookahead** (`assumesHTTP3Capable = false`, `timeoutInterval = 14 s`, 3 clean retries with 0 / 350 / 900 ms backoff, never playing truncated partial audio).
+  - Added off-`@MainActor` MP3/WAV → 24 kHz mono Float32 PCM decoding (`LecteurPCMStream.decoderAudioEnPCM24kMono` via `AVAudioFile` + `AVAudioConverter`) and scheduled buffers directly onto `AVAudioEngine` (`AVAudioPlayerNode`) before calling `play()`, giving 100% gapless transitions while building up a deep RAM audio queue ahead of playback.
+- **Automated Verification (`v1.3.9`).** `python3 scripts/check_static.py` (`RESULTAT: OK`, 37 Swift files, 119 UUIDs, 0 secrets); `xcodebuild test` (`CoachHLPTests` on macOS): **126 executed, 1 skipped, 0 failures (`** TEST SUCCEEDED **`)**.
+
 ### Resume Here Next
 
-- Update via **Réglages → Vérifier les mises à jour** (Sparkle `v1.3.8`, build 28) and verify fast multi-page homework import (~10–15 s) and uninterrupted Voxtral speech playback.
+- Update via **Réglages → Vérifier les mises à jour** (Sparkle `v1.3.9`, build 29) and confirm completely smooth, dropout-free Voxtral speech playback even on long multi-paragraph Coach replies.
 - Remaining open GitHub issues: `#2` (Epic) and `#16` (SwiftData migration).
