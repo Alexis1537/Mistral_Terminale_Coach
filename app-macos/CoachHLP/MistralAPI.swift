@@ -457,7 +457,10 @@ struct MistralClient {
         )
         var request = URLRequest(url: URL(string: "https://api.mistral.ai/v1/audio/speech")!)
         request.httpMethod = "POST"
-        request.timeoutInterval = 45
+        // Benchmark live (#82) : en HTTP/2 séquentiel, un segment MP3 (~66 Ko) répond en 1,2–1,6 s.
+        // Forcer HTTP/2 évite les coupures QUIC/HTTP/3 (-1017) et un timeout de 14 s permet de relancer vite si un worker ralentit.
+        request.timeoutInterval = 14
+        request.assumesHTTP3Capable = false
         request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try JSONEncoder().encode(body)
@@ -516,7 +519,10 @@ struct MistralClient {
         )
         var request = URLRequest(url: URL(string: "https://api.mistral.ai/v1/audio/speech")!)
         request.httpMethod = "POST"
-        request.timeoutInterval = 45
+        // Benchmark live (#82) : en HTTP/2 séquentiel, un segment MP3 (~66 Ko) répond en 1,2–1,6 s.
+        // Forcer HTTP/2 évite les coupures QUIC/HTTP/3 (-1017) et un timeout de 14 s permet de relancer vite si un worker ralentit.
+        request.timeoutInterval = 14
+        request.assumesHTTP3Capable = false
         request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("text/event-stream", forHTTPHeaderField: "Accept")

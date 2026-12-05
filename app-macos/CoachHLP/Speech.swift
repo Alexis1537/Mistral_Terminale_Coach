@@ -50,14 +50,14 @@ final class SpeechService {
     }
 
     /// Lit un texte à voix haute. Le texte (markdown du modèle) est d'abord nettoyé
-    /// puis découpé en segments : en mode Voxtral réel, le flux PCM 24 kHz démarre
-    /// dès le premier chunk SSE (latence minimale, sans coupure), avec expressivité calibrée
-    /// et repli automatique sur MP3 / voix du Mac en cas d'erreur.
+    /// puis découpé en segments : en mode Voxtral, chaque segment est téléchargé en MP3
+    /// séquentiel HTTP/2 (~66 Ko, ~1,3 s — ~5× plus rapide que la lecture), décodé hors
+    /// MainActor en PCM Float32 24 kHz mono puis enchaîné sans coupure dans AVAudioEngine (#82).
     private enum SegmentAudioResult {
         case pcm([Float])
         case mp3(Data)
         case macFallback(String)
-        case alreadyStreamed
+        case cancelled
     }
 
     func speak(_ text: String, settings: Settings, apiKey: String?, expressiveness: Double? = nil) {
@@ -66,18 +66,16 @@ final class SpeechService {
         arreterLaParole()
         let expr = min(1.55, max(0.85, expressiveness ?? settings.voxtralExpressiveness))
         if settings.tts == "voxtral", let key = apiKey, !key.isEmpty {
-            let usePCMStream = APIMode.override == nil
             speechTask = Task { @MainActor in
                 defer {
                     if !Task.isCancelled { speechTask = nil }
                 }
                 let client = APIMode.client(apiKey: key, model: settings.model)
-                await self.executerFileVoxtralPipelined(
+                await self.executerFileVoxtralSequentielle(
                     segments: segments,
                     client: client,
                     settings: settings,
-                    expressiveness: expr,
-                    usePCMStream: usePCMStream
+                    expressiveness: expr
                 )
             }
         } else {
@@ -114,9 +112,9 @@ final class SpeechService {
     }
 
     /// Démarre une file de synthèse progressive alimentée au fil du streaming LLM :
-    /// - Segment 1 : streaming PCM avec tampon anti-gigue (320 ms) pour démarrer vite sans micro-coupure ;
-    /// - Segments suivants : préchargés EN PARALLÈLE (max 2 en vol) en blocs PCM contigus complets
-    ///   pendant que le segment courant joue — impossible de couper en plein milieu d'une phrase même si Mistral ralentit (#81).
+    /// téléchargement MP3 séquentiel HTTP/2 (~66 Ko, ~1,3 s/segment, zéro contention parallèle
+    /// et zéro gel SSE PCM côté Mistral), décodé hors `@MainActor` en PCM Float32 24 kHz mono
+    /// puis empilé dans la file `AVAudioEngine` pendant que les segments précédents jouent (#82).
     @MainActor
     func beginStreamingSpeak(settings: Settings, apiKey: String?, expressiveness: Double? = nil) {
         arreterLaParole()
@@ -124,7 +122,6 @@ final class SpeechService {
         let flux = AsyncStream<String> { continuation = $0 }
         self.streamContinuation = continuation
         let useVoxtral = settings.tts == "voxtral" && !(apiKey ?? "").isEmpty
-        let usePCMStream = useVoxtral && APIMode.override == nil
         let expr = min(1.55, max(0.85, expressiveness ?? settings.voxtralExpressiveness))
         speechTask = Task { @MainActor in
             defer {
@@ -135,70 +132,21 @@ final class SpeechService {
             }
             let client = useVoxtral ? APIMode.client(apiKey: apiKey, model: settings.model) : nil
             if let client {
-                var aDejaDemarre = false
-                var prefetchQueue: [Task<SegmentAudioResult, Never>] = []
-
-                // Tâche de lecture ordonnée qui consomme les segments préchargés dès qu'ils sont prêts.
-                var playContinuation: AsyncStream<Task<SegmentAudioResult, Never>>.Continuation?
-                let playFlux = AsyncStream<Task<SegmentAudioResult, Never>> { playContinuation = $0 }
-
-                let playerTask = Task { @MainActor in
-                    for await fetchTask in playFlux {
-                        guard !Task.isCancelled else {
-                            fetchTask.cancel()
-                            return
-                        }
-                        let result = await fetchTask.value
-                        guard !Task.isCancelled else { return }
-                        await self.jouerResultatSegment(result, settings: settings)
-                    }
-                }
-                defer {
-                    playContinuation?.finish()
-                    for t in prefetchQueue { t.cancel() }
-                    playerTask.cancel()
-                }
-
+                let voiceId = settings.voxtralVoice
                 for await rawSegment in flux {
                     guard !Task.isCancelled else { return }
                     guard let segment = preparerSegmentPourTTS(rawSegment) else { continue }
-                    if !aDejaDemarre {
-                        aDejaDemarre = true
-                        // 1er segment : streaming PCM direct avec pré-tampon anti-gigue 320 ms (latence minimale).
-                        let firstTask = Task { @MainActor in
-                            await self.streamerPremierSegmentVoxtral(
-                                segment,
-                                client: client,
-                                settings: settings,
-                                expressiveness: expr,
-                                usePCMStream: usePCMStream
-                            )
-                        }
-                        playContinuation?.yield(firstTask)
-                        _ = await firstTask.value
-                    } else {
-                        // Limite douce à 2 requêtes TTS en parallèle pour ne pas saturer Mistral (HTTP 429).
-                        while prefetchQueue.count >= 2 && !Task.isCancelled {
-                            let oldest = prefetchQueue.removeFirst()
-                            _ = await oldest.value
-                        }
-                        guard !Task.isCancelled else { return }
-                        let voiceId = settings.voxtralVoice
-                        let fetchTask = Task.detached(priority: .userInitiated) {
-                            await Self.telechargerSegmentComplet(
-                                segment,
-                                client: client,
-                                voiceId: voiceId,
-                                expressiveness: expr,
-                                usePCMStream: usePCMStream
-                            )
-                        }
-                        prefetchQueue.append(fetchTask)
-                        playContinuation?.yield(fetchTask)
-                    }
+                    let result = await Task.detached(priority: .userInitiated) {
+                        await Self.telechargerSegmentMP3(
+                            segment,
+                            client: client,
+                            voiceId: voiceId,
+                            expressiveness: expr
+                        )
+                    }.value
+                    guard !Task.isCancelled else { return }
+                    await self.jouerResultatSegment(result, settings: settings)
                 }
-                playContinuation?.finish()
-                await playerTask.value
             } else {
                 for await rawSegment in flux {
                     guard !Task.isCancelled else { return }
@@ -213,172 +161,61 @@ final class SpeechService {
         }
     }
 
-    /// Exécute une liste connue de segments (`speak()`) avec streaming anti-gigue sur le 1er
-    /// et préchargement en parallèle (fenêtre de 2) en blocs PCM contigus sur les suivants (#81).
+    /// Exécute une liste connue de segments (`speak()`) en préchargement séquentiel HTTP/2 MP3 :
+    /// chaque segment est téléchargé (~1,3 s), décodé en PCM Float32 hors `@MainActor` et empilé
+    /// immédiatement dans `AVAudioEngine` sans bloquer sur la lecture du segment précédent (#82).
     @MainActor
-    private func executerFileVoxtralPipelined(
+    private func executerFileVoxtralSequentielle(
         segments: [String],
         client: CoachAPI,
         settings: Settings,
-        expressiveness: Double,
-        usePCMStream: Bool
+        expressiveness: Double
     ) async {
-        guard let first = segments.first else { return }
         let voiceId = settings.voxtralVoice
-
-        // Lance le préchargement du segment 2 pendant que le segment 1 démarre !
-        var pending: [(Int, Task<SegmentAudioResult, Never>)] = []
-        var nextToStart = 1
-        func topUpPrefetch() {
-            while pending.count < 2 && nextToStart < segments.count && !Task.isCancelled {
-                let idx = nextToStart
-                let seg = segments[idx]
-                nextToStart += 1
-                let task = Task.detached(priority: .userInitiated) {
-                    await Self.telechargerSegmentComplet(
-                        seg,
-                        client: client,
-                        voiceId: voiceId,
-                        expressiveness: expressiveness,
-                        usePCMStream: usePCMStream
-                    )
-                }
-                pending.append((idx, task))
-            }
-        }
-        defer {
-            for (_, t) in pending { t.cancel() }
-        }
-
-        // Segment 0 d'abord (évite tout appel inutile si stop() arrive pendant le 1er segment),
-        // puis préchargement en parallèle (fenêtre de 2) pendant que le segment 0 joue ses 3–5 secondes !
-        let firstRes = await streamerPremierSegmentVoxtral(
-            first,
-            client: client,
-            settings: settings,
-            expressiveness: expressiveness,
-            usePCMStream: usePCMStream
-        )
-        guard !Task.isCancelled else { return }
-        await jouerResultatSegment(firstRes, settings: settings)
-        guard !Task.isCancelled else { return }
-        topUpPrefetch()
-
-        while !pending.isEmpty && !Task.isCancelled {
-            let (_, task) = pending.removeFirst()
-            topUpPrefetch()
-            let res = await task.value
+        for segment in segments {
             guard !Task.isCancelled else { return }
-            await jouerResultatSegment(res, settings: settings)
+            let result = await Task.detached(priority: .userInitiated) {
+                await Self.telechargerSegmentMP3(
+                    segment,
+                    client: client,
+                    voiceId: voiceId,
+                    expressiveness: expressiveness
+                )
+            }.value
+            guard !Task.isCancelled else { return }
+            await jouerResultatSegment(result, settings: settings)
         }
     }
 
-    /// 1er segment : streaming SSE PCM décodé hors `@MainActor` + pré-tampon anti-gigue 320 ms
-    /// dans `LecteurPCMStream` (démarre vite tout en absorbant le jitter réseau — #81).
-    @MainActor
-    private func streamerPremierSegmentVoxtral(
-        _ segment: String,
-        client: CoachAPI,
-        settings: Settings,
-        expressiveness: Double,
-        usePCMStream: Bool
-    ) async -> SegmentAudioResult {
-        if usePCMStream {
-            let delaisRetryNs: [UInt64] = [0, 450_000_000, 1_100_000_000]
-            for (tentative, delai) in delaisRetryNs.enumerated() {
-                if delai > 0 { try? await Task.sleep(nanoseconds: delai) }
-                guard !Task.isCancelled else { return .alreadyStreamed }
-                let box = PCMDecodeBox()
-                do {
-                    try await client.voxtralSpeechStream(
-                        text: segment,
-                        voiceId: settings.voxtralVoice,
-                        expressiveness: expressiveness
-                    ) { chunk in
-                        // Décodage PCM hors `@MainActor` : SwiftUI ne peut pas bloquer le flux audio.
-                        let samples = box.decode(chunk)
-                        guard !samples.isEmpty else { return }
-                        await MainActor.run {
-                            guard !Task.isCancelled else { return }
-                            self.lecteurPCM.ajouterEchantillons(samples)
-                        }
-                    }
-                    if box.hasProducedAudio {
-                        self.lecteurPCM.terminerSegment()
-                        return .alreadyStreamed
-                    }
-                } catch {
-                    guard !Task.isCancelled else { return .alreadyStreamed }
-                    if box.hasProducedAudio {
-                        self.lecteurPCM.terminerSegment()
-                        return .alreadyStreamed
-                    }
-                    if tentative == delaisRetryNs.count - 1 { break }
-                }
-            }
-        }
-        return await Self.telechargerSegmentComplet(
-            segment,
-            client: client,
-            voiceId: settings.voxtralVoice,
-            expressiveness: expressiveness,
-            usePCMStream: false
-        )
-    }
-
-    /// Télécharge un segment ENTIER hors `@MainActor` (PCM complet en un bloc contigu, sinon MP3, sinon voix Mac) :
-    /// une fois en mémoire, le segment ne peut JAMAIS subir de micro-coupure réseau en cours de lecture (#81).
-    private static func telechargerSegmentComplet(
+    /// Télécharge un segment ENTIER en MP3 (HTTP/2 non-streaming, ~14× plus léger et sans gels SSE
+    /// ni coupures `-1017` — #82), le décode hors `@MainActor` en PCM Float32 24 kHz mono pour
+    /// un enchaînement sans aucune coupure dans `AVAudioEngine` (repli `AVAudioPlayer` puis voix Mac).
+    private static func telechargerSegmentMP3(
         _ segment: String,
         client: CoachAPI,
         voiceId: String,
-        expressiveness: Double,
-        usePCMStream: Bool
+        expressiveness: Double
     ) async -> SegmentAudioResult {
-        if usePCMStream {
-            let delaisRetryNs: [UInt64] = [0, 450_000_000, 1_100_000_000]
-            for (tentative, delai) in delaisRetryNs.enumerated() {
-                if delai > 0 { try? await Task.sleep(nanoseconds: delai) }
-                guard !Task.isCancelled else { return .alreadyStreamed }
-                let box = PCMDecodeBox()
-                do {
-                    try await client.voxtralSpeechStream(
-                        text: segment,
-                        voiceId: voiceId,
-                        expressiveness: expressiveness
-                    ) { chunk in
-                        box.collect(chunk)
-                    }
-                    let allSamples = box.drainCollected()
-                    if !allSamples.isEmpty {
-                        return .pcm(allSamples)
-                    }
-                } catch {
-                    guard !Task.isCancelled else { return .alreadyStreamed }
-                    let partial = box.drainCollected()
-                    if partial.count >= 4800 {
-                        // Au moins 200 ms reçues avant coupure : joue ce qui est déjà propre plutôt que silence.
-                        return .pcm(partial)
-                    }
-                    if tentative == delaisRetryNs.count - 1 { break }
-                }
-            }
-        }
-
-        let delaisMP3Ns: [UInt64] = [0, 500_000_000]
-        for (tentative, delai) in delaisMP3Ns.enumerated() {
+        let delaisRetryNs: [UInt64] = [0, 350_000_000, 900_000_000]
+        for (tentative, delai) in delaisRetryNs.enumerated() {
             if delai > 0 { try? await Task.sleep(nanoseconds: delai) }
-            guard !Task.isCancelled else { return .alreadyStreamed }
+            guard !Task.isCancelled else { return .cancelled }
             do {
                 let data = try await client.voxtralSpeech(
                     text: segment,
                     voiceId: voiceId,
                     expressiveness: expressiveness
                 )
-                if !data.isEmpty { return .mp3(data) }
+                guard !Task.isCancelled else { return .cancelled }
+                if !data.isEmpty {
+                    if let samples = LecteurPCMStream.decoderAudioEnPCM24kMono(data), !samples.isEmpty {
+                        return .pcm(samples)
+                    }
+                    return .mp3(data)
+                }
             } catch {
-                guard !Task.isCancelled else { return .alreadyStreamed }
-                if tentative == delaisMP3Ns.count - 1 {
+                guard !Task.isCancelled else { return .cancelled }
+                if tentative == delaisRetryNs.count - 1 {
                     return .macFallback(segment)
                 }
             }
@@ -389,7 +226,7 @@ final class SpeechService {
     @MainActor
     private func jouerResultatSegment(_ result: SegmentAudioResult, settings: Settings) async {
         switch result {
-        case .alreadyStreamed:
+        case .cancelled:
             return
         case .pcm(let samples):
             lecteurPCM.ajouterSegmentComplet(samples)
@@ -423,6 +260,11 @@ final class SpeechService {
 
     func stop() {
         arreterLaParole()
+    }
+
+    /// Exposé pour les tests unitaires (#82) : décode un conteneur MP3/WAV en Float32 24 kHz mono.
+    static func decodeAudioToPCM24kMono(_ data: Data) -> [Float]? {
+        LecteurPCMStream.decoderAudioEnPCM24kMono(data)
     }
 
     private func arreterLaParole() {
@@ -572,46 +414,8 @@ struct VoxtralPCMDecoder {
     }
 }
 
-/// Boîte thread-safe pour décoder le flux SSE PCM hors `@MainActor` (#81).
-private final class PCMDecodeBox: @unchecked Sendable {
-    private let lock = NSLock()
-    private var decoder = VoxtralPCMDecoder()
-    private var collected: [Float] = []
-    private var produced = false
-
-    var hasProducedAudio: Bool {
-        lock.withLock { produced }
-    }
-
-    func decode(_ raw: Data) -> [Float] {
-        lock.withLock {
-            let s = decoder.decode(raw)
-            if !s.isEmpty { produced = true }
-            return s
-        }
-    }
-
-    func collect(_ raw: Data) {
-        lock.withLock {
-            let s = decoder.decode(raw)
-            if !s.isEmpty {
-                produced = true
-                collected.append(contentsOf: s)
-            }
-        }
-    }
-
-    func drainCollected() -> [Float] {
-        lock.withLock {
-            let out = collected
-            collected.removeAll(keepingCapacity: false)
-            return out
-        }
-    }
-}
-
 /// Lecteur PCM 24 kHz mono avec tampon anti-gigue (pré-remplissage 320 ms + blocs lisses 160 ms),
-/// support des segments contigus préchargés, `.dataPlayedBack` et reprise CoreAudio (`AVAudioEngineConfigurationChange`) (#79 / #81).
+/// décodage MP3/WAV contigu hors `@MainActor`, `.dataPlayedBack` et reprise CoreAudio (`AVAudioEngineConfigurationChange`) (#79 / #81 / #82).
 private final class LecteurPCMStream {
     private let engine = AVAudioEngine()
     private let playerNode = AVAudioPlayerNode()
@@ -715,6 +519,106 @@ private final class LecteurPCMStream {
         planifierBloc(samples, demarrerLecture: true)
     }
 
+    /// Décode un conteneur audio (MP3/WAV/M4A renvoyé par Voxtral) hors `@MainActor` en
+    /// échantillons PCM Float32 24 kHz mono prêts pour un enchaînement sans coupure dans `AVAudioEngine` (#82).
+    static func decoderAudioEnPCM24kMono(_ data: Data) -> [Float]? {
+        guard data.count >= 64 else { return nil }
+        let isWav = data.count >= 12
+            && data[data.startIndex] == 0x52
+            && data[data.index(data.startIndex, offsetBy: 1)] == 0x49
+            && data[data.index(data.startIndex, offsetBy: 2)] == 0x46
+            && data[data.index(data.startIndex, offsetBy: 3)] == 0x46
+        let ext = isWav ? "wav" : "mp3"
+        let tempURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("coachhlp-tts-\(UUID().uuidString).\(ext)")
+        do {
+            try data.write(to: tempURL, options: .atomic)
+        } catch {
+            return nil
+        }
+        defer { try? FileManager.default.removeItem(at: tempURL) }
+
+        guard let file = try? AVAudioFile(forReading: tempURL),
+              let targetFormat = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 24_000, channels: 1, interleaved: false) else {
+            return nil
+        }
+
+        let srcFormat = file.processingFormat
+        let isAlreadyTarget = abs(srcFormat.sampleRate - 24_000) < 1.0
+            && srcFormat.channelCount == 1
+            && srcFormat.commonFormat == .pcmFormatFloat32
+            && !srcFormat.isInterleaved
+
+        let readChunkFrames: AVAudioFrameCount = 16_384
+        var output: [Float] = []
+        if file.length > 0 {
+            let estimated = Int(Double(file.length) * (24_000.0 / max(1.0, srcFormat.sampleRate)))
+            output.reserveCapacity(max(estimated, 4_096))
+        }
+
+        if isAlreadyTarget {
+            guard let buf = AVAudioPCMBuffer(pcmFormat: srcFormat, frameCapacity: readChunkFrames) else { return nil }
+            while true {
+                do {
+                    try file.read(into: buf, frameCount: readChunkFrames)
+                } catch {
+                    break
+                }
+                let n = Int(buf.frameLength)
+                if n == 0 { break }
+                if let ptr = buf.floatChannelData?[0] {
+                    for i in 0..<n {
+                        let v = ptr[i]
+                        output.append(v.isFinite ? max(-1.0, min(1.0, v)) : 0)
+                    }
+                }
+            }
+            return output.isEmpty ? nil : output
+        }
+
+        guard let converter = AVAudioConverter(from: srcFormat, to: targetFormat),
+              let srcBuf = AVAudioPCMBuffer(pcmFormat: srcFormat, frameCapacity: readChunkFrames),
+              let dstBuf = AVAudioPCMBuffer(pcmFormat: targetFormat, frameCapacity: readChunkFrames) else {
+            return nil
+        }
+
+        var reachedEOF = false
+        while true {
+            var convError: NSError?
+            let status = converter.convert(to: dstBuf, error: &convError) { _, outStatus in
+                if reachedEOF {
+                    outStatus.pointee = .endOfStream
+                    return nil
+                }
+                do {
+                    try file.read(into: srcBuf, frameCount: readChunkFrames)
+                    if srcBuf.frameLength == 0 {
+                        reachedEOF = true
+                        outStatus.pointee = .endOfStream
+                        return nil
+                    }
+                    outStatus.pointee = .haveData
+                    return srcBuf
+                } catch {
+                    reachedEOF = true
+                    outStatus.pointee = .endOfStream
+                    return nil
+                }
+            }
+            let n = Int(dstBuf.frameLength)
+            if n > 0, let ptr = dstBuf.floatChannelData?[0] {
+                for i in 0..<n {
+                    let v = ptr[i]
+                    output.append(v.isFinite ? max(-1.0, min(1.0, v)) : 0)
+                }
+            }
+            if status == .endOfStream || status == .error || (reachedEOF && n == 0) {
+                break
+            }
+        }
+        return output.isEmpty ? nil : output
+    }
+
     private func planifierBloc(_ samples: [Float], demarrerLecture: Bool) {
         let sampleCount = samples.count
         guard sampleCount > 0,
@@ -727,7 +631,9 @@ private final class LecteurPCMStream {
             dest.update(from: base, count: sampleCount)
         }
 
-        redemarrerMoteurSiBesoin(demarrerLecture: demarrerLecture)
+        // Démarre d'abord le moteur, planifie le buffer, puis lance playerNode.play() afin que
+        // le tout premier cycle CoreAudio dispose déjà d'échantillons valides (zéro clic/trou initial — #82).
+        redemarrerMoteurSiBesoin(demarrerLecture: false)
 
         let currentGen = generation
         pendingBuffers += 1
@@ -738,6 +644,9 @@ private final class LecteurPCMStream {
                 guard let self, self.generation == currentGen else { return }
                 self.pendingBuffers = max(0, self.pendingBuffers - 1)
             }
+        }
+        if demarrerLecture && !playerNode.isPlaying {
+            playerNode.play()
         }
     }
 

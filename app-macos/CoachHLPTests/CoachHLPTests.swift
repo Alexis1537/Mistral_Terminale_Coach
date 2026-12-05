@@ -2712,4 +2712,41 @@ final class StoreTests: XCTestCase {
         let profile = SkillMasteryProfile.empty()
         XCTAssertTrue(profile.promptSummaryForCoach.contains("Problématisation"), "le radar doit rappeler la vigilance Problématisation tant qu'elle n'est pas Solide")
     }
+
+    // MARK: - Décodage audio MP3/WAV → PCM 24 kHz mono & pipeline séquentiel (#82)
+
+    func testDecodeAudioToPCM24kMonoResampleWAVProprementEtIgnoreOctetsInvalides() throws {
+        // 1. Génère un vrai fichier WAV 44,1 kHz stéréo de 0,2 s (sinusoïde 440 Hz)
+        let tmpURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("coachhlp-test-\(UUID().uuidString).wav")
+        defer { try? FileManager.default.removeItem(at: tmpURL) }
+
+        let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 44_100, channels: 2, interleaved: false)!
+        let frameCount: AVAudioFrameCount = 8_820 // 0,2 s à 44,1 kHz
+        let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frameCount)!
+        buffer.frameLength = frameCount
+        let ch0 = buffer.floatChannelData![0]
+        let ch1 = buffer.floatChannelData![1]
+        for i in 0..<Int(frameCount) {
+            let s = Float(sin(2.0 * Double.pi * 440.0 * Double(i) / 44_100.0)) * 0.4
+            ch0[i] = s
+            ch1[i] = s
+        }
+        do {
+            let file = try AVAudioFile(forWriting: tmpURL, settings: format.settings)
+            try file.write(from: buffer)
+        }
+
+        let wavData = try Data(contentsOf: tmpURL)
+        let decoded = try XCTUnwrap(SpeechService.decodeAudioToPCM24kMono(wavData))
+        // 0,2 s à 24 kHz = 4 800 échantillons (tolérance de rééchantillonnage ±300)
+        XCTAssertGreaterThan(decoded.count, 4_500)
+        XCTAssertLessThan(decoded.count, 5_100)
+        XCTAssertTrue(decoded.allSatisfy { $0.isFinite && abs($0) <= 1.0 })
+        XCTAssertGreaterThan(decoded.map { abs($0) }.max() ?? 0, 0.1)
+
+        // 2. Des octets factices ou trop courts renvoient nil proprement (repli AVAudioPlayer)
+        XCTAssertNil(SpeechService.decodeAudioToPCM24kMono(Data("fake-mp3".utf8)))
+        XCTAssertNil(SpeechService.decodeAudioToPCM24kMono(Data(repeating: 0xAB, count: 256)))
+    }
 }
