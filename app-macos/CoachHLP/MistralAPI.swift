@@ -74,25 +74,29 @@ struct MistralClient {
         return 0.45
     }
 
-    /// Ordre de priorité des modèles Vision pour déchiffrer les annotations manuscrites (#80) :
-    /// privilégie `mistral-medium-latest` (multimodal rapide ~4–7 s/page, 5× plus rapide que
-    /// `mistral-large-4-0` sur des images haute résolution) tout en gardant le modèle principal
-    /// (`mistral-large-4-0`) pour l'analyse pédagogique finale du Coach, avec repli sur `mistral-large-latest`.
+    /// Ordre de priorité des modèles Vision pour déchiffrer les annotations manuscrites (#86) :
+    /// 100 % Mistral Large 4 (`mistral-large-4-0` en priorité, avec `reasoning_effort: "low"` pour
+    /// combiner précision phare 1.6B Vision et vitesse ~3–5 s/page, sans jamais passer par Medium).
     static func visionModelCandidates(preferred: String) -> [String] {
         let trimmed = preferred.trimmingCharacters(in: .whitespacesAndNewlines)
         let lower = trimmed.lowercased()
-        var candidates: [String] = ["mistral-medium-latest"]
+        var candidates: [String] = []
         if !trimmed.isEmpty,
            !lower.contains("magistral"),
            !lower.contains("ocr"),
-           !lower.contains("large-4"),
-           !candidates.contains(trimmed) {
+           !lower.contains("medium") {
             candidates.append(trimmed)
         }
-        if !candidates.contains("mistral-large-latest") {
-            candidates.append("mistral-large-latest")
+        for fallback in ["mistral-large-4-0", "mistral-large-latest"] where !candidates.contains(fallback) {
+            candidates.append(fallback)
         }
         return candidates
+    }
+
+    /// Indique si le modèle accepte le paramètre `reasoning_effort` (`low` / `medium` / `high`).
+    private static func supportsLargeReasoningEffort(_ modelName: String) -> Bool {
+        let lower = modelName.lowercased()
+        return lower.contains("mistral-large-4") || lower == "mistral-large-latest"
     }
 
     private struct ChatRequest: Encodable {
@@ -100,6 +104,7 @@ struct MistralClient {
         let temperature: Double
         let messages: [Msg]
         let stream: Bool?
+        let reasoning_effort: String?
     }
 
     // Le champ "content" de la réponse peut être une chaîne, une liste de
@@ -195,11 +200,23 @@ struct MistralClient {
             let role = m.estContexteSysteme || m.estInstruction ? "system" : m.role.rawValue
             all.append(Msg(role: role, content: m.text))
         }
-        return try await sendChatRequest(allMessages: all, temperature: temperature)
+        return try await sendChatRequest(
+            allMessages: all,
+            temperature: temperature,
+            reasoningEffort: Self.supportsLargeReasoningEffort(model) ? "low" : nil
+        )
     }
 
-    private func sendChatRequest(allMessages: [Msg], temperature: Double) async throws -> String {
-        let body = ChatRequest(model: model, temperature: temperature, messages: allMessages, stream: nil)
+    private func sendChatRequest(allMessages: [Msg], temperature: Double, reasoningEffort: String? = nil) async throws -> String {
+        do {
+            return try await performChatRequest(allMessages: allMessages, temperature: temperature, reasoningEffort: reasoningEffort)
+        } catch MistralError.http(let code, _) where (code == 400 || code == 422) && reasoningEffort != nil {
+            return try await performChatRequest(allMessages: allMessages, temperature: temperature, reasoningEffort: nil)
+        }
+    }
+
+    private func performChatRequest(allMessages: [Msg], temperature: Double, reasoningEffort: String?) async throws -> String {
+        let body = ChatRequest(model: model, temperature: temperature, messages: allMessages, stream: nil, reasoning_effort: reasoningEffort)
         var request = URLRequest(url: URL(string: "https://api.mistral.ai/v1/chat/completions")!)
         request.httpMethod = "POST"
         request.timeoutInterval = 60
@@ -229,7 +246,21 @@ struct MistralClient {
     func chatStream(messages: [ChatMessage], subject: BacSubject, onDelta: @escaping @Sendable (String) async -> Void) async throws -> String {
         let all = Self.buildMessages(history: messages, subject: subject)
         let temp = Self.recommendedTemperature(for: messages)
-        let body = ChatRequest(model: model, temperature: temp, messages: all, stream: true)
+        let effort = Self.supportsLargeReasoningEffort(model) ? "medium" : nil
+        do {
+            return try await performChatStream(allMessages: all, temperature: temp, reasoningEffort: effort, onDelta: onDelta)
+        } catch MistralError.http(let code, _) where (code == 400 || code == 422) && effort != nil {
+            return try await performChatStream(allMessages: all, temperature: temp, reasoningEffort: nil, onDelta: onDelta)
+        }
+    }
+
+    private func performChatStream(
+        allMessages: [Msg],
+        temperature: Double,
+        reasoningEffort: String?,
+        onDelta: @escaping @Sendable (String) async -> Void
+    ) async throws -> String {
+        let body = ChatRequest(model: model, temperature: temperature, messages: allMessages, stream: true, reasoning_effort: reasoningEffort)
         var request = URLRequest(url: URL(string: "https://api.mistral.ai/v1/chat/completions")!)
         request.httpMethod = "POST"
         request.timeoutInterval = 60
@@ -314,8 +345,7 @@ struct MistralClient {
 
     /// Passe multimodale (Vision) par page pour déchiffrer l'écriture manuscrite du professeur
     /// dans les marges et interlignes, ancrée sur le brouillon OCR exact de la page.
-    /// Respecte le modèle principal configuré (ex. `mistral-large-4-0`) avec repli ordonné
-    /// sur `mistral-large-latest` puis `mistral-medium-latest`.
+    /// Respecte le modèle principal configuré (par défaut `mistral-large-4-0`) avec repli sur `mistral-large-latest`.
     func decipherMarkedHomework(pageJPEGs: [Data], ocrDraft: String, startingPage: Int = 1) async throws -> String {
         guard !pageJPEGs.isEmpty else { return "" }
         let candidates = Self.visionModelCandidates(preferred: model)
@@ -375,10 +405,10 @@ struct MistralClient {
             ])
         }
 
-        let payload: [String: Any] = [
+        var payload: [String: Any] = [
             "model": modelName,
             "temperature": 0.0,
-            "max_tokens": 550,
+            "max_tokens": 1800,
             "messages": [
                 [
                     "role": "user",
@@ -386,10 +416,13 @@ struct MistralClient {
                 ]
             ]
         ]
+        if Self.supportsLargeReasoningEffort(modelName) {
+            payload["reasoning_effort"] = "low"
+        }
 
         var request = URLRequest(url: URL(string: "https://api.mistral.ai/v1/chat/completions")!)
         request.httpMethod = "POST"
-        request.timeoutInterval = 24
+        request.timeoutInterval = 30
         request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try JSONSerialization.data(withJSONObject: payload)
@@ -443,13 +476,12 @@ struct MistralClient {
         )
     }
 
-    /// Appel Vision ultra-focalisé (modèle flagship `mistral-large-latest` en priorité, `max_tokens: 120`,
-    /// `temperature: 0.0`) dédié UNIQUEMENT à lire la note manuscrite du professeur sur les zooms haute
-    /// résolution (haut-gauche page 1, haut-droit page 1, bas dernière page) — lancé en parallèle des passes
-    /// de marge pour 0 s de latence supplémentaire (#84).
+    /// Appel Vision ultra-focalisé 100 % Mistral Large 4 (`mistral-large-4-0`, `reasoning_effort: "low"`,
+    /// `max_tokens: 1500` pour laisser la place au raisonnement + JSON complet en ~2–4 s, `temperature: 0.0`)
+    /// dédié UNIQUEMENT à lire la note manuscrite du professeur sur les zooms haute résolution (#84 / #86).
     func detectHomeworkGrade(crops: [(label: String, jpeg: Data)]) async throws -> DetectedGradeReading? {
         guard !crops.isEmpty else { return nil }
-        let candidates = ["mistral-large-latest", "mistral-large-4-0", "mistral-medium-latest"]
+        let candidates = ["mistral-large-4-0", "mistral-large-latest"]
         let labelsList = crops.enumerated().map { "\($0.offset + 1). \($0.element.label)" }.joined(separator: "\n")
         let instruction = """
         Tu es un lecteur expert spécialisé UNIQUEMENT dans la lecture de la note manuscrite attribuée par un professeur sur une copie de lycée française (HLP ou Philosophie).
@@ -480,18 +512,21 @@ struct MistralClient {
 
         var lastError: Error?
         for modelName in candidates {
-            let payload: [String: Any] = [
+            var payload: [String: Any] = [
                 "model": modelName,
                 "temperature": 0.0,
-                "max_tokens": 120,
+                "max_tokens": 1500,
                 "response_format": ["type": "json_object"],
                 "messages": [
                     ["role": "user", "content": contentParts]
                 ]
             ]
+            if Self.supportsLargeReasoningEffort(modelName) {
+                payload["reasoning_effort"] = "low"
+            }
             var request = URLRequest(url: URL(string: "https://api.mistral.ai/v1/chat/completions")!)
             request.httpMethod = "POST"
-            request.timeoutInterval = 18
+            request.timeoutInterval = 24
             request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.httpBody = try JSONSerialization.data(withJSONObject: payload)

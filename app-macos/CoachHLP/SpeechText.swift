@@ -259,6 +259,17 @@ func nettoyerPourLaVoix(_ texte: String) -> String {
         return l
     }
     t = lignes.joined(separator: " ")
+    // Supprime les émojis et pictogrammes (⚠️, ✨, ✅, 💡…) qui perturbent l'ancrage linguistique français de Voxtral (#87).
+    t = t.unicodeScalars.filter { scalar in
+        if scalar.properties.isEmojiPresentation || scalar.properties.isEmoji && !scalar.isASCII && scalar.value >= 0x2000 {
+            return false
+        }
+        // Variation selectors (FE0E / FE0F) & zero-width joiner
+        if scalar.value == 0xFE0E || scalar.value == 0xFE0F || scalar.value == 0x200D {
+            return false
+        }
+        return true
+    }.map(String.init).joined()
     // Développement des abréviations françaises AVANT de remplacer les tirets (préserve « p. 10–29 » → « pages 10 à 29 » — #70 / #79).
     t = developperAbreviationsPourLaVoix(t)
     // Nettoyage anti-hallucinations TTS (#79) : pas d'ellipses nues, de puces/barres/points médians ni de tirets cadratins ambigus.
@@ -271,6 +282,8 @@ func nettoyerPourLaVoix(_ texte: String) -> String {
     t = t.replacingOccurrences(of: #"(?:^|(?<=\s))III\.\s*"#, with: "Troisième partie : ", options: .regularExpression)
     t = t.replacingOccurrences(of: #"(?:^|(?<=\s))II\.\s*"#, with: "Deuxième partie : ", options: .regularExpression)
     t = t.replacingOccurrences(of: #"(?:^|(?<=\s))I\.\s*"#, with: "Première partie : ", options: .regularExpression)
+    // Plages de notes : « 16-19/20 », « 14–15/20 » → « 16 à 19 sur 20 » (évite une prosodie hachée ou anglicisée — #87).
+    t = t.replacingOccurrences(of: #"(?<![/\d])(\d{1,2})\s*[-–—]\s*(\d{1,2})\s*/\s*20(?![/\d])"#, with: "$1 à $2 sur 20", options: .regularExpression)
     // Ratios et notes : « Question 2/8 », « 14/20 » → « 2 sur 8 », « 14 sur 20 » (sans toucher aux dates).
     t = t.replacingOccurrences(of: #"(?<![/\d])(\d{1,3})\s*/\s*(\d{1,3})(?![/\d])"#, with: "$1 sur $2", options: .regularExpression)
     // Barres obliques entre mots : « littérature/philosophie », « juste / presque juste » → « ou » (évite « slash » à l'oral).
@@ -332,6 +345,13 @@ func developperAbreviationsPourLaVoix(_ texte: String) -> String {
         (#"\b(\d+)\s*min\b"#, "$1 minutes", true),
         (#"\b1\s*pt\b"#, "1 point", true),
         (#"\b(\d+)\s*pts\b"#, "$1 points", true),
+        // Sigles / anglicismes techniques qui font basculer Voxtral vers l'anglais (#87)
+        (#"\bl['’]OCR\b"#, "la lecture de la copie", true),
+        (#"\bOCR\b"#, "lecture de la copie", true),
+        (#"\bPDF\b"#, "document", true),
+        (#"\bfeedbacks?\b"#, "retour", true),
+        (#"\bprompts?\b"#, "consigne", true),
+        (#"\bchecklist\b"#, "liste de vérification", true),
         // Flèches : « → » / « -> » en transition orale douce
         (#"\s*(?:→|->)\s*"#, ", ", false),
         // Filet de sécurité : « p. » orphelin en fin de segment

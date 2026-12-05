@@ -395,8 +395,9 @@ enum CoachPersonality: String, Codable, CaseIterable, Identifiable {
 }
 
 let VOCAL_STYLE_PROMPT = """
-Style oral naturel (réponse lue à voix haute) :
-- Écris des phrases françaises vivantes, fluides et respirables (8 à 18 mots), comme à l'oral avec un vrai professeur.
+Style oral naturel (réponse lue à voix haute en français par Voxtral) :
+- Pense et écris en **français 100 % pur, naturel et vivant** (phrases fluides de 8 à 18 mots, comme à l'oral avec un vrai professeur français).
+- **ZÉRO anglicisme ni sigle technique anglais** : n'écris JAMAIS « OCR », « PDF », « feedback », « prompt », « focus », « bullet », « check » ou d'expressions anglaises (dis « les photos de ta copie », « ton retour », « la consigne », « priorité »), et n'insère AUCUN émoji dans tes phrases : cela évite que la voix de synthèse ne bascule en accent anglais.
 - Utilise une ponctuation simple et nette (virgules, points, points d'interrogation, rares points d'exclamation). Évite les points de suspension « … » et les tirets cadratins « — » répétés qui déstabilisent la synthèse vocale.
 - Évite les énumérations sèches type fiche administrative ; privilégie des transitions orales naturelles (« D'abord, », « Regarde ce point-là : »).
 """
@@ -407,7 +408,7 @@ struct Settings: Codable, Equatable {
     /// Vrai si l'élève a choisi manuellement un moteur de voix dans Réglages (#63) ;
     /// tant que faux, la présence d'une clé API Mistral active Voxtral par défaut.
     var ttsUserChosen: Bool = false
-    var voxtralVoice: String = "voice_592"
+    var voxtralVoice: String = "fr_marie_neutral"
     var voxtralExpressiveness: Double = 1.20
     var personality: CoachPersonality = .equilibre
     var voiceName: String = ""
@@ -440,14 +441,16 @@ struct Settings: Codable, Equatable {
         confort = try c.decodeIfPresent(Bool.self, forKey: .confort) ?? false
         tts = try c.decodeIfPresent(String.self, forKey: .tts) ?? "mac"
         ttsUserChosen = try c.decodeIfPresent(Bool.self, forKey: .ttsUserChosen) ?? false
-        voxtralVoice = try c.decodeIfPresent(String.self, forKey: .voxtralVoice) ?? "voice_592"
+        let rawVoice = try c.decodeIfPresent(String.self, forKey: .voxtralVoice) ?? "fr_marie_neutral"
+        voxtralVoice = (rawVoice == "voice_592") ? "fr_marie_neutral" : rawVoice
         personality = try c.decodeIfPresent(CoachPersonality.self, forKey: .personality) ?? .equilibre
         let decodedExpr = try c.decodeIfPresent(Double.self, forKey: .voxtralExpressiveness) ?? personality.defaultExpressiveness
         voxtralExpressiveness = min(1.55, max(0.85, decodedExpr))
         voiceName = try c.decodeIfPresent(String.self, forKey: .voiceName) ?? ""
         rate = try c.decodeIfPresent(Double.self, forKey: .rate) ?? 0.95
         mode = try c.decodeIfPresent(String.self, forKey: .mode) ?? "vocal"
-        model = try c.decodeIfPresent(String.self, forKey: .model) ?? "mistral-large-4-0"
+        let rawModel = try c.decodeIfPresent(String.self, forKey: .model) ?? "mistral-large-4-0"
+        model = rawModel.lowercased().contains("mistral-medium") ? "mistral-large-4-0" : rawModel
         ocr = try c.decodeIfPresent(String.self, forKey: .ocr) ?? "auto"
         theme = try c.decodeIfPresent(String.self, forKey: .theme) ?? "Les expressions de la sensibilité"
         activeSubject = try c.decodeIfPresent(BacSubject.self, forKey: .activeSubject) ?? .hlp

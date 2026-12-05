@@ -190,9 +190,9 @@ final class CoachHLPTests: XCTestCase {
 
     func testReglagesEnregistresPersistentAuRechargement() {
         let (store, defaults) = makeStore("coachhlp.tests.settings.persist")
-        store.settings.model = "mistral-medium-latest"
+        store.settings.model = "mistral-large-latest"
         store.saveSettings()
-        XCTAssertEqual(AppStore(defaults: defaults).settings.model, "mistral-medium-latest")
+        XCTAssertEqual(AppStore(defaults: defaults).settings.model, "mistral-large-latest")
     }
 
     func testToutEffacerVideLeCarnet() {
@@ -645,7 +645,7 @@ final class CoachHLPTests: XCTestCase {
         let propre = nettoyerPourLaVoix(brut)
         XCTAssertTrue(propre.contains("Question 2 sur 8"), "2/8 doit devenir 2 sur 8 : \(propre)")
         XCTAssertTrue(propre.contains("14 sur 20"), "14/20 doit devenir 14 sur 20 : \(propre)")
-        XCTAssertTrue(propre.contains("14-15 sur 20"), "14-15/20 doit devenir 14-15 sur 20 : \(propre)")
+        XCTAssertTrue(propre.contains("14 à 15 sur 20"), "14-15/20 doit devenir 14 à 15 sur 20 : \(propre)")
         XCTAssertTrue(propre.contains("14/06/2027"), "les dates ne doivent pas être modifiées : \(propre)")
     }
 
@@ -1495,11 +1495,15 @@ final class CoachHLPTests: XCTestCase {
     func testVisionModelCandidatesRespecteLeModelePrincipalEtTemperatureEstCalibree() {
         XCTAssertEqual(
             MistralClient.visionModelCandidates(preferred: "mistral-large-4-0"),
-            ["mistral-medium-latest", "mistral-large-latest"]
+            ["mistral-large-4-0", "mistral-large-latest"]
+        )
+        XCTAssertEqual(
+            MistralClient.visionModelCandidates(preferred: "mistral-medium-latest"),
+            ["mistral-large-4-0", "mistral-large-latest"]
         )
         XCTAssertEqual(
             MistralClient.visionModelCandidates(preferred: "magistral-medium-latest"),
-            ["mistral-medium-latest", "mistral-large-latest"]
+            ["mistral-large-4-0", "mistral-large-latest"]
         )
 
         let homeworkTurn = [ChatMessage(role: .user, text: "Analyse ce devoir\n\n[Pièce jointe : Devoir corrigé — texte extrait :\nTexte]")]
@@ -2902,5 +2906,23 @@ final class StoreTests: XCTestCase {
         XCTAssertTrue(SYS_PROMPT.contains("erreur factuelle manifeste"))
         XCTAssertTrue(SYS_PROMPT_PHILO.contains("erreur factuelle manifeste"))
         XCTAssertTrue(AtelierEngine.markingSystemPrompt.contains("erreurs factuelles manifestes"))
+    }
+
+    func testMigrationLarge4EtVerrouillageFrancaisVoxtral() throws {
+        // 1. Toute préférence sauvegardée sur mistral-medium-latest ou voice_592 migre automatiquement (#86 / #87)
+        let oldJSON = Data(#"{"model":"mistral-medium-latest","voxtralVoice":"voice_592","tts":"voxtral","mode":"vocal"}"#.utf8)
+        let decoded = try JSONDecoder().decode(Settings.self, from: oldJSON)
+        XCTAssertEqual(decoded.model, "mistral-large-4-0")
+        XCTAssertEqual(decoded.voxtralVoice, "fr_marie_neutral")
+
+        // 2. Nettoyage vocal anti-dérive anglaise : zéro émoji, OCR/PDF/feedback francisés, plages /20 fluides
+        let brut = "⚠️ Note absente de l'OCR ! Pour viser 16-19/20, regarde ton feedback dans le PDF."
+        let propre = nettoyerPourLaVoix(brut)
+        XCTAssertFalse(propre.contains("⚠️"))
+        XCTAssertFalse(propre.contains("OCR"))
+        XCTAssertFalse(propre.contains("PDF"))
+        XCTAssertFalse(propre.lowercased().contains("feedback"))
+        XCTAssertTrue(propre.contains("la lecture de la copie"), "l'OCR doit être lu en français : \(propre)")
+        XCTAssertTrue(propre.contains("16 à 19 sur 20"), "16-19/20 doit être lu en français : \(propre)")
     }
 }

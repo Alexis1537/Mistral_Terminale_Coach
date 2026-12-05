@@ -125,9 +125,9 @@ enum OCRService {
                 ocrResult = .failure(error)
             }
 
-            // 2. Exécute ensuite EN PARALLÈLE :
-            // - le déchiffrage Vision rapide (`mistral-medium-latest`) page par page pour les marges,
-            // - le lecteur dédié haute résolution (`mistral-large-latest`, max_tokens 120) pour la note (/20) (#84).
+            // 2. Exécute ensuite EN PARALLÈLE avec Mistral Large 4 (`reasoning_effort: "low"`) :
+            // - le déchiffrage Vision page par page pour les marges,
+            // - le lecteur dédié haute résolution (`max_tokens: 1500`) pour la note (/20) (#84 / #86).
             let visionOut: (text: String, warning: String?, gradeReading: DetectedGradeReading?)
             if shouldRunVision, let visionPrepTask {
                 await onProgress?("Déchiffrage des annotations et de la note du professeur (\(pageLabel))…")

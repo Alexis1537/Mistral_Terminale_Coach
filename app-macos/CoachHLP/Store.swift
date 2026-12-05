@@ -552,17 +552,17 @@ final class AppStore {
             gradeLine = "- **Note relevée sur la copie : \(formatted)** (objectif visé : **15/20**). Prends impérativement cette note exacte en compte dans ton diagnostic."
             bridgeTitle = "Pourquoi tu as eu \(formatted) plutôt que 15/20"
         } else {
-            gradeLine = "- **Note sur 20** : aucune note chiffrée n'a été extraite automatiquement ; vérifie attentivement s'il en figure une dans le texte OCR ou les annotations (si la copie n'est pas notée ou la note coupée, mentionne-le brièvement et demande-la-lui à la fin)."
+            gradeLine = "- **Note sur 20** : aucune note chiffrée n'a été extraite automatiquement ; vérifie attentivement s'il en figure une sur les pages de la copie ou dans les annotations (si la copie n'est pas notée ou la note coupée, mentionne-le brièvement en français courant sans jamais utiliser le sigle « OCR », et demande-la-lui simplement)."
             bridgeTitle = "Pourquoi ta copie n'est pas encore à 15/20"
         }
 
         let coachingGuide = """
         \(displayHeader)
 
-        Consignes d'analyse (synthèse exécutive de haute précision + vérification factuelle stricte + transition explicative sur la note + approfondissement à la carte, fond avant la forme) :
-        - Entre directement dans l'analyse : aucune auto-présentation, aucun préambule ni rappel de ton rôle.
+        Consignes d'analyse (synthèse exécutive de haute précision + vérification factuelle stricte + transition explicative sur la note + approfondissement à la carte, fond avant la forme, français 100 % naturel sans émojis ni anglicismes) :
+        - Entre directement dans l'analyse : aucune auto-présentation, aucun préambule ni rappel de ton rôle. N'utilise aucun émoji et aucun sigle technique anglais (dis « la lecture de ta copie » ou « les photos », jamais « OCR »).
         \(gradeLine)
-        - **VÉRIFICATION FACTUELLE OBLIGATOIRE (ZÉRO OUBLI)** : avant de rédiger, vérifie **chaque paire auteur ↔ œuvre, chaque citation, chaque siècle et chaque thèse** présents dans le texte de la copie. S'il existe une ou plusieurs **erreurs factuelles manifestes** (ex. œuvre attribuée au mauvais auteur, citation attribuée à un autre penseur, contresens net sur une thèse, erreur d'époque), tu DOIS **les signaler franchement et sans détour** (dans un court point **⚠️ Erreur factuelle à corriger tout de suite** ou dans la section « \(bridgeTitle) ») en indiquant clairement ce qui est faux et la vraie référence exacte — **même si le professeur ne l'a pas relevé dans la marge** — et ne compte JAMAIS une référence mal attribuée parmi ses points forts !
+        - **VÉRIFICATION FACTUELLE OBLIGATOIRE (ZÉRO OUBLI)** : avant de rédiger, vérifie **chaque paire auteur ↔ œuvre, chaque citation, chaque siècle et chaque thèse** présents dans le texte de la copie. S'il existe une ou plusieurs **erreurs factuelles manifestes** (ex. œuvre attribuée au mauvais auteur, citation attribuée à un autre penseur, contresens net sur une thèse, erreur d'époque), tu DOIS **les signaler franchement et sans détour** (en commençant la section « \(bridgeTitle) » par **Attention — erreurs factuelles à corriger tout de suite :**, sans émoji) en indiquant clairement ce qui est faux et la vraie référence exacte — **même si le professeur ne l'a pas relevé dans la marge** — et ne compte JAMAIS une référence mal attribuée parmi ses points forts !
         - Donne une **synthèse exécutive claire, fidèle et structurée** avec exactement 4 petits titres dans cet ordre (env. 14 à 18 lignes au total, zéro mur de texte) :
           1. **Ce qui fonctionne déjà bien** : 2 forces précises ancrées UNIQUEMENT dans les vrais auteurs, arguments ou passages réellement présents ET factuellement justes dans la copie (et les remarques positives du professeur s'il y en a). N'invente et ne confonds JAMAIS un auteur ou une œuvre, et n'inclus jamais une référence mal attribuée comme point fort.
           2. **Annotations clés de ton professeur** (utilise son nom s'il figure dans ton contexte) : sélectionne et synthétise les **3 à 5 remarques manuscrites les plus décisives** (note/appréciation générale, problématique, plan, argumentation, exemples, conclusion — en précisant page/passage et ce que le professeur attend concrètement). Ne fais PAS une liste exhaustive de chaque « ? », « Par ex. » ou fragment mineur dans cette synthèse initiale (garde le décryptage exhaustif pour l'Option A). Si une annotation porte `(?)` ou `[illisible]` ou semble incohérente avec le texte de la copie, ne bâtis JAMAIS un conseil dessus et signale honnêtement l'incertitude.
@@ -893,7 +893,7 @@ final class AppStore {
         if canCallAPI {
             atelierStatusMessage = "Le Coach extrait les repères clés de ton Prépabac…"
             let prompt = AtelierEngine.buildPrepabacLessonPrompt(session: atelier, attachment: attachment)
-            let client = APIMode.client(apiKey: key, model: "mistral-medium-latest")
+            let client = APIMode.client(apiKey: key, model: settings.model)
             if let raw = try? await client.chatDirect(
                 systemPrompt: AtelierEngine.prepabacSystemPrompt,
                 messages: [ChatMessage(role: .user, text: prompt)],
@@ -1025,7 +1025,7 @@ final class AppStore {
         let canCallAPI = APIMode.override != nil || (key != nil && !key!.isEmpty)
         var hintText = ""
         if canCallAPI {
-            let client = APIMode.client(apiKey: key, model: "mistral-medium-latest")
+            let client = APIMode.client(apiKey: key, model: settings.model)
             let sys = AtelierEngine.buildHintSystemPrompt(session: atelier)
             let prompt = AtelierEngine.buildHintPrompt(session: atelier)
             if let raw = try? await client.chatDirect(
@@ -1363,7 +1363,7 @@ final class AppStore {
             Données de suivi (\(targetSubject.shortBadge)) :
             \(digestLines.joined(separator: "\n"))
             """
-            let client = APIMode.client(apiKey: key, model: "mistral-medium-latest")
+            let client = APIMode.client(apiKey: key, model: settings.model)
             if let raw = try? await client.chat(messages: [ChatMessage(role: .user, text: prompt)], subject: targetSubject),
                let parsed = Self.parseCoachObservationJSON(
                    raw,

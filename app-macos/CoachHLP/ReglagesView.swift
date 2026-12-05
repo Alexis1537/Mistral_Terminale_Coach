@@ -16,7 +16,7 @@ struct ReglagesView: View {
     @State private var professeurPhiloInput = ""
 
     private static let voxtralVoiceNames: [String: String] = [
-        "voice_592": "Marie",
+        "fr_marie_neutral": "Marie (français natif)",
         "voice_3141": "Camille",
         "voice_3137": "Manon",
         "voice_589": "Léa"
@@ -150,7 +150,7 @@ struct ReglagesView: View {
                             )
                         }
                     )) {
-                        Text("Marie").tag("voice_592")
+                        Text("Marie (français natif)").tag("fr_marie_neutral")
                         Text("Camille").tag("voice_3141")
                         Text("Manon").tag("voice_3137")
                         Text("Léa").tag("voice_589")
@@ -384,8 +384,6 @@ struct ReglagesView: View {
                 )) {
                     Text("mistral-large-4-0 — Large 4 (recommandé)").tag("mistral-large-4-0")
                     Text("mistral-large-latest").tag("mistral-large-latest")
-                    Text("mistral-medium-latest").tag("mistral-medium-latest")
-                    Text("magistral-medium-latest (raisonnement)").tag("magistral-medium-latest")
                 }
                 .pickerStyle(.menu)
                 Text("OCR des documents (photos, scans, PDF de corrigés)").foregroundColor(AppTheme.muted).font(.subheadline)
