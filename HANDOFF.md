@@ -317,7 +317,18 @@ Shipped on **`main`** (`b1bd8c0`), Developer ID signed, Apple-notarized (`Accept
   - Updated all prompts, Atelier briefs, reward copy, and Progression chart reference lines (`DualGradeSparklineView` at `15.0/20.0`, `Cap 15/20`, `CarnetView` bar at `0.75`) from `14/20` / `14–15/20` to **15/20**.
 - **Automated Verification (`v1.3.10`).** `python3 scripts/check_static.py` (`RESULTAT: OK`, 37 Swift files, 119 UUIDs, 0 secrets); `xcodebuild test` (`CoachHLPTests` on macOS): **129 executed, 1 skipped, 0 failures (`** TEST SUCCEEDED **`)**.
 
+## Update, 5 December 2026 — `v1.3.11` (build 31): Dedicated Flagship Grade Reader & Strict Factual-Error Flagging (`#84`, `#85`)
+
+Shipped on **`main`** (`b1e3c29`), Developer ID signed, Apple-notarized (`Accepted`, id `b0461656-798a-4b7c-bf1b-c2962e634fe0`), stapled, Gatekeeper-verified (`Notarized Developer ID`), and published with an EdDSA-signed Sparkle `appcast.xml` at `https://github.com/Alexis1537/Mistral_Terminale_Coach/releases/tag/v1.3.11`. Claudia's branch (`vibe/hlp-coach-47a097` / PR `#1`) remains untouched.
+
+- **Dedicated native-resolution flagship Grade Reader (`DocumentPackager.swift`, `MistralAPI.swift`, `OCRService.swift`, `Store.swift`, `#84`).**
+  - Added `DocumentPackager.gradeBoxCrops(from:)` cutting 3 overlapping color-boosted crops directly from full 2200 px pages (Page 1 top-left `0–54% × 0–34%`, Page 1 top-right `46–100% × 0–34%`, and last page bottom `0–100% × 66–100%`) so red/blue/pencil marks have zero blind spots and ~2.5× higher digit resolution.
+  - Added `MistralClient.detectHomeworkGrade(crops:)` running **in parallel** with the fast `mistral-medium-latest` margin calls (0 s added latency) using flagship **`mistral-large-latest`** (`temperature: 0.0`, `max_tokens: 120`, JSON output `{grade, raw, location, confidence}`), propagated directly into `MultiPageOCRResult.detectedGrade`, `teacherAnnotations`, and `Store.sendHomework` (for both HLP and Philosophie copies).
+- **Mandatory factual-error flagging across HLP, Philo & Ateliers (`Models.swift`, `Store.swift`, `AtelierEngine.swift`, `#85`).**
+  - Sharpened `SYS_PROMPT`, `SYS_PROMPT_PHILO`, `POSTURE_RAPPEL`, `POSTURE_RAPPEL_PHILO`, `Store.sendHomework`, and `AtelierEngine` so the Coach preserves full tolerance for spelling/grammar/oral phrasing while **systematically verifying every author ↔ work pair, citation, century, and thesis** — flagging manifest errors squarely (even if the teacher missed them) and never counting a misattributed reference as a strength.
+- **Automated Verification (`v1.3.11`).** `python3 scripts/check_static.py` (`RESULTAT: OK`, 37 Swift files, 119 UUIDs, 0 secrets); `xcodebuild test` (`CoachHLPTests` on macOS): **130 executed, 1 skipped, 0 failures (`** TEST SUCCEEDED **`)**.
+
 ### Resume Here Next
 
-- Update via **Réglages → Vérifier les mises à jour** (Sparkle `v1.3.10`, build 30) and import a marked homework copy to verify grade detection, the **Pourquoi tu as eu X/20 plutôt que 15/20** (+ **16–19/20** bonus) transition, and the **15/20** Progression cap.
+- Update via **Réglages → Vérifier les mises à jour** (Sparkle `v1.3.11`, build 31) and re-test importing a marked HLP or Philosophie copy to verify automatic grade detection and blunt flagging of any factual/attribution errors.
 - Remaining open GitHub issues: `#2` (Epic) and `#16` (SwiftData migration).
