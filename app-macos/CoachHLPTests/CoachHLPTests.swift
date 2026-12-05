@@ -2647,6 +2647,9 @@ final class StoreTests: XCTestCase {
         XCTAssertFalse(brief.contains("**"), "aucune étoile markdown dans le brief : \(brief)")
         XCTAssertFalse(brief.contains("marge gauche"), "aucun repère OCR de marge dans le brief : \(brief)")
         XCTAssertTrue(brief.contains("Devoir corrigé (3 pages)"))
+        XCTAssertFalse(polluted.whyThisAtelier.isEmpty)
+        XCTAssertFalse(polluted.learningOutcome.isEmpty)
+        XCTAssertTrue(AtelierEngine.buildWarmupSystemPrompt(session: polluted).contains("N'A PAS le texte"))
         XCTAssertEqual(AtelierStep.debriefer.shortTitle, "Corriger")
     }
 }

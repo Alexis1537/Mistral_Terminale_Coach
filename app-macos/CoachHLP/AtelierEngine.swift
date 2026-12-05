@@ -342,26 +342,55 @@ struct AtelierSession: Codable, Identifiable, Equatable {
         coachTurns.filter { $0.step == step }
     }
 
+    /// Pourquoi cet atelier est proposé aujourd'hui (« parce que X ») (#77).
+    var whyThisAtelier: String {
+        if let anchor = memoryAnchor {
+            return "Dans ton travail précédent (« \(anchor.sourceTitle) »), c'est surtout « \(skill.label) » qui peut te faire gagner des points vers 14–15/20."
+        }
+        switch skill {
+        case .problematisation:
+            return "C'est la compétence qui fait passer un devoir de 11 à 15/20 : elle montre tout de suite au correcteur que tu vois le vrai problème derrière la question."
+        case .interpretationFine:
+            return "Au bac, la paraphrase bloque la note autour de 10–11/20 : analyser les procédés et le mouvement du texte te fait monter nettement."
+        case .profondeurArgumentation:
+            return "Dire une bonne idée ne suffit pas encore pour 14–15/20 : il faut la démontrer étape par étape pour convaincre le correcteur."
+        case .lienExempleThese:
+            return "Citer une œuvre ou un auteur ne rapporte des points que si tu expliques clairement ce qu'il prouve pour ta thèse."
+        case .transitions:
+            return "Des transitions claires transforment une suite d'idées en vraie démonstration fluide, très valorisée au bac."
+        case .conclusion:
+            return "La conclusion est la dernière impression laissée au correcteur : répondre nettement à la question sécurise tes points."
+        }
+    }
+
+    /// Ce que Claudia saura faire à la fin des 45 min (« à la fin, tu sauras faire Y ») (#77).
+    var learningOutcome: String {
+        switch (subject, skill) {
+        case (.philo, .problematisation):
+            return "Transformer une question de dissertation en vrai problème philosophique (Oui / Mais / Donc) et bâtir un plan dialectique cohérent."
+        case (.hlp, .problematisation):
+            return "Repérer le paradoxe derrière un sujet d'HLP (Oui / Mais / Donc) et structurer un plan progressif qui y répond."
+        case (.philo, .interpretationFine):
+            return "Dégager la thèse, le problème et les étapes argumentatives d'un texte philosophique sans jamais tomber dans la paraphrase."
+        case (.hlp, .interpretationFine):
+            return "Expliquer précisément comment un texte répond à la question d'interprétation en analysant ses procédés et nuances."
+        case (_, .profondeurArgumentation):
+            return "Rédiger un paragraphe argumenté solide : une idée directrice, une explication qui prouve, et une nuance."
+        case (.philo, .lienExempleThese):
+            return "Mobiliser un auteur et un repère philosophique en montrant exactement ce qu'ils prouvent pour ta thèse."
+        case (.hlp, .lienExempleThese):
+            return "Exploiter une œuvre littéraire et un repère philosophique en les analysant au service de ton argument."
+        case (_, .transitions):
+            return "Enchaîner tes parties avec des transitions qui montrent pourquoi la limite d'une idée oblige à passer à la suivante."
+        case (_, .conclusion):
+            return "Rédiger une conclusion claire qui tranche la question posée en 4 à 5 lignes sans te répéter."
+        }
+    }
+
     /// Présentation courte et toujours propre pour l'encadré Étape 1 (même pour une session
     /// persistée avant v1.3.3 dont `rappelSummary` contenait du markdown ou des repères OCR bruts) (#76).
     var cleanStep1Brief: String {
-        let containsRawArtifacts = rappelSummary.contains("`")
-            || rappelSummary.contains("**")
-            || rappelSummary.contains("[Page ")
-            || rappelSummary.contains("marge gauche")
-            || rappelSummary.count > 260
-        if !containsRawArtifacts {
-            let trimmed = stripMarkdownForPlainText(rappelSummary).trimmingCharacters(in: .whitespacesAndNewlines)
-            if !trimmed.isEmpty {
-                return trimmed
-            }
-        }
-        if let anchor = memoryAnchor {
-            let method = stripMarkdownForPlainText(anchor.agreedMethod).trimmingCharacters(in: .whitespacesAndNewlines)
-            let methodClause = method.isEmpty ? SkillMasteryProfile.defaultMethodFor(skill: skill) : method
-            return "Suite à « \(anchor.sourceTitle) », on consolide « \(skill.label) » sur un sujet neuf (\(annale.annee)) : \(methodClause)"
-        }
-        return "Objectif du jour : ancrer le réflexe « \(skill.label) » sur une annale officielle neuve (\(annale.annee)) — \(SkillMasteryProfile.defaultMethodFor(skill: skill))"
+        "\(whyThisAtelier) À la fin de cet atelier, tu sauras : \(learningOutcome)"
     }
 
     var effectiveGoldenRule: String {
@@ -521,11 +550,15 @@ enum AtelierEngine {
             ? "RÈGLE ABSOLUE : ces pages contiennent un corrigé expliqué ou un plan modèle. NE RÉVÈLE JAMAIS le plan corrigé, la réponse modèle ni les arguments tout faits du corrigé ! Utilise uniquement les repères de cours, définitions, notions et conseils de méthode."
             : "Appuie-toi fidèlement sur les notions, distinctions, auteurs et repères présents dans ces pages."
 
+        let textRule = session.exercisePart == .interpretation
+            ? "Claudia travaille sur le texte de \(session.annale.auteur)."
+            : "IMPORTANT : Claudia fait un essai/plan autonome — elle N'A PAS le texte de \(session.annale.auteur) devant elle. NE MENTIONNE PAS \(session.annale.auteur) ni son texte dans la question d'ouverture !"
+
         return """
         Claudia prépare son Atelier guidé de 45 min (\(session.subject.fullTitle)) à partir de \(attachment.pageCount) page(s) de son livre « \(attachment.sourceLabel) ».
         - Compétence travaillée : \(session.skill.label)
-        - Sujet officiel : \(session.annale.annee) — \(session.annale.auteur)
-        - Question : \(session.activeQuestion)
+        - Question posée à Claudia : \(session.activeQuestion)
+        - \(textRule)
 
         \(spoilerGuard)
 
@@ -537,7 +570,7 @@ enum AtelierEngine {
             "Repère 3 tiré des pages (1 phrase courte)"
           ],
           "goldenRule": "1 règle d'or concrète et courte (1 phrase) alignée sur « \(session.skill.label) » pour sa rédaction.",
-          "firstWarmupQuestion": "1 première question orale chaleureuse et courte (1 à 2 phrases) pour aider Claudia à trouver la tension ou l'idée centrale du sujet en s'appuyant sur ces pages."
+          "firstWarmupQuestion": "1 question toute simple, directe et chaleureuse en français courant (1 seule phrase de 18 mots maximum, zéro jargon) pour aider Claudia à donner sa première intuition face à la question."
         }
 
         Texte extrait des pages Prépabac :
@@ -598,13 +631,15 @@ enum AtelierEngine {
         case .preparer:
             return session.rappelSummary
         case .reflechir:
-            if let customQ = session.prepabacSummary?.firstWarmupQuestion, !customQ.isEmpty {
-                return "C'est parti ! On prépare tes idées en 3 petites questions rapides — je note tout à gauche au fur et à mesure.\n\nQuestion 1 : \(customQ)"
+            if let customQ = session.prepabacSummary?.firstWarmupQuestion,
+               !customQ.isEmpty,
+               customQ.count <= 170 {
+                return "On prépare ton plan en 3 petites questions rapides — réponds simplement avec tes mots !\n\n\(customQ)"
             }
             if session.exercisePart == .interpretation {
-                return "C'est parti ! On prépare ton analyse en 3 petites questions rapides — je remplis ta feuille à gauche au fur et à mesure.\n\nQuestion 1 : à la première lecture de la consigne sur \(session.annale.auteur), quelle idée centrale ou quelle tension penses-tu que le texte met en jeu ?"
+                return "On prépare ton analyse en 3 petites questions rapides.\n\nPour commencer : à la première lecture de la consigne sur \(session.annale.auteur), quelle idée principale te saute aux yeux ?"
             }
-            return "C'est parti ! On prépare ton plan en 3 petites questions rapides — je note tes idées à gauche au fur et à mesure.\n\nQuestion 1 : face à « \(session.annale.essai) », quelle première réponse spontanée (« Oui… ») te vient, et quel « Mais… » vient tout de suite la nuancer ?"
+            return "On prépare ton plan en 3 petites questions rapides — réponds simplement avec tes mots !\n\nPour commencer : face à cette question, quelle est ta première intuition spontanée (plutôt oui, plutôt non, ou ça dépend) ?"
         case .rediger:
             return "À toi de jouer ! Ta feuille de préparation et ta règle d'or restent juste au-dessus. Je reste discret pendant que tu rédiges — clique sur « Un indice » si tu bloques."
         case .debriefer:
@@ -628,27 +663,31 @@ enum AtelierEngine {
             spoilerRule = "Aucun Prépabac joint pour cet atelier : guide Claudia avec le programme officiel de \(session.subject.fullTitle)."
         }
 
+        let textScopeNote = session.exercisePart == .interpretation
+            ? "Claudia travaille sur le texte de \(session.annale.auteur)."
+            : "IMPORTANT : Claudia fait un essai/plan autonome — elle N'A PAS le texte de \(session.annale.auteur) devant elle. Ne lui pose JAMAIS de question sur le texte de \(session.annale.auteur)."
+
         return """
         Tu es le Coach de \(session.subject.fullTitle) de Claudia (Terminale, objectif 14-15/20).
-        Tu mènes l'étape 2 (« Réfléchir ensemble ») de son Atelier guidé.
+        Tu mènes l'étape 2 (« Préparer tes idées ») de son Atelier guidé.
 
-        Sujet travaillé : \(session.annale.annee) — \(session.annale.auteur) (\(session.annale.entree))
-        Exercice : \(session.exercisePart.label(for: session.subject))
         Consigne : \(session.activeQuestion)
+        Exercice : \(session.exercisePart.label(for: session.subject))
         Compétence ciblée : \(session.skill.label) — \(session.skill.description)
         Repère de lecture : \(session.annale.repereLecture)
+        \(textScopeNote)
 
-        État actuel de sa feuille de préparation :
+        État actuel de ses 3 étapes de préparation :
         \(session.prepNotes.isEmpty ? "(encore vide)" : session.prepNotes.summaryForPrompt)
 
         \(spoilerRule)
 
         TA POSTURE :
-        - Chaleureux, clair, concis (2 à 4 phrases maximum par tour, style oral naturel).
-        - Fond avant la forme : valide TOUJOURS ce qui est juste dans l'idée de Claudia avant de nuancer ou de relancer. Ne critique jamais son orthographe ou sa syntaxe.
-        - Ne rédige jamais de paragraphe ni de devoir complet à sa place : tu synthétises SES idées dans sa feuille de préparation (en gardant ses idées propres, formulées clairement en 1-2 lignes).
-        - Fais avancer les 3 cases dans l'ordre naturel : (1) Problématique / tension → (2) 2 ou 3 axes progressifs → (3) 2 exemples / auteurs ou repères.
-        - Pose UNE SEULE question ciblée à la fois. Dès que les 3 cases sont suffisamment remplies pour écrire, félicite-la brièvement et mets `"readyToWrite": true`.
+        - Très simple, chaleureux et direct : 2 phrases courtes maximum par tour (français courant, jamais de phrases académiques lourdes).
+        - Fond avant la forme : valide TOUJOURS ce qui est juste dans l'idée de Claudia avant de relancer. Ne critique jamais son orthographe ou sa formulation.
+        - Ne rédige jamais de paragraphe ni de devoir complet à sa place : tu résumes SES idées dans `prepUpdate` (en 1 ligne claire).
+        - Avance pas à pas sur 3 points : (1) Problématique / tension → (2) 2 ou 3 axes → (3) 2 exemples / auteurs ou repères.
+        - Pose UNE SEULE question courte à la fois. Dès que les 3 points sont posés, félicite-la en 1 phrase et mets `"readyToWrite": true`.
         - N'ajoute JAMAIS `[ATELIER:...]`, `[CHOIX]` ni « Souhaites-tu que j'aille plus dans le détail ? ».
 
         Réponds UNIQUEMENT par ce JSON valide :
