@@ -228,91 +228,115 @@ enum DocumentPackager {
         return encodeJPEG(outCG, quality: 0.84)
     }
 
-    /// Extrait des zooms ultra-nets dédiés à la lecture de la note manuscrite (/20) en tenant compte
-    /// du fait que les photos iPhone/Photos peuvent arriver dans le désordre (ex. Page 1 en dernier)
-    /// et qu'un professeur peut inscrire la note **n'importe où dans le tiers supérieur** de la copie
-    /// (haut-gauche près de l'agrafe, haut-centre sous le titre, haut-droit dans une case ou en marge) (#84 / #88) :
-    /// - Détecte d'abord la vraie Page 1 via `pageDrafts` (ex. « Page 1 », date, DST, nom) ;
-    /// - Sur la page d'en-tête prioritaire, découpe **tout le tiers supérieur (`0–34 %` de hauteur)** en
-    ///   3 tuiles haute netteté avec recouvrement (gauche `0–38 %`, centre `31–69 %`, droite `62–100 %`, ×1.7 + netteté)
-    ///   plus la vue entière (1500 px) — aucun angle mort dans le tiers supérieur ;
-    /// - Sur la page de secours éventuelle (1re ou dernière page si différente), ajoute un bandeau tiers supérieur
-    ///   complet (`0–100 % × 0–34 %`) accentué + la vue entière.
+    /// Calcule un score d'en-tête pour identifier la vraie Page 1 d'une copie même lorsque les photos
+    /// sont sélectionnées dans le désordre (ex. Page 2, Page 3, Page 1) (#88).
+    private static func coverPageScore(for draft: String) -> Int {
+        let lower = draft.lowercased()
+        let head = String(lower.prefix(450))
+        let firstLine = lower.split(separator: "\n").first.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) } ?? ""
+        var score = 0
+        if head.contains("page 1") || head.contains("p. 1") || head.contains("1/2") || head.contains("1/3") || head.contains("1/4") || head.contains("1 sur ") || firstLine == "1" {
+            score += 8
+        }
+        if head.contains("dst") || head.contains("devoir") || head.contains("bac blanc") {
+            score += 5
+        }
+        if head.contains("tle") || head.contains("terminale") || head.contains("classe") || head.contains("philosophie") || head.contains("philo") || head.contains("hlp") {
+            score += 3
+        }
+        if head.contains("sujet") || head.contains("dissertation") || head.contains("explication de texte") {
+            score += 3
+        }
+        // Pénalise explicitement les pages intérieures identifiées comme Page 2, 3, 4...
+        for n in 2...8 {
+            if head.contains("page \(n)") || head.contains("p. \(n)") || head.contains("p.\(n)") || head.contains("\(n)/3") || head.contains("\(n)/4") || head.contains("\(n) sur ") || firstLine == "\(n)" {
+                score -= 10
+            }
+        }
+        return score
+    }
+
+    /// Extrait des zooms ultra-nets et compacts dédiés à la lecture de la note manuscrite (/20) en couvrant
+    /// **tout le tiers supérieur (`0–35 %` de hauteur)** sans angle mort ni explosion de taille d'image (#84 / #88) :
+    /// - Classe les pages par score d'en-tête (`coverPageScore`) pour prioriser la vraie Page 1 même dans le désordre ;
+    /// - Sur la Page 1 prioritaire :
+    ///   1. **3 tuiles serrées du haut (`0–22 %` hauteur)** avec recouvrement (gauche `0–38 %`, centre `31–69 %`, droite `62–100 %`,
+    ///      netteté + contraste + `maxLongEdge: 960`) pour garder un très fort grossissement sur les petits chiffres seuls ;
+    ///   2. **1 bandeau complémentaire (`16–35 %` hauteur, pleine largeur, `maxLongEdge: 1200`)** pour couvrir le reste du tiers supérieur ;
+    /// - Sur la page de secours éventuelle (si multi-pages), 1 bandeau tiers supérieur (`0–34 %`, `maxLongEdge: 1200`).
     static func gradeBoxCrops(
         from document: PackagedDocument,
         pageDrafts: [String] = []
     ) -> [(label: String, jpeg: Data)] {
         guard !document.pages.isEmpty else { return [] }
 
-        // Repère la vraie Page 1 même si l'élève a sélectionné les photos dans le désordre.
-        var priorityIndices: [Int] = []
-        for (idx, draft) in pageDrafts.enumerated() where idx < document.pages.count {
-            let lower = draft.lowercased()
-            let looksLikeCover = lower.contains("page 1")
-                || lower.contains("dst")
-                || lower.contains("devoir surveillé")
-                || lower.contains("devoir maison")
-                || lower.contains("tle ")
-                || lower.contains("terminale")
-            if looksLikeCover {
-                priorityIndices.append(idx)
+        // Classe toutes les pages par score d'en-tête décroissant (en cas d'égalité : 1re puis dernière page).
+        let lastIdx = document.pages.count - 1
+        var scored: [(idx: Int, score: Int)] = document.pages.indices.map { idx in
+            let draft = idx < pageDrafts.count ? pageDrafts[idx] : ""
+            return (idx: idx, score: coverPageScore(for: draft))
+        }
+        scored.sort { a, b in
+            if a.score != b.score { return a.score > b.score }
+            let aEdge = (a.idx == 0 ? 2 : (a.idx == lastIdx ? 1 : 0))
+            let bEdge = (b.idx == 0 ? 2 : (b.idx == lastIdx ? 1 : 0))
+            if aEdge != bEdge { return aEdge > bEdge }
+            return a.idx < b.idx
+        }
+
+        let primaryIdx = scored[0].idx
+        var orderedIndices: [Int] = [primaryIdx]
+        if document.pages.count > 1 {
+            // Ajoute une page de secours différente (la meilleure suivante, ou la 1re/dernière si non encore couverte).
+            let backup = scored.dropFirst().first?.idx ?? (primaryIdx == 0 ? lastIdx : 0)
+            if backup != primaryIdx {
+                orderedIndices.append(backup)
             }
         }
-        // Inclut toujours la 1re et la dernière page en couverture de sécurité (sans doublons).
-        if !priorityIndices.contains(0) { priorityIndices.append(0) }
-        let lastIdx = document.pages.count - 1
-        if lastIdx > 0, !priorityIndices.contains(lastIdx) { priorityIndices.append(lastIdx) }
 
         var crops: [(label: String, jpeg: Data)] = []
-        for (rank, idx) in priorityIndices.prefix(2).enumerated() {
+        for (rank, idx) in orderedIndices.enumerated() {
             let page = document.pages[idx]
             let num = idx + 1
             if rank == 0 {
-                // Couverture intégrale du tiers supérieur (0–34 % hauteur) en 3 zooms haute netteté avec recouvrement :
-                // aucune zone aveugle, que le professeur écrive à gauche, au centre ou à droite.
+                // 3 tuiles serrées du haut (0–22 % hauteur, 960 px max) : grossissement maximal gauche/centre/droite.
                 if let topLeft = colorEnhancedCrop(
                     from: page.jpegData,
-                    xRatio: 0.0, yRatio: 0.0, wRatio: 0.38, hRatio: 0.34,
-                    maxLongEdge: nil, upscaleFactor: 1.7, sharpen: true, quality: 0.90
+                    xRatio: 0.0, yRatio: 0.0, wRatio: 0.38, hRatio: 0.22,
+                    maxLongEdge: 960, upscaleFactor: 1.8, sharpen: true, quality: 0.88
                 ) {
-                    crops.append((label: "Photo \(num) — zoom tiers supérieur gauche (0–38 % × 0–34 %)", jpeg: topLeft))
+                    crops.append((label: "Photo \(num) — zoom serré tiers supérieur gauche (0–38 % × 0–22 %)", jpeg: topLeft))
                 }
                 if let topCenter = colorEnhancedCrop(
                     from: page.jpegData,
-                    xRatio: 0.31, yRatio: 0.0, wRatio: 0.38, hRatio: 0.34,
-                    maxLongEdge: nil, upscaleFactor: 1.7, sharpen: true, quality: 0.88
+                    xRatio: 0.31, yRatio: 0.0, wRatio: 0.38, hRatio: 0.22,
+                    maxLongEdge: 960, upscaleFactor: 1.8, sharpen: true, quality: 0.86
                 ) {
-                    crops.append((label: "Photo \(num) — zoom tiers supérieur centre (31–69 % × 0–34 %)", jpeg: topCenter))
+                    crops.append((label: "Photo \(num) — zoom serré tiers supérieur centre (31–69 % × 0–22 %)", jpeg: topCenter))
                 }
                 if let topRight = colorEnhancedCrop(
                     from: page.jpegData,
-                    xRatio: 0.62, yRatio: 0.0, wRatio: 0.38, hRatio: 0.34,
-                    maxLongEdge: nil, upscaleFactor: 1.7, sharpen: true, quality: 0.88
+                    xRatio: 0.62, yRatio: 0.0, wRatio: 0.38, hRatio: 0.22,
+                    maxLongEdge: 960, upscaleFactor: 1.8, sharpen: true, quality: 0.86
                 ) {
-                    crops.append((label: "Photo \(num) — zoom tiers supérieur droit (62–100 % × 0–34 %)", jpeg: topRight))
+                    crops.append((label: "Photo \(num) — zoom serré tiers supérieur droit (62–100 % × 0–22 %)", jpeg: topRight))
                 }
-                if let fullPage = colorEnhancedCrop(
+                // Bandeau complémentaire (16–35 % hauteur) : couvre le bas du tiers supérieur sans angle mort.
+                if let lowerTopThird = colorEnhancedCrop(
                     from: page.jpegData,
-                    xRatio: 0.0, yRatio: 0.0, wRatio: 1.0, hRatio: 1.0,
-                    maxLongEdge: 1500, upscaleFactor: 1.0, sharpen: false, quality: 0.80
+                    xRatio: 0.0, yRatio: 0.16, wRatio: 1.0, hRatio: 0.19,
+                    maxLongEdge: 1200, upscaleFactor: 1.2, sharpen: true, quality: 0.84
                 ) {
-                    crops.append((label: "Photo \(num) — vue entière", jpeg: fullPage))
+                    crops.append((label: "Photo \(num) — bandeau bas du tiers supérieur (0–100 % × 16–35 %)", jpeg: lowerTopThird))
                 }
             } else {
-                // Page de secours : bandeau tiers supérieur complet + vue entière.
-                if let topThirdBand = colorEnhancedCrop(
+                // Page de secours : 1 bandeau tiers supérieur complet (compact, 1200 px max).
+                if let backupTopThird = colorEnhancedCrop(
                     from: page.jpegData,
                     xRatio: 0.0, yRatio: 0.0, wRatio: 1.0, hRatio: 0.34,
-                    maxLongEdge: 1600, upscaleFactor: 1.25, sharpen: true, quality: 0.86
+                    maxLongEdge: 1200, upscaleFactor: 1.1, sharpen: true, quality: 0.82
                 ) {
-                    crops.append((label: "Photo \(num) — bandeau tiers supérieur complet (0–100 % × 0–34 %)", jpeg: topThirdBand))
-                }
-                if let fullPage = colorEnhancedCrop(
-                    from: page.jpegData,
-                    xRatio: 0.0, yRatio: 0.0, wRatio: 1.0, hRatio: 1.0,
-                    maxLongEdge: 1400, upscaleFactor: 1.0, sharpen: false, quality: 0.78
-                ) {
-                    crops.append((label: "Photo \(num) — vue entière", jpeg: fullPage))
+                    crops.append((label: "Photo \(num) — bandeau tiers supérieur secours (0–100 % × 0–34 %)", jpeg: backupTopThird))
                 }
             }
         }

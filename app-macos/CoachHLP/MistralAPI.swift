@@ -533,7 +533,7 @@ struct MistralClient {
             }
             var request = URLRequest(url: URL(string: "https://api.mistral.ai/v1/chat/completions")!)
             request.httpMethod = "POST"
-            request.timeoutInterval = 35
+            request.timeoutInterval = 55
             request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.httpBody = try JSONSerialization.data(withJSONObject: payload)
@@ -553,11 +553,13 @@ struct MistralClient {
                 let reading = Self.parseGradeReadingJSON(reply)
                 let gradeStatus = reading.map { String(format: "%.2f", $0.grade) } ?? "none"
                 let conf = reading?.confidence ?? "none"
-                visionDiagLog.notice("gradeReader model=\(modelName, privacy: .public) http=200 ms=\(elapsedMs) crops=\(crops.count) replyLen=\(reply.count) grade=\(gradeStatus, privacy: .public) conf=\(conf, privacy: .public)")
+                visionDiagLog.notice("gradeReader model=\(modelName, privacy: .public) http=200 ms=\(elapsedMs) crops=\(crops.count) first=\(crops.first?.label ?? "", privacy: .public) replyLen=\(reply.count) grade=\(gradeStatus, privacy: .public) conf=\(conf, privacy: .public)")
                 if reading != nil || !reply.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     return reading
                 }
             } catch {
+                let elapsedMs = Int(Date().timeIntervalSince(t0) * 1000)
+                visionDiagLog.error("gradeReader model=\(modelName, privacy: .public) failed ms=\(elapsedMs) err=\(error.localizedDescription, privacy: .public)")
                 lastError = error
             }
         }
