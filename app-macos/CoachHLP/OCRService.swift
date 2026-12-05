@@ -100,23 +100,16 @@ enum OCRService {
             let visionClient = APIMode.client(apiKey: apiKey, model: visionModel)
             let shouldRunVision = analyzeHandwriting && !document.pages.isEmpty
 
-            // 1. Prépare les images Vision, zooms marge ET zooms note haute résolution EN TÂCHE DE FOND
-            // pendant l'appel Mistral OCR (0 ms d'attente CPU supplémentaire quand l'OCR revient — #80 / #84).
-            struct VisionPrepOutput: Sendable {
-                let pageInputs: [(fullJPEG: Data, leftMarginJPEG: Data?, topHeaderJPEG: Data?)]
-                let gradeCrops: [(label: String, jpeg: Data)]
-            }
-            let visionPrepTask: Task<VisionPrepOutput, Never>? = shouldRunVision
+            // 1. Prépare les images Vision & zooms marge en tâche de fond pendant l'appel Mistral OCR
+            // (0 ms d'attente CPU supplémentaire quand l'OCR revient — #80).
+            let visionPrepTask: Task<[(fullJPEG: Data, leftMarginJPEG: Data?, topHeaderJPEG: Data?)], Never>? = shouldRunVision
                 ? Task.detached(priority: .userInitiated) {
-                    VisionPrepOutput(
-                        pageInputs: DocumentPackager.visionPageInputs(from: document),
-                        gradeCrops: DocumentPackager.gradeBoxCrops(from: document)
-                    )
+                    DocumentPackager.visionPageInputs(from: document)
                 }
                 : nil
 
             // Exécute Mistral OCR (PDF compact 1650 px, ~2–3 s) afin de disposer du texte exact
-            // de chaque page pour ancrer la passe Vision et éviter toute hallucination d'auteur ou de mot.
+            // de chaque page pour ancrer la passe Vision et repérer la vraie Page 1 même si les photos sont dans le désordre.
             let ocrResult: Result<String, Error>
             do {
                 let texte = try await ocrClient.ocrDocument(data: document.pdfData)
@@ -127,11 +120,11 @@ enum OCRService {
 
             // 2. Exécute ensuite EN PARALLÈLE avec Mistral Large 4 (`reasoning_effort: "low"`) :
             // - le déchiffrage Vision page par page pour les marges,
-            // - le lecteur dédié haute résolution (`max_tokens: 1500`) pour la note (/20) (#84 / #86).
+            // - le lecteur dédié haute résolution (zooms très serrés + agrandis sur la vraie Page 1, max_tokens 3000) pour la note (/20) (#84 / #86 / #88).
             let visionOut: (text: String, warning: String?, gradeReading: DetectedGradeReading?)
             if shouldRunVision, let visionPrepTask {
                 await onProgress?("Déchiffrage des annotations et de la note du professeur (\(pageLabel))…")
-                let prep = await visionPrepTask.value
+                let pageInputs = await visionPrepTask.value
                 let pageDrafts: [String]
                 switch ocrResult {
                 case .success(let cleanedText):
@@ -139,13 +132,16 @@ enum OCRService {
                 case .failure:
                     pageDrafts = document.pages.map { ocrVisionSingleImage($0.jpegData).trimmingCharacters(in: .whitespacesAndNewlines) }
                 }
+                let gradeCrops = await Task.detached(priority: .userInitiated) {
+                    DocumentPackager.gradeBoxCrops(from: document, pageDrafts: pageDrafts)
+                }.value
                 async let marginTask = runVisionHandwritingParallel(
                     client: visionClient,
-                    pageInputs: prep.pageInputs,
+                    pageInputs: pageInputs,
                     pageDrafts: pageDrafts
                 )
                 async let gradeTask: DetectedGradeReading? = {
-                    try? await visionClient.detectHomeworkGrade(crops: prep.gradeCrops)
+                    try? await visionClient.detectHomeworkGrade(crops: gradeCrops)
                 }()
                 let (marginRes, gradeReading) = await (marginTask, gradeTask)
                 var mergedAnnotations = marginRes.text

@@ -492,12 +492,15 @@ struct MistralClient {
         \(labelsList)
 
         Ta seule mission : repérer la NOTE sur 20 écrite à la main par le professeur (stylo rouge, bleu, vert, noir ou crayon gris).
-        Indices fréquents sur les copies françaises :
+        Indices fréquents sur les copies françaises (examine attentivement **tout le tiers supérieur** — gauche, centre et droite — ainsi que la vue entière) :
         - Fraction classique ou diagonale (`9/20`, `11,5/20`, `10.5 / 20`, barre horizontale `11` au-dessus de `20`) ;
-        - Nombre seul entouré, souligné ou dans une case « Note » (ex. `11` ou `11,5` entouré en rouge près de l'appréciation) ;
+        - **Chiffre ou nombre seul manuscrit** (parfois petit, en stylo rouge, bleu, vert, noir ou crayon gris) **n'importe où dans le tiers supérieur** (haut-gauche près de l'agrafe ou du nom, haut-centre sous l'en-tête/titre, haut-droit dans une case ou en marge, ou entouré/souligné près de l'appréciation générale) — sans forcément écrire `/20` ;
         - Deux sous-notes `/10` + `/10` (ex. `4,5/10` + `6/10` → somme `10.5`).
-        Ignore les numéros de page, les dates (ex. `14/11/2026`), les années (`1791`, `2025`) et les numéros d'exercice.
-        N'invente JAMAIS une note si aucun chiffre de note n'est visible.
+        Vigilance graphique essentielle :
+        - Les photos peuvent être dans le désordre (la vraie Page 1 peut être la dernière photo !). Appuie-toi en priorité sur les **zooms très serrés** où chaque trait est agrandi.
+        - Examine minutieusement la forme exacte du chiffre : distingue bien **`9`** (boucle fermée en haut + tige descendante vers la gauche/bas) de **`5`** (barre horizontale droite en haut + panse ouverte vers la gauche en bas), de **`4`** et de **`8`**.
+        - Ignore les numéros de page (`Page 1 sur 4`), les dates (`07/11/2026`), les années (`1791`, `2025`), les numéros de classe (`Tle 1`) et les chiffres imprimés.
+        N'invente JAMAIS une note si aucun chiffre manuscrit de note n'est visible.
 
         Réponds UNIQUEMENT par un objet JSON valide :
         {"grade": 11.5, "raw": "11,5/20", "location": "haut-gauche page 1", "confidence": "high"}

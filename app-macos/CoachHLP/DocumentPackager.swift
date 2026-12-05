@@ -228,53 +228,99 @@ enum DocumentPackager {
         return encodeJPEG(outCG, quality: 0.84)
     }
 
-    /// Extrait jusqu'à 4 vues haute netteté couvrant 100 % des pixels de la Page 1 et de la Dernière page
-    /// (zéro angle mort même si la note est écrite au milieu de la marge, en haut ou juste sous la conclusion
-    /// à mi-page de la dernière feuille — #84 / #88) :
-    /// 1. Page 1 entière (1600 px couleur) ;
-    /// 2. Zoom natif coin haut-gauche Page 1 (0–54 % × 0–34 %) ;
-    /// 3. Zoom natif coin haut-droit Page 1 (46–100 % × 0–34 %) ;
-    /// 4. Dernière page entière (1600 px couleur, si le devoir compte >= 2 pages).
-    static func gradeBoxCrops(from document: PackagedDocument) -> [(label: String, jpeg: Data)] {
-        guard let firstPage = document.pages.first else { return [] }
-        var crops: [(label: String, jpeg: Data)] = []
+    /// Extrait des zooms ultra-nets dédiés à la lecture de la note manuscrite (/20) en tenant compte
+    /// du fait que les photos iPhone/Photos peuvent arriver dans le désordre (ex. Page 1 en dernier)
+    /// et qu'un professeur peut inscrire la note **n'importe où dans le tiers supérieur** de la copie
+    /// (haut-gauche près de l'agrafe, haut-centre sous le titre, haut-droit dans une case ou en marge) (#84 / #88) :
+    /// - Détecte d'abord la vraie Page 1 via `pageDrafts` (ex. « Page 1 », date, DST, nom) ;
+    /// - Sur la page d'en-tête prioritaire, découpe **tout le tiers supérieur (`0–34 %` de hauteur)** en
+    ///   3 tuiles haute netteté avec recouvrement (gauche `0–38 %`, centre `31–69 %`, droite `62–100 %`, ×1.7 + netteté)
+    ///   plus la vue entière (1500 px) — aucun angle mort dans le tiers supérieur ;
+    /// - Sur la page de secours éventuelle (1re ou dernière page si différente), ajoute un bandeau tiers supérieur
+    ///   complet (`0–100 % × 0–34 %`) accentué + la vue entière.
+    static func gradeBoxCrops(
+        from document: PackagedDocument,
+        pageDrafts: [String] = []
+    ) -> [(label: String, jpeg: Data)] {
+        guard !document.pages.isEmpty else { return [] }
 
-        if let fullFirst = colorEnhancedCrop(
-            from: firstPage.jpegData,
-            xRatio: 0.0, yRatio: 0.0, wRatio: 1.0, hRatio: 1.0,
-            maxLongEdge: 1600, quality: 0.82
-        ) {
-            crops.append((label: "Page 1 — page entière", jpeg: fullFirst))
+        // Repère la vraie Page 1 même si l'élève a sélectionné les photos dans le désordre.
+        var priorityIndices: [Int] = []
+        for (idx, draft) in pageDrafts.enumerated() where idx < document.pages.count {
+            let lower = draft.lowercased()
+            let looksLikeCover = lower.contains("page 1")
+                || lower.contains("dst")
+                || lower.contains("devoir surveillé")
+                || lower.contains("devoir maison")
+                || lower.contains("tle ")
+                || lower.contains("terminale")
+            if looksLikeCover {
+                priorityIndices.append(idx)
+            }
         }
-        if let topLeft = colorEnhancedCrop(
-            from: firstPage.jpegData,
-            xRatio: 0.0, yRatio: 0.0, wRatio: 0.54, hRatio: 0.34,
-            maxLongEdge: nil, quality: 0.86
-        ) {
-            crops.append((label: "Page 1 — zoom coin haut-gauche", jpeg: topLeft))
-        }
-        if let topRight = colorEnhancedCrop(
-            from: firstPage.jpegData,
-            xRatio: 0.46, yRatio: 0.0, wRatio: 0.54, hRatio: 0.34,
-            maxLongEdge: nil, quality: 0.86
-        ) {
-            crops.append((label: "Page 1 — zoom coin haut-droit", jpeg: topRight))
-        }
-        if document.pages.count >= 2, let lastPage = document.pages.last {
-            let lastNum = document.pages.count
-            if let fullLast = colorEnhancedCrop(
-                from: lastPage.jpegData,
-                xRatio: 0.0, yRatio: 0.0, wRatio: 1.0, hRatio: 1.0,
-                maxLongEdge: 1600, quality: 0.82
-            ) {
-                crops.append((label: "Page \(lastNum) — dernière page entière (fin de copie & conclusion)", jpeg: fullLast))
+        // Inclut toujours la 1re et la dernière page en couverture de sécurité (sans doublons).
+        if !priorityIndices.contains(0) { priorityIndices.append(0) }
+        let lastIdx = document.pages.count - 1
+        if lastIdx > 0, !priorityIndices.contains(lastIdx) { priorityIndices.append(lastIdx) }
+
+        var crops: [(label: String, jpeg: Data)] = []
+        for (rank, idx) in priorityIndices.prefix(2).enumerated() {
+            let page = document.pages[idx]
+            let num = idx + 1
+            if rank == 0 {
+                // Couverture intégrale du tiers supérieur (0–34 % hauteur) en 3 zooms haute netteté avec recouvrement :
+                // aucune zone aveugle, que le professeur écrive à gauche, au centre ou à droite.
+                if let topLeft = colorEnhancedCrop(
+                    from: page.jpegData,
+                    xRatio: 0.0, yRatio: 0.0, wRatio: 0.38, hRatio: 0.34,
+                    maxLongEdge: nil, upscaleFactor: 1.7, sharpen: true, quality: 0.90
+                ) {
+                    crops.append((label: "Photo \(num) — zoom tiers supérieur gauche (0–38 % × 0–34 %)", jpeg: topLeft))
+                }
+                if let topCenter = colorEnhancedCrop(
+                    from: page.jpegData,
+                    xRatio: 0.31, yRatio: 0.0, wRatio: 0.38, hRatio: 0.34,
+                    maxLongEdge: nil, upscaleFactor: 1.7, sharpen: true, quality: 0.88
+                ) {
+                    crops.append((label: "Photo \(num) — zoom tiers supérieur centre (31–69 % × 0–34 %)", jpeg: topCenter))
+                }
+                if let topRight = colorEnhancedCrop(
+                    from: page.jpegData,
+                    xRatio: 0.62, yRatio: 0.0, wRatio: 0.38, hRatio: 0.34,
+                    maxLongEdge: nil, upscaleFactor: 1.7, sharpen: true, quality: 0.88
+                ) {
+                    crops.append((label: "Photo \(num) — zoom tiers supérieur droit (62–100 % × 0–34 %)", jpeg: topRight))
+                }
+                if let fullPage = colorEnhancedCrop(
+                    from: page.jpegData,
+                    xRatio: 0.0, yRatio: 0.0, wRatio: 1.0, hRatio: 1.0,
+                    maxLongEdge: 1500, upscaleFactor: 1.0, sharpen: false, quality: 0.80
+                ) {
+                    crops.append((label: "Photo \(num) — vue entière", jpeg: fullPage))
+                }
+            } else {
+                // Page de secours : bandeau tiers supérieur complet + vue entière.
+                if let topThirdBand = colorEnhancedCrop(
+                    from: page.jpegData,
+                    xRatio: 0.0, yRatio: 0.0, wRatio: 1.0, hRatio: 0.34,
+                    maxLongEdge: 1600, upscaleFactor: 1.25, sharpen: true, quality: 0.86
+                ) {
+                    crops.append((label: "Photo \(num) — bandeau tiers supérieur complet (0–100 % × 0–34 %)", jpeg: topThirdBand))
+                }
+                if let fullPage = colorEnhancedCrop(
+                    from: page.jpegData,
+                    xRatio: 0.0, yRatio: 0.0, wRatio: 1.0, hRatio: 1.0,
+                    maxLongEdge: 1400, upscaleFactor: 1.0, sharpen: false, quality: 0.78
+                ) {
+                    crops.append((label: "Photo \(num) — vue entière", jpeg: fullPage))
+                }
             }
         }
         return crops
     }
 
-    /// Découpe une zone normalisée (coordonnées CGImage : origine en haut à gauche) avec contraste et
-    /// saturation légèrement renforcés pour faire ressortir l'encre rouge/bleue/crayon du professeur (#84).
+    /// Découpe une zone normalisée (coordonnées CGImage : origine en haut à gauche) avec contraste,
+    /// saturation et accentuation optionnelle de la netteté + agrandissement pour lire les petits chiffres manuscrits (#84 / #88).
     private static func colorEnhancedCrop(
         from jpegData: Data,
         xRatio: Double,
@@ -282,6 +328,8 @@ enum DocumentPackager {
         wRatio: Double,
         hRatio: Double,
         maxLongEdge: CGFloat?,
+        upscaleFactor: CGFloat = 1.0,
+        sharpen: Bool = false,
         quality: CGFloat
     ) -> Data? {
         guard let src = CGImageSourceCreateWithData(jpegData as CFData, nil),
@@ -295,6 +343,9 @@ enum DocumentPackager {
         guard let cropped = full.cropping(to: CGRect(x: x, y: y, width: w, height: h)) else { return nil }
 
         var ciImage = CIImage(cgImage: cropped)
+        if upscaleFactor > 1.01 {
+            ciImage = ciImage.transformed(by: CGAffineTransform(scaleX: upscaleFactor, y: upscaleFactor))
+        }
         if let cap = maxLongEdge {
             let longEdge = max(ciImage.extent.width, ciImage.extent.height)
             if longEdge > cap, longEdge > 0 {
@@ -302,17 +353,19 @@ enum DocumentPackager {
                 ciImage = ciImage.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
             }
         }
-        let enhanced: CIImage
         if let filter = CIFilter(name: "CIColorControls") {
             filter.setValue(ciImage, forKey: kCIInputImageKey)
-            filter.setValue(1.24, forKey: kCIInputContrastKey)
+            filter.setValue(sharpen ? 1.38 : 1.24, forKey: kCIInputContrastKey)
             filter.setValue(0.01, forKey: kCIInputBrightnessKey)
-            filter.setValue(1.22, forKey: kCIInputSaturationKey)
-            enhanced = filter.outputImage ?? ciImage
-        } else {
-            enhanced = ciImage
+            filter.setValue(sharpen ? 1.35 : 1.22, forKey: kCIInputSaturationKey)
+            ciImage = filter.outputImage ?? ciImage
         }
-        guard let outCG = sharedCIContext.createCGImage(enhanced, from: enhanced.extent) else {
+        if sharpen, let sharp = CIFilter(name: "CISharpenLuminance") {
+            sharp.setValue(ciImage, forKey: kCIInputImageKey)
+            sharp.setValue(0.65, forKey: kCIInputSharpnessKey)
+            ciImage = sharp.outputImage ?? ciImage
+        }
+        guard let outCG = sharedCIContext.createCGImage(ciImage, from: ciImage.extent) else {
             return encodeJPEG(cropped, quality: quality)
         }
         return encodeJPEG(outCG, quality: quality)
