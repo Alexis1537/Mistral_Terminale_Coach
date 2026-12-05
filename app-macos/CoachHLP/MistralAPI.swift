@@ -350,13 +350,17 @@ struct MistralClient {
             ? ""
             : "\n\nTexte déjà extrait de la copie sur cette page (ancre fiable pour vérifier les auteurs, notions et passages exacts — ne le recopie pas) :\n" + String(ocrDraft.prefix(4_500))
 
+        let headerHint = startingPage == 1
+            ? ", image 3 éventuelle = zoom couleur haute résolution sur l'en-tête supérieur où figurent généralement la note et l'appréciation générale"
+            : ""
         let instruction = """
         Tu es un expert en lecture de copies de lycée françaises corrigées à la main (HLP ou Philosophie).
-        Tu déchiffres UNIQUEMENT les annotations manuscrites du professeur sur la page \(startingPage) (image 1 = page entière, image 2 éventuelle = zoom haute résolution contrasté sur la marge gauche). Ne recopie PAS le texte de l'élève.
+        Tu déchiffres UNIQUEMENT les annotations manuscrites du professeur sur la page \(startingPage) (image 1 = page entière, image 2 éventuelle = zoom contrasté sur la marge gauche\(headerHint)). Ne recopie PAS le texte de l'élève.
         Règles strictes de fidélité :
+        - **NOTE PRIORITAIRE** : inspecte attentivement le haut gauche, le haut droit et le bas de la page (encre rouge, bleue, verte ou crayon, case « Note », chiffre entouré, fraction `/20`, ou sous-notes `/10` + `/10`). Si une note est visible sur cette page, commence OBLIGATOIREMENT ta réponse par la ligne exacte : `Note détectée : X/20` (ex. `Note détectée : 11,5/20` — additionne proprement deux sous-notes `/10` si la somme `/20` est évidente, mais n'invente JAMAIS une note absente). Si aucune note n'apparaît sur cette page, n'écris pas cette ligne.
         - Distingue clairement l'écriture du professeur (marge gauche/droite, interlignes, haut/bas de page, note, barème, appréciation finale, accolades, soulignements commentés) du texte de l'élève.
-        - Privilégie les remarques pédagogiques substantielles (appréciation, remarques sur problématique, plan, argumentation, exemples, précision, conclusion, note). Ignore les traits ou coches isolés sans texte.
-        - ZÉRO INVENTION : ne devine et n'invente JAMAIS un mot, un nom d'auteur ou un titre d'œuvre. Si un mot manuscrit est flou ou douteux, ajoute `(?)` juste après ; s'il est vraiment illisible, écris `[illisible]`. Vérifie toujours que le passage visé correspond réellement au texte OCR ci-dessous.
+        - Privilégie les remarques pédagogiques substantielles (appréciation générale, note, remarques sur problématique, plan, argumentation, exemples, précision, conclusion). Ignore les traits ou coches isolés sans texte.
+        - ZÉRO INVENTION : ne devine et n'invente JAMAIS un mot, une note, un nom d'auteur ou un titre d'œuvre. Si un mot manuscrit est flou ou douteux, ajoute `(?)` juste après ; s'il est vraiment illisible, écris `[illisible]`. Vérifie toujours que le passage visé correspond réellement au texte OCR ci-dessous.
         - Format concis par puce : `[Page \(startingPage) — emplacement]` → **« texte manuscrit exact »** → *court passage exact de la copie visé*.\(draftSection)
         """
 

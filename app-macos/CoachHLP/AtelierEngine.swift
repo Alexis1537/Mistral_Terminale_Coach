@@ -345,7 +345,7 @@ struct AtelierSession: Codable, Identifiable, Equatable {
     /// Pourquoi cet atelier est proposé aujourd'hui (« parce que X ») (#77).
     var whyThisAtelier: String {
         if let anchor = memoryAnchor {
-            return "Dans ton travail précédent (« \(anchor.sourceTitle) »), c'est surtout « \(skill.label) » qui peut te faire gagner des points vers 14–15/20."
+            return "Dans ton travail précédent (« \(anchor.sourceTitle) »), c'est surtout « \(skill.label) » qui peut te faire gagner des points vers 15/20."
         }
         switch skill {
         case .problematisation:
@@ -353,7 +353,7 @@ struct AtelierSession: Codable, Identifiable, Equatable {
         case .interpretationFine:
             return "Au bac, la paraphrase bloque la note autour de 10–11/20 : analyser les procédés et le mouvement du texte te fait monter nettement."
         case .profondeurArgumentation:
-            return "Dire une bonne idée ne suffit pas encore pour 14–15/20 : il faut la démontrer étape par étape pour convaincre le correcteur."
+            return "Dire une bonne idée ne suffit pas encore pour 15/20 : il faut la démontrer étape par étape pour convaincre le correcteur."
         case .lienExempleThese:
             return "Citer une œuvre ou un auteur ne rapporte des points que si tu expliques clairement ce qu'il prouve pour ta thèse."
         case .transitions:
@@ -668,7 +668,7 @@ enum AtelierEngine {
             : "IMPORTANT : Claudia fait un essai/plan autonome — elle N'A PAS le texte de \(session.annale.auteur) devant elle. Ne lui pose JAMAIS de question sur le texte de \(session.annale.auteur)."
 
         return """
-        Tu es le Coach de \(session.subject.fullTitle) de Claudia (Terminale, objectif 14-15/20).
+        Tu es le Coach de \(session.subject.fullTitle) de Claudia (Terminale, objectif 15/20).
         Tu mènes l'étape 2 (« Préparer tes idées ») de son Atelier guidé.
 
         Consigne : \(session.activeQuestion)
@@ -784,7 +784,7 @@ enum AtelierEngine {
     // MARK: - Étape 4 : Correction notée (/20 entraînement) & Débrief en direct
 
     static let markingSystemPrompt = """
-    Tu es un correcteur-coach bienveillant et exigeant de Terminale (HLP et Philosophie, objectif 14-15/20 au bac 2027).
+    Tu es un correcteur-coach bienveillant et exigeant de Terminale (HLP et Philosophie, objectif 15/20 au bac 2027).
     Règles impératives :
     - Fond avant la forme : ne pénalise jamais l'orthographe, la grammaire ou une formulation un peu orale.
     - Réponds UNIQUEMENT par un objet JSON valide (sans texte avant ni après, sans émoji, sans `[ATELIER:...]` ni `[CHOIX]`).
@@ -967,7 +967,7 @@ enum AtelierEngine {
         Voici ma production :
         \(String(session.combinedSubmission.prefix(5000)))
 
-        Peux-tu reprendre avec moi le point le plus utile pour passer à 14-15/20, en me guidant par questions (sans rédiger à ma place) ?
+        Peux-tu reprendre avec moi le point le plus utile pour passer à 15/20, en me guidant par questions (sans rédiger à ma place) ?
         """
     }
 }

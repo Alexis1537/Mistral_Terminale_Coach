@@ -540,15 +540,32 @@ final class AppStore {
             : trimmedNote
         let meta = "✓ \(pagesLabel) envoyée\(ocrResult.pageCount > 1 ? "s" : "") · \(ocrResult.engine.rawValue)"
 
+        // Extrait la note AVANT d'assembler le prompt afin que le Coach en tienne impérativement compte (#83).
+        let detectedGrade = extractGradeOutOf20(from: trimmedNote)
+            ?? extractGradeOutOf20(from: ocrResult.teacherAnnotations)
+            ?? extractGradeOutOf20(from: ocrResult.documentText)
+        let gradeLine: String
+        let bridgeTitle: String
+        if let detectedGrade {
+            let formatted = formatGradeOutOf20(detectedGrade)
+            gradeLine = "- **Note relevée sur la copie : \(formatted)** (objectif visé : **15/20**). Prends impérativement cette note exacte en compte dans ton diagnostic."
+            bridgeTitle = "Pourquoi tu as eu \(formatted) plutôt que 15/20"
+        } else {
+            gradeLine = "- **Note sur 20** : aucune note chiffrée n'a été extraite automatiquement ; vérifie attentivement s'il en figure une dans le texte OCR ou les annotations (si la copie n'est pas notée ou la note coupée, mentionne-le brièvement et demande-la-lui à la fin)."
+            bridgeTitle = "Pourquoi ta copie n'est pas encore à 15/20"
+        }
+
         let coachingGuide = """
         \(displayHeader)
 
-        Consignes d'analyse (synthèse exécutive de haute précision + approfondissement à la carte, fond avant la forme) :
+        Consignes d'analyse (synthèse exécutive de haute précision + transition explicative sur la note + approfondissement à la carte, fond avant la forme) :
         - Entre directement dans l'analyse : aucune auto-présentation, aucun préambule ni rappel de ton rôle.
-        - Donne une **synthèse exécutive claire, fidèle et structurée** avec exactement 3 petits titres (env. 10 à 14 lignes au total, zéro mur de texte) :
+        \(gradeLine)
+        - Donne une **synthèse exécutive claire, fidèle et structurée** avec exactement 4 petits titres dans cet ordre (env. 14 à 18 lignes au total, zéro mur de texte) :
           1. **Ce qui fonctionne déjà bien** : 2 forces précises ancrées UNIQUEMENT dans les vrais auteurs, arguments ou passages réellement présents dans la copie (et les remarques positives du professeur s'il y en a). N'invente et ne confonds JAMAIS un auteur ou une œuvre.
-          2. **Annotations clés de ton professeur** (utilise son nom s'il figure dans ton contexte) : sélectionne et synthétise les **3 à 5 remarques manuscrites les plus décisives** (problématique, plan, argumentation, exemples, conclusion — en précisant page/passage et ce que le professeur attend concrètement). Ne fais PAS une liste exhaustive de chaque « ? », « Par ex. » ou fragment mineur dans cette synthèse initiale (garde le décryptage exhaustif pour l'Option A). Si une annotation porte `(?)` ou `[illisible]` ou semble incohérente avec le texte de la copie, ne bâtis JAMAIS un conseil dessus et signale honnêtement l'incertitude.
-          3. **Priorité n° 1 pour viser 14–15/20** : 1 axe majeur concret et actionnable (avec une formule de méthode ou un réflexe précis, sans jamais rédiger à sa place ni pinailler sur l'orthographe/grammaire). Intègre directement à la fin de ce paragraphe les pages exactes du Prépabac recommandées (fiches numérotées précises + Mémo visuel + fiche Méthode, jamais une plage vague comme « pages 10 à 18 »).
+          2. **Annotations clés de ton professeur** (utilise son nom s'il figure dans ton contexte) : sélectionne et synthétise les **3 à 5 remarques manuscrites les plus décisives** (note/appréciation générale, problématique, plan, argumentation, exemples, conclusion — en précisant page/passage et ce que le professeur attend concrètement). Ne fais PAS une liste exhaustive de chaque « ? », « Par ex. » ou fragment mineur dans cette synthèse initiale (garde le décryptage exhaustif pour l'Option A). Si une annotation porte `(?)` ou `[illisible]` ou semble incohérente avec le texte de la copie, ne bâtis JAMAIS un conseil dessus et signale honnêtement l'incertitude.
+          3. **\(bridgeTitle)** : fais une **transition explicite** reliant ce que Claudia a écrit et ce que le professeur a relevé aux critères réels du bac — explique clairement *la raison pour laquelle* elle obtient cette note plutôt que le **15/20** qu'elle vise (par ex. tension problématique encore trop proche de la question, arguments insuffisamment creusés, exemples cités sans être analysés, transitions implicites…). Ajoute en fin de ce bloc un bref **bonus (1 à 2 phrases)** : *« Et pour dépasser 15/20 (16–19/20) »* — ce que font concrètement les copies d'excellence sur ce type de sujet.
+          4. **Priorité n° 1 pour atteindre 15/20** : 1 axe majeur concret et actionnable (avec une formule de méthode ou un réflexe précis, sans jamais rédiger à sa place ni pinailler sur l'orthographe/grammaire). Intègre directement à la fin de ce paragraphe les pages exactes du Prépabac recommandées (fiches numérotées précises + Mémo visuel + fiche Méthode, jamais une plage vague comme « pages 10 à 18 »).
         - Termine STRICTEMENT dans cet ordre, sans AUCUN paragraphe supplémentaire après la question :
           1. La question exacte : « Souhaites-tu que j’aille plus dans le détail ? »
           2. Si un entraînement guidé est pertinent, la balise `[ATELIER:competence|Theme]`
@@ -567,9 +584,6 @@ final class AppStore {
         )
 
         // Enregistre automatiquement le devoir dans le journal longitudinal (#53).
-        let detectedGrade = extractGradeOutOf20(from: trimmedNote)
-            ?? extractGradeOutOf20(from: ocrResult.teacherAnnotations)
-            ?? extractGradeOutOf20(from: ocrResult.documentText)
         let summaryExcerpt = String(
             (ocrResult.teacherAnnotations.isEmpty ? ocrResult.documentText : ocrResult.teacherAnnotations)
                 .replacingOccurrences(of: "\n", with: " ")
@@ -1330,8 +1344,8 @@ final class AppStore {
             }
 
             let subjectRole = targetSubject == .philo
-                ? "Tu es le Coach de Philosophie Tronc commun (coeff. 8, Dissertation / Explication de texte) de Claudia (Terminale, objectif 14-15/20 au bac 2027)."
-                : "Tu es le Coach de Spécialité HLP (coeff. 16, Question d'interprétation + Essai) de Claudia (Terminale, objectif 14-15/20 au bac 2027)."
+                ? "Tu es le Coach de Philosophie Tronc commun (coeff. 8, Dissertation / Explication de texte) de Claudia (Terminale, objectif 15/20 au bac 2027)."
+                : "Tu es le Coach de Spécialité HLP (coeff. 16, Question d'interprétation + Essai) de Claudia (Terminale, objectif 15/20 au bac 2027)."
 
             let prompt = """
             \(subjectRole)
@@ -1499,6 +1513,17 @@ final class AppStore {
             chat.append(ChatMessage(role: .user, text: display, estInstruction: instructionSysteme))
         }
         saveChat()
+        // Si l'élève indique sa note dans un message de suivi pour un devoir déjà importé sans note détectée,
+        // on complète rétroactivement le HomeworkRecord et le radar de progression (#83).
+        if pieceJointe == nil,
+           !instructionSysteme,
+           let convID = activeConversationID,
+           let followUpGrade = extractGradeOutOf20(from: trimmed),
+           let hwIdx = homeworkRecords.firstIndex(where: { $0.conversationID == convID && $0.grade == nil }) {
+            homeworkRecords[hwIdx].grade = followUpGrade
+            saveHomeworkRecords()
+            refreshSkillProfileFromHistory()
+        }
         chatError = ""
         lastPromptForCopy = ""
         // Avec un fake injecté (tests), la clé trousseau est inutile : on ne la lit pas

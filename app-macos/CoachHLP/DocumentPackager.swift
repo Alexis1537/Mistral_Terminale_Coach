@@ -135,11 +135,13 @@ enum DocumentPackager {
     static let marginJPEGQuality: CGFloat = 0.80
 
     /// Prépare les images optimisées (1500 px) pour la passe Vision multimodale parallèle,
-    /// accompagnées d'un zoom contrasté de la marge gauche (0–34 % de la largeur) découpé
-    /// directement depuis la page pleine résolution (2200 px) pour éviter toute double compression
-    /// destructrice sur l'écriture cursive au crayon gris.
-    static func visionPageInputs(from document: PackagedDocument) -> [(fullJPEG: Data, leftMarginJPEG: Data?)] {
-        document.pages.map { page in
+    /// accompagnées :
+    /// - d'un zoom contrasté de la marge gauche (0–34 % de la largeur) découpé depuis la page pleine résolution (2200 px) ;
+    /// - et, sur la Page 1, d'un zoom couleur de l'en-tête supérieur (0–28 % de la hauteur) afin de lire
+    ///   avec une fiabilité maximale la note (/20, encre rouge/bleue ou crayon, coin haut gauche ou haut droit)
+    ///   et l'appréciation générale (#80 / #83).
+    static func visionPageInputs(from document: PackagedDocument) -> [(fullJPEG: Data, leftMarginJPEG: Data?, topHeaderJPEG: Data?)] {
+        document.pages.enumerated().map { idx, page in
             let compactFull = normalizeImage(
                 page.jpegData,
                 label: page.label,
@@ -148,7 +150,8 @@ enum DocumentPackager {
                 preservingID: page.id
             )?.jpegData ?? page.jpegData
             let marginCrop = enhancedLeftMarginJPEG(from: page.jpegData)
-            return (fullJPEG: compactFull, leftMarginJPEG: marginCrop)
+            let headerCrop = (idx == 0) ? enhancedTopHeaderJPEG(from: page.jpegData) : nil
+            return (fullJPEG: compactFull, leftMarginJPEG: marginCrop, topHeaderJPEG: headerCrop)
         }
     }
 
@@ -189,6 +192,40 @@ enum DocumentPackager {
             return encodeJPEG(cropped, quality: marginJPEGQuality)
         }
         return encodeJPEG(outCG, quality: marginJPEGQuality)
+    }
+
+    /// Extrait l'en-tête supérieur (28 % de la hauteur, pleine largeur) de la Page 1 depuis la pleine résolution,
+    /// en PRÉSERVANT et renforçant légèrement les couleurs (encre rouge/bleue du professeur) afin de lire
+    /// sans jamais la manquer la note (/20, barème ou chiffre entouré) et l'appréciation d'en-tête (#83).
+    static func enhancedTopHeaderJPEG(from jpegData: Data) -> Data? {
+        guard let src = CGImageSourceCreateWithData(jpegData as CFData, nil),
+              let full = CGImageSourceCreateImageAtIndex(src, 0, nil) else { return nil }
+        let cropHeight = max(140, Int(Double(full.height) * 0.28))
+        let cropRect = CGRect(x: 0, y: 0, width: full.width, height: min(cropHeight, full.height))
+        guard let cropped = full.cropping(to: cropRect) else { return nil }
+
+        var ciImage = CIImage(cgImage: cropped)
+        let longEdge = max(ciImage.extent.width, ciImage.extent.height)
+        if longEdge > marginMaxLongEdge, longEdge > 0 {
+            let scale = marginMaxLongEdge / longEdge
+            ciImage = ciImage.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+        }
+
+        let enhanced: CIImage
+        if let filter = CIFilter(name: "CIColorControls") {
+            filter.setValue(ciImage, forKey: kCIInputImageKey)
+            filter.setValue(1.22, forKey: kCIInputContrastKey)
+            filter.setValue(0.01, forKey: kCIInputBrightnessKey)
+            filter.setValue(1.15, forKey: kCIInputSaturationKey)
+            enhanced = filter.outputImage ?? ciImage
+        } else {
+            enhanced = ciImage
+        }
+
+        guard let outCG = sharedCIContext.createCGImage(enhanced, from: enhanced.extent) else {
+            return encodeJPEG(cropped, quality: 0.84)
+        }
+        return encodeJPEG(outCG, quality: 0.84)
     }
 
     static func isPDF(_ data: Data) -> Bool {

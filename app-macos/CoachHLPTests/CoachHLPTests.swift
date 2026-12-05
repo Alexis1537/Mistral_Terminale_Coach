@@ -1134,7 +1134,7 @@ final class CoachHLPTests: XCTestCase {
         XCTAssertEqual(result.pageCount, 2)
         XCTAssertNil(result.warning)
         XCTAssertTrue(DocumentPackager.isPDF(fake.dernierOCRData ?? Data()), "Mistral OCR doit recevoir le PDF unique assemblé")
-        XCTAssertEqual(fake.dernierVisionPageCount, 4, "Mistral Vision doit examiner les 2 pages complètes + leurs 2 zooms marge gauche")
+        XCTAssertEqual(fake.dernierVisionPageCount, 5, "Mistral Vision doit examiner les 2 pages complètes + leurs 2 zooms marge gauche + le zoom en-tête couleur de la page 1 (#83)")
         XCTAssertTrue(result.combinedForCoach.contains("Le cheminement est confus"))
         XCTAssertTrue(result.combinedForCoach.contains("Suite de la copie."))
     }
@@ -2748,5 +2748,101 @@ final class StoreTests: XCTestCase {
         // 2. Des octets factices ou trop courts renvoient nil proprement (repli AVAudioPlayer)
         XCTAssertNil(SpeechService.decodeAudioToPCM24kMono(Data("fake-mp3".utf8)))
         XCTAssertNil(SpeechService.decodeAudioToPCM24kMono(Data(repeating: 0xAB, count: 256)))
+    }
+
+    // MARK: - Lecture fiable de la note (/20), transition 15/20 (+ bonus 16–19) & zoom en-tête (#83)
+
+    func testExtractionNoteSupporteLaTeXQuartsDePointEtIgnoreLesObjectifs() {
+        XCTAssertEqual(extractGradeOutOf20(from: "Note détectée : **11,5/20**") ?? -1, 11.5, accuracy: 0.001)
+        XCTAssertEqual(extractGradeOutOf20(from: "Note détectée : 10,5") ?? -1, 10.5, accuracy: 0.001)
+        XCTAssertEqual(extractGradeOutOf20(from: #"Note du devoir : $\frac{11,5}{20}$"#) ?? -1, 11.5, accuracy: 0.001)
+        XCTAssertEqual(extractGradeOutOf20(from: #"\frac{12}{20}"#) ?? -1, 12.0, accuracy: 0.001)
+        XCTAssertEqual(extractGradeOutOf20(from: "Copie notée 11,25/20 par le professeur") ?? -1, 11.25, accuracy: 0.001)
+        XCTAssertEqual(extractGradeOutOf20(from: "J'ai eu 12 sur 20 à mon essai") ?? -1, 12.0, accuracy: 0.001)
+        XCTAssertEqual(extractGradeOutOf20(from: "Objectif 15/20 — Note détectée : 11/20") ?? -1, 11.0, accuracy: 0.001)
+        XCTAssertEqual(extractGradeOutOf20(from: "Pourquoi tu as eu 10,5/20 plutôt que 15/20") ?? -1, 10.5, accuracy: 0.001)
+
+        // Ne doit JAMAIS confondre la note cible avec la note obtenue, ni lire un /10 comme /20
+        XCTAssertNil(extractGradeOutOf20(from: "Aide-moi à viser 15/20 sur ce devoir"))
+        XCTAssertNil(extractGradeOutOf20(from: "Objectif 15/20, puis entre 16 et 19/20"))
+        XCTAssertNil(extractGradeOutOf20(from: "Note : 5/10 sur la première partie"))
+
+        XCTAssertEqual(formatGradeOutOf20(11.0), "11/20")
+        XCTAssertEqual(formatGradeOutOf20(11.5), "11,5/20")
+        XCTAssertEqual(formatGradeOutOf20(11.25), "11,25/20")
+    }
+
+    func testDocumentPackagerGenereZoomEnTetePage1Uniquement() {
+        let colorSpace = CGColorSpaceCreateDeviceRGB()
+        func pngData(width: Int, height: Int) -> Data {
+            let ctx = CGContext(
+                data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                space: colorSpace, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            )!
+            ctx.setFillColor(red: 0.9, green: 0.9, blue: 0.95, alpha: 1.0)
+            ctx.fill(CGRect(x: 0, y: 0, width: width, height: height))
+            let img = ctx.makeImage()!
+            let data = NSMutableData()
+            let dest = CGImageDestinationCreateWithData(data, UTType.png.identifier as CFString, 1, nil)!
+            CGImageDestinationAddImage(dest, img, nil)
+            CGImageDestinationFinalize(dest)
+            return data as Data
+        }
+        let p1 = pngData(width: 1600, height: 2200)
+        let p2 = pngData(width: 1600, height: 2200)
+        let doc = DocumentPackager.packageRawItems([("Page 1", p1), ("Page 2", p2)])!
+        let inputs = DocumentPackager.visionPageInputs(from: doc)
+        XCTAssertEqual(inputs.count, 2)
+        XCTAssertNotNil(inputs[0].topHeaderJPEG, "La Page 1 doit inclure un zoom couleur sur l'en-tête supérieur pour lire la note (#83)")
+        XCTAssertNil(inputs[1].topHeaderJPEG, "Les pages suivantes n'ajoutent pas de crop en-tête superflu")
+    }
+
+    @MainActor
+    func testSendHomeworkInjecteTransitionNote15EtCompleteNoteAuTourSuivant() async {
+        let fake = FakeCoachAPI()
+        fake.chatReply = "Analyse complète."
+        APIMode.override = fake
+        defer { APIMode.override = nil }
+        let store = AppStore(defaults: suite)
+        store.settings.mode = "texte"
+
+        func waitUntil(_ cond: () -> Bool) async {
+            let deadline = Date().addingTimeInterval(3)
+            while !cond() && Date() < deadline {
+                try? await Task.sleep(nanoseconds: 25_000_000)
+            }
+        }
+
+        // 1. Devoir avec note détectée dans les annotations Vision -> injectée dans le prompt + bridge 15/20 + bonus 16-19
+        let ocrWithGrade = MultiPageOCRResult(
+            documentText: "Texte de la copie.",
+            teacherAnnotations: "Note détectée : 11,5/20\n[Page 1 — marge gauche] → « Problématique trop plate »",
+            pageCount: 2,
+            engine: .mistralHybrid,
+            warning: nil
+        )
+        store.sendHomework(userNote: "Aide-moi à viser 15/20", ocrResult: ocrWithGrade)
+        await waitUntil { !(fake.derniersMessages ?? []).isEmpty && !store.chatSending }
+        let capturedPrompt = fake.derniersMessages?.last?.text ?? ""
+        XCTAssertEqual(store.homeworkRecords.first?.grade ?? -1, 11.5, accuracy: 0.001, "Doit ignorer « viser 15/20 » et lire la vraie note 11,5/20")
+        XCTAssertTrue(capturedPrompt.contains("Pourquoi tu as eu 11,5/20 plutôt que 15/20"))
+        XCTAssertTrue(capturedPrompt.contains("16–19/20"))
+
+        // 2. Devoir sans note détectée puis note annoncée par l'élève au tour suivant -> complétion rétroactive
+        store.startNewConversation()
+        let ocrWithoutGrade = MultiPageOCRResult(
+            documentText: "Texte de la copie sans note visible.",
+            teacherAnnotations: "[Page 1 — marge gauche] → « Bonne piste »",
+            pageCount: 1,
+            engine: .mistralHybrid,
+            warning: nil
+        )
+        store.sendHomework(userNote: "", ocrResult: ocrWithoutGrade)
+        await waitUntil { !store.chatSending }
+        XCTAssertNil(store.homeworkRecords.first?.grade)
+
+        store.sendChat("J'ai eu 12,5 sur 20 à ce devoir.")
+        await waitUntil { !store.chatSending }
+        XCTAssertEqual(store.homeworkRecords.first?.grade ?? -1, 12.5, accuracy: 0.001, "La note donnée au tour suivant doit mettre à jour le HomeworkRecord (#83)")
     }
 }

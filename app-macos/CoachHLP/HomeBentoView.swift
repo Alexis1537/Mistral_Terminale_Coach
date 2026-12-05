@@ -1417,7 +1417,7 @@ struct HomeBentoView: View {
                     Spacer()
                 }
             } else {
-                // Graphique double courbe : Lycée (violet plein) vs Quiz (turquoise pointillé) + Cap 14/20
+                // Graphique double courbe : Lycée (violet plein) vs Quiz (turquoise pointillé) + Cap 15/20
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
                         HStack(spacing: 4) {
@@ -1429,7 +1429,7 @@ struct HomeBentoView: View {
                             Text("Quiz").font(.caption2.weight(.bold)).foregroundColor(Color(hex: 0x0d9488))
                         }
                         Spacer()
-                        Text("Cap 14/20")
+                        Text("Cap 15/20")
                             .font(.caption2.weight(.bold))
                             .foregroundColor(Color(hex: 0xd97706))
                     }
@@ -1555,7 +1555,7 @@ struct HomeBentoView: View {
     }
 }
 
-/// Graphique double courbe : Notes lycée (violet plein) vs Quiz & entraînements (turquoise pointillé) + repère 14/20.
+/// Graphique double courbe : Notes lycée (violet plein) vs Quiz & entraînements (turquoise pointillé) + repère 15/20.
 private struct DualGradeSparklineView: View {
     let schoolGrades: [Double]
     let practiceGrades: [Double]
@@ -1566,7 +1566,7 @@ private struct DualGradeSparklineView: View {
         GeometryReader { geo in
             let w = geo.size.width
             let h = geo.size.height
-            let targetY = h * (1.0 - 14.0 / 20.0)
+            let targetY = h * (1.0 - 15.0 / 20.0)
 
             ZStack {
                 if schoolGrades.isEmpty && practiceGrades.isEmpty {
@@ -1576,7 +1576,7 @@ private struct DualGradeSparklineView: View {
                         .multilineTextAlignment(.center)
                         .padding(.horizontal, 10)
                 } else {
-                    // Repère objectif 14/20 (uniquement quand des notes existent pour ne jamais barrer le texte vide)
+                    // Repère objectif 15/20 (uniquement quand des notes existent pour ne jamais barrer le texte vide)
                     Path { p in
                         p.move(to: CGPoint(x: 0, y: targetY))
                         p.addLine(to: CGPoint(x: w, y: targetY))

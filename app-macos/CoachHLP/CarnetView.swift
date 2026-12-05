@@ -40,7 +40,7 @@ struct CarnetView: View {
                             }
                         }
                         Text(onlyActiveSubject
-                             ? "Ton journal de progression \(subject.fullTitle) : chaque session de 45 min terminée (objectif, note et bilan) s'enregistre ici pour suivre ton avancée vers 14/20."
+                             ? "Ton journal de progression \(subject.fullTitle) : chaque session de 45 min terminée (objectif, note et bilan) s'enregistre ici pour suivre ton avancée vers 15/20."
                              : "Toutes tes sessions de 45 min enregistrées (HLP et Philosophie réunies).")
                             .font(.subheadline)
                             .foregroundColor(AppTheme.muted)
@@ -82,12 +82,12 @@ struct CarnetView: View {
                         Rectangle()
                             .fill(AppTheme.warn)
                             .frame(width: 3, height: 22)
-                            .offset(x: geo.size.width * 0.70 - 1.5, y: -5)
+                            .offset(x: geo.size.width * 0.75 - 1.5, y: -5)
                     }
                     .frame(height: 12)
                 }
                 .frame(height: 12)
-                Text("Barre verte : moyenne actuelle. Repère rouge : objectif 14/20.")
+                Text("Barre verte : moyenne actuelle. Repère rouge : objectif 15/20.")
                     .font(.footnote)
                     .foregroundColor(AppTheme.muted)
 

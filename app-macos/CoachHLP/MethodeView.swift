@@ -32,7 +32,7 @@ struct MethodeView: View {
             .card()
 
             VStack(alignment: .leading, spacing: 8) {
-                Text("Ce qui fait passer de 10 à 14-15/20").font(.system(size: 17, weight: .bold))
+                Text("Ce qui fait passer de 10 à 15/20").font(.system(size: 17, weight: .bold))
                 ForEach(Array(CHECKLIST_ITEMS.enumerated()), id: \.offset) { index, item in
                     Toggle(isOn: Binding(
                         get: { index < store.checklist.count ? store.checklist[index] : false },

@@ -99,7 +99,7 @@ enum OCRService {
 
             // 1. Prépare les images Vision & zooms marge en tâche de fond PENDANT l'appel Mistral OCR
             // (0 ms d'attente CPU supplémentaire quand l'OCR revient — #80).
-            let visionPrepTask: Task<[(fullJPEG: Data, leftMarginJPEG: Data?)], Never>? = shouldRunVision
+            let visionPrepTask: Task<[(fullJPEG: Data, leftMarginJPEG: Data?, topHeaderJPEG: Data?)], Never>? = shouldRunVision
                 ? Task.detached(priority: .userInitiated) {
                     DocumentPackager.visionPageInputs(from: document)
                 }
@@ -237,7 +237,7 @@ enum OCRService {
     /// + brouillon OCR de la page) pour combiner rapidité et fidélité maximale.
     private static func runVisionHandwritingParallel(
         client: CoachAPI,
-        pageInputs: [(fullJPEG: Data, leftMarginJPEG: Data?)],
+        pageInputs: [(fullJPEG: Data, leftMarginJPEG: Data?, topHeaderJPEG: Data?)],
         pageDrafts: [String]
     ) async -> (text: String, warning: String?) {
         let indexedResults: [(Int, String?, Error?)] = await withTaskGroup(of: (Int, String?, Error?).self) { group in
@@ -247,6 +247,9 @@ enum OCRService {
                     var images = [item.fullJPEG]
                     if let margin = item.leftMarginJPEG {
                         images.append(margin)
+                    }
+                    if let header = item.topHeaderJPEG {
+                        images.append(header)
                     }
                     do {
                         let res = try await client.decipherMarkedHomework(
