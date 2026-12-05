@@ -160,10 +160,10 @@ struct ReglagesView: View {
                         .foregroundColor(AppTheme.muted).font(.subheadline)
                     Slider(
                         value: Binding(
-                            get: { store.settings.voxtralExpressiveness },
+                            get: { min(1.55, max(0.85, store.settings.voxtralExpressiveness)) },
                             set: { store.settings.voxtralExpressiveness = $0; store.saveSettings() }
                         ),
-                        in: 1.0...2.3,
+                        in: 0.85...1.55,
                         step: 0.05,
                         onEditingChanged: { editing in
                             if !editing {

@@ -292,6 +292,10 @@ struct SkillMasteryProfile: Codable, Equatable {
         let weakest = entries.filter { $0.level == .aRenforcer }
         let solide = entries.filter { $0.level == .solide }
         var lines: [String] = []
+        let probEntry = entry(for: .problematisation)
+        if probEntry.level != .solide {
+            lines.append("Vigilance prioritaire méthode : Problématisation (\(probEntry.level.label)) — guette toute absence de tension/paradoxe et entraîne ce réflexe en priorité.")
+        }
         if !weakest.isEmpty {
             lines.append("Axes à renforcer en priorité : " + weakest.map(\.skill.label).joined(separator: ", "))
         } else {

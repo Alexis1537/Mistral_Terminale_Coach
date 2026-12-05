@@ -577,7 +577,7 @@ final class VoiceConversationController {
             try? await Task.sleep(nanoseconds: 100_000_000)
             return
         }
-        let limite = Date().addingTimeInterval(96)
+        let limite = Date().addingTimeInterval(300)
         while store.speech.isSpeaking && Date() < limite && !Task.isCancelled {
             try? await Task.sleep(nanoseconds: 40_000_000)
         }

@@ -1369,7 +1369,8 @@ final class CoachHLPTests: XCTestCase {
         let frustre = DetecteurHumeurEleve.detecter(dans: "J'en ai marre, je comprends rien à Kant !")
         XCTAssertEqual(frustre, .decouragement)
         XCTAssertNotNil(frustre.promptHint)
-        XCTAssertGreaterThan(frustre.expressiveness(base: 1.55), 1.55)
+        XCTAssertGreaterThan(frustre.expressiveness(base: 1.20), 1.20)
+        XCTAssertLessThanOrEqual(frustre.expressiveness(base: 1.55), 1.55, "l'expressivité Voxtral doit rester plafonnée pour éviter les hallucinations vocales")
 
         let declic = DetecteurHumeurEleve.detecter(dans: "Ah oui trop bien, j'ai compris maintenant !")
         XCTAssertEqual(declic, .reussite)
@@ -1387,7 +1388,7 @@ final class CoachHLPTests: XCTestCase {
         let ancienJSON = #"{"confort":false,"tts":"voxtral","voxtralVoice":"voice_592","voiceName":"","rate":0.95,"mode":"vocal","model":"mistral-large-4-0","ocr":"auto","theme":"Les expressions de la sensibilité"}"#
         let dec = try JSONDecoder().decode(Settings.self, from: Data(ancienJSON.utf8))
         XCTAssertEqual(dec.personality, .equilibre)
-        XCTAssertEqual(dec.voxtralExpressiveness, 1.55, accuracy: 0.01)
+        XCTAssertEqual(dec.voxtralExpressiveness, 1.20, accuracy: 0.01)
 
         for p in CoachPersonality.allCases {
             XCTAssertFalse(p.promptDirective.isEmpty)
@@ -2642,5 +2643,61 @@ final class StoreTests: XCTestCase {
         XCTAssertFalse(polluted.learningOutcome.isEmpty)
         XCTAssertTrue(AtelierEngine.buildWarmupSystemPrompt(session: polluted).contains("N'A PAS le texte"))
         XCTAssertEqual(AtelierStep.debriefer.shortTitle, "Corriger")
+    }
+
+    // MARK: - Fiabilité TTS anti-coupures / anti-hallucinations & Priorité Méthode (#79)
+
+    func testTTSNeCoupeJamaisSurReferencesLitterairesEtElimineHallucinations() {
+        let reponseAvecReferences = """
+        Ta problématique pose une vraie tension — bravo !
+
+        **Références :** Rousseau et Virginia Woolf montrent comment la littérature dépasse les mots ordinaires…
+        I. D'abord, la littérature éduque à l'empathie.
+        II. Ensuite, le langage résiste à l'intime.
+
+        Sources :
+        - BO spécial n° 4 : https://www.education.gouv.fr/bo/
+        """
+
+        // 1. Streaming : « Références : » en milieu de réponse NE doit PAS couper la suite !
+        var decoupeur = DecoupeurFluxParole()
+        var segmentsStream: [String] = []
+        for morceau in reponseAvecReferences.components(separatedBy: "\n") {
+            segmentsStream.append(contentsOf: decoupeur.ajouter(morceau + "\n"))
+        }
+        segmentsStream.append(contentsOf: decoupeur.terminer())
+        let jointStream = segmentsStream.joined(separator: " ")
+
+        XCTAssertTrue(jointStream.contains("Rousseau"), "« Références : » ne doit jamais couper la lecture vocale : \(jointStream)")
+        XCTAssertTrue(jointStream.contains("Première partie"), "I. doit être développé pour éviter une lecture robotique : \(jointStream)")
+        XCTAssertTrue(jointStream.contains("Deuxième partie"), "II. doit être développé : \(jointStream)")
+        XCTAssertFalse(jointStream.contains("education.gouv"), "la section finale Sources : doit toujours rester muette")
+        XCTAssertFalse(jointStream.contains("…"), "aucune ellipse nue « … » ne doit être envoyée à Voxtral")
+        XCTAssertFalse(jointStream.contains("—"), "aucun tiret cadratin nu ne doit être envoyé à Voxtral")
+
+        // 2. Chaque segment TTS doit se terminer par une ponctuation finale propre (anti-hallucination de fin)
+        let segments = texteParlable(reponseAvecReferences)
+        XCTAssertFalse(segments.isEmpty)
+        for seg in segments {
+            XCTAssertTrue(".!?".contains(seg.last!), "chaque segment TTS doit avoir une ponctuation finale nette : \(seg)")
+        }
+
+        // 3. Rejet des micro-fragments purement ponctués
+        XCTAssertNil(preparerSegmentPourTTS("…"))
+        XCTAssertNil(preparerSegmentPourTTS("—"))
+        XCTAssertNil(preparerSegmentPourTTS("1."))
+    }
+
+    func testPromptsIntegrentPrioriteMethodeEtProblematisationOfficielle() {
+        XCTAssertTrue(SYS_PROMPT.contains("PROBLÉMATISER"), "SYS_PROMPT HLP doit prioriser la problématisation")
+        XCTAssertTrue(SYS_PROMPT.contains("5 piliers officiels"))
+        XCTAssertTrue(SYS_PROMPT.contains("micro-exercice"))
+
+        XCTAssertTrue(SYS_PROMPT_PHILO.contains("PROBLÉMATISER"), "SYS_PROMPT_PHILO doit prioriser la problématisation")
+        XCTAssertTrue(SYS_PROMPT_PHILO.contains("5 piliers officiels"))
+        XCTAssertTrue(SYS_PROMPT_PHILO.contains("repères officiels"))
+
+        let profile = SkillMasteryProfile.empty()
+        XCTAssertTrue(profile.promptSummaryForCoach.contains("Problématisation"), "le radar doit rappeler la vigilance Problématisation tant qu'elle n'est pas Solide")
     }
 }

@@ -442,13 +442,14 @@ struct MistralClient {
     }
 
     private func callVoxtralSpeechMP3(text: String, voiceId: String, expressiveness: Double?) async throws -> Data {
+        let safeExpr = expressiveness.map { min(1.55, max(0.85, $0)) }
         let body = TTSRequest(
             model: VOXTRAL_TTS_MODEL,
             input: text,
             voice_id: voiceId,
             response_format: "mp3",
             stream: nil,
-            expressiveness: expressiveness
+            expressiveness: safeExpr
         )
         var request = URLRequest(url: URL(string: "https://api.mistral.ai/v1/audio/speech")!)
         request.httpMethod = "POST"
@@ -500,13 +501,14 @@ struct MistralClient {
         expressiveness: Double?,
         onChunk: @escaping @Sendable (Data) async -> Void
     ) async throws {
+        let safeExpr = expressiveness.map { min(1.55, max(0.85, $0)) }
         let body = TTSRequest(
             model: VOXTRAL_TTS_MODEL,
             input: text,
             voice_id: voiceId,
             response_format: "pcm",
             stream: true,
-            expressiveness: expressiveness
+            expressiveness: safeExpr
         )
         var request = URLRequest(url: URL(string: "https://api.mistral.ai/v1/audio/speech")!)
         request.httpMethod = "POST"

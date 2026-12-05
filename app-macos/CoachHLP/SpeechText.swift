@@ -23,16 +23,17 @@ enum CoachMood: String, Equatable {
         }
     }
 
-    /// Ajustement de l'expressivité Voxtral 3 pour ce tour (plafonné pour garder la stabilité de la voix).
+    /// Ajustement calibré de l'expressivité Voxtral 3 pour ce tour :
+    /// plafonné à 1.55 pour garder une voix chaleureuse sans jamais déclencher d'hallucinations vocales (#79).
     func expressiveness(base: Double) -> Double {
         let delta: Double
         switch self {
-        case .decouragement: delta = 0.25
-        case .reussite: delta = 0.20
-        case .hesitation: delta = 0.10
+        case .decouragement: delta = 0.14
+        case .reussite: delta = 0.12
+        case .hesitation: delta = 0.06
         case .neutre: delta = 0.0
         }
-        return min(2.2, max(1.0, base + delta))
+        return min(1.55, max(0.85, base + delta))
     }
 }
 
@@ -233,39 +234,51 @@ func nettoyerPourLaVoix(_ texte: String) -> String {
     t = t.replacingOccurrences(of: #"!\[[^\]]*\]\([^)]*\)"#, with: "", options: .regularExpression)
     t = t.replacingOccurrences(of: #"\[([^\]]+)\]\([^)]*\)"#, with: "$1", options: .regularExpression)
     t = t.replacingOccurrences(of: #"(\*\*|__|~~|`|\*)"#, with: "", options: .regularExpression)
-    // Préserve une respiration audible entre deux paragraphes.
-    t = t.replacingOccurrences(of: #"\n{2,}"#, with: "\n…\n", options: .regularExpression)
+    // Remplace les sauts de paragraphe par une fin de phrase nette (JAMAIS de « … » nu,
+    // qui pousse les modèles TTS neuronaux à halluciner des syllabes ou des mots parasites — #79).
+    t = t.replacingOccurrences(of: #"\n{2,}"#, with: "\n", options: .regularExpression)
     var dansLesSources = false
     let lignes = t.components(separatedBy: .newlines).compactMap { ligne -> String? in
         var l = ligne.replacingOccurrences(of: #"^\s*#{1,6}\s+"#, with: "", options: .regularExpression)
-        if l.range(of: #"^\s*(sources?|références?|bibliographie|pour vérifier|voir aussi)\s*:?"#, options: [.regularExpression, .caseInsensitive]) != nil {
+        // Ne coupe JAMAIS sur « Référence(s) : » (très fréquent en HLP/Philo pour les auteurs & œuvres) :
+        // seules les sections bibliographiques/web finales (Sources, Sources vérifiées, Bibliographie…) sont tues (#79).
+        if l.range(of: #"^\s*(?:sources?(?:\s+vérifiées?)?|bibliographie|pour vérifier|voir aussi)\s*:?"#, options: [.regularExpression, .caseInsensitive]) != nil {
             dansLesSources = true
             return nil
         }
         if dansLesSources { return nil }
-        if l.trimmingCharacters(in: .whitespaces) == "…" {
-            return "…"
-        }
-        let etaitUneListe = l.range(of: #"^\s*(?:[-*+]|\d+[.)])\s+"#, options: .regularExpression) != nil
-        l = l.replacingOccurrences(of: #"^\s*(?:[-*+]|\d+[.)])\s+"#, with: "", options: .regularExpression)
+        let etaitUneListe = l.range(of: #"^\s*(?:[-*+•]|\d+[.)])\s+"#, options: .regularExpression) != nil
+        l = l.replacingOccurrences(of: #"^\s*(?:[-*+•]|\d+[.)])\s+"#, with: "", options: .regularExpression)
         l = l.trimmingCharacters(in: .whitespaces)
-        if etaitUneListe && !l.isEmpty && !".,;:!?".contains(l.last!) {
+        guard !l.isEmpty else { return nil }
+        if etaitUneListe && !".,;:!?".contains(l.last!) {
             l += ","
+        } else if !etaitUneListe && !".,;:!?".contains(l.last!) {
+            l += "."
         }
         return l
     }
     t = lignes.joined(separator: " ")
-    t = t.replacingOccurrences(of: #"(?:\s*…\s*){2,}"#, with: " … ", options: .regularExpression)
-    t = t.replacingOccurrences(of: #"([.!?])\s+…"#, with: "$1", options: .regularExpression)
+    // Développement des abréviations françaises AVANT de remplacer les tirets (préserve « p. 10–29 » → « pages 10 à 29 » — #70 / #79).
+    t = developperAbreviationsPourLaVoix(t)
+    // Nettoyage anti-hallucinations TTS (#79) : pas d'ellipses nues, de puces/barres/points médians ni de tirets cadratins ambigus.
+    t = t.replacingOccurrences(of: #"…"#, with: ".", options: .regularExpression)
+    t = t.replacingOccurrences(of: #"\.{2,}"#, with: ".", options: .regularExpression)
+    t = t.replacingOccurrences(of: #"\s*[•·|]\s*"#, with: ", ", options: .regularExpression)
+    t = t.replacingOccurrences(of: #"\s+[—–]\s+"#, with: ", ", options: .regularExpression)
+    t = t.replacingOccurrences(of: #"[—–]"#, with: ", ", options: .regularExpression)
+    // Parties de plan en chiffres romains : évite que Voxtral prononce « i », « ii », « iii ».
+    t = t.replacingOccurrences(of: #"(?:^|(?<=\s))III\.\s*"#, with: "Troisième partie : ", options: .regularExpression)
+    t = t.replacingOccurrences(of: #"(?:^|(?<=\s))II\.\s*"#, with: "Deuxième partie : ", options: .regularExpression)
+    t = t.replacingOccurrences(of: #"(?:^|(?<=\s))I\.\s*"#, with: "Première partie : ", options: .regularExpression)
     // Ratios et notes : « Question 2/8 », « 14/20 » → « 2 sur 8 », « 14 sur 20 » (sans toucher aux dates).
     t = t.replacingOccurrences(of: #"(?<![/\d])(\d{1,3})\s*/\s*(\d{1,3})(?![/\d])"#, with: "$1 sur $2", options: .regularExpression)
     // Barres obliques entre mots : « littérature/philosophie », « juste / presque juste » → « ou » (évite « slash » à l'oral).
     while t.range(of: #"(?<=\p{L})\s*/\s*(?=\p{L})"#, options: .regularExpression) != nil {
         t = t.replacingOccurrences(of: #"(?<=\p{L})\s*/\s*(?=\p{L})"#, with: " ou ", options: .regularExpression)
     }
-    // Développement complet des abréviations françaises pour une prononciation naturelle (« p. 20 » → « page 20 », jamais « pi » — #70).
-    t = developperAbreviationsPourLaVoix(t)
     t = t.replacingOccurrences(of: #"\s+([.,])"#, with: "$1", options: .regularExpression)
+    t = t.replacingOccurrences(of: #"([.,])\s*[.,]+"#, with: "$1", options: .regularExpression)
     t = t.replacingOccurrences(of: #"\s{2,}"#, with: " ", options: .regularExpression)
     return t.trimmingCharacters(in: .whitespacesAndNewlines)
 }
@@ -364,8 +377,9 @@ struct DecoupeurFluxParole {
             if !propre.isEmpty { aDejaEmis = true }
             return propre.isEmpty ? [] : texteParlable(propre)
         }
-        // Coupe dès qu'un titre de section Sources apparaît (avec ou sans gras/markdown).
-        if let plage = tampon.range(of: #"(?:^|\n)\s*(?:#{1,6}\s*)?(?:\*\*|__)?(?:sources?|références?|bibliographie|pour vérifier|voir aussi)\s*:(?:\*\*|__)?"#,
+        // Coupe uniquement sur un vrai titre de section Sources finale — JAMAIS sur « Références : »
+        // (qui désigne très souvent les auteurs/œuvres littéraires ou philosophiques au milieu de la réponse — #79).
+        if let plage = tampon.range(of: #"(?:^|\n)\s*(?:#{1,6}\s*)?(?:\*\*|__)?(?:sources?(?:\s+vérifiées?)?|bibliographie|pour vérifier|voir aussi)\s*:(?:\*\*|__)?"#,
                                     options: [.regularExpression, .caseInsensitive]) {
             let avant = String(tampon[..<plage.lowerBound])
             tampon = ""
@@ -422,8 +436,9 @@ struct DecoupeurFluxParole {
             }
             idx = next
         }
-        // Saut de paragraphe (\n\n) : coupe naturelle si le tampon est déjà consistant.
-        let seuilParagraphe = premierSegment ? 20 : 60
+        // Saut de paragraphe (\n\n) : coupe naturelle uniquement si le tampon est assez long
+        // (évite d'envoyer un mini-titre isolé de 2 mots qui fait halluciner Voxtral — #79).
+        let seuilParagraphe = premierSegment ? 45 : 80
         if let para = texte.range(of: "\n\n"), texte.distance(from: texte.startIndex, to: para.lowerBound) >= seuilParagraphe {
             return para.upperBound
         }
@@ -455,19 +470,35 @@ struct DecoupeurFluxParole {
     }
 }
 
+/// Vérifie et normalise un segment juste avant l'envoi au modèle TTS :
+/// rejette les fragments purement ponctués/vides et garantit une ponctuation finale propre
+/// pour éviter que Voxtral n'improvise ou n'hallucine des mots de fin (#79).
+func preparerSegmentPourTTS(_ brut: String) -> String? {
+    let clean = brut.trimmingCharacters(in: .whitespacesAndNewlines)
+    let alnumCount = clean.unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) }.count
+    guard alnumCount >= 2 else { return nil }
+    if let last = clean.last, ".!?".contains(last) {
+        return clean
+    }
+    let sansPonctuationPendante = clean.trimmingCharacters(in: CharacterSet(charactersIn: ",;:—–- "))
+    guard !sansPonctuationPendante.isEmpty else { return nil }
+    return sansPonctuationPendante + "."
+}
+
 /// Découpe un texte en segments parlables (≤ tailleMax caractères), en priorité
-/// sur les fins de phrase, puis sur les espaces — pour une lecture segmentée,
-/// avec des pauses naturelles et interruptible entre deux segments.
+/// sur les fins de phrase, puis sur les espaces — en fusionnant les queues minuscules
+/// (< 24 caractères) pour éviter les hallucinations TTS sur micro-fragments (#79).
 func texteParlable(_ texte: String, tailleMax: Int = 320) -> [String] {
     let propre = nettoyerPourLaVoix(texte)
     guard propre.count > tailleMax else {
-        return propre.isEmpty ? [] : [propre]
+        guard let pret = preparerSegmentPourTTS(propre) else { return [] }
+        return [pret]
     }
     var segments: [String] = []
     var reste = propre[propre.startIndex...]
     while reste.count > tailleMax {
         let fenetre = reste[..<reste.index(reste.startIndex, offsetBy: tailleMax)]
-        if let fin = fenetre.lastIndex(where: { ".!?…".contains($0) }) {
+        if let fin = fenetre.lastIndex(where: { ".!?".contains($0) }) {
             let cut = reste.index(after: fin)
             segments.append(String(reste[..<cut]).trimmingCharacters(in: .whitespaces))
             reste = reste[cut...]
@@ -482,7 +513,12 @@ func texteParlable(_ texte: String, tailleMax: Int = 320) -> [String] {
         reste = reste.drop(while: { $0 == " " })
     }
     if !reste.isEmpty {
-        segments.append(String(reste).trimmingCharacters(in: .whitespaces))
+        let tail = String(reste).trimmingCharacters(in: .whitespaces)
+        if tail.count < 24, let last = segments.last, last.count + tail.count + 1 <= tailleMax + 40 {
+            segments[segments.count - 1] = last + " " + tail
+        } else {
+            segments.append(tail)
+        }
     }
-    return segments.filter { !$0.isEmpty }
+    return segments.compactMap { preparerSegmentPourTTS($0) }
 }
