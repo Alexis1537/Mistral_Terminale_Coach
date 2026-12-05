@@ -365,3 +365,17 @@ Shipped on **`main`** (`a8cabe5`), Developer ID signed, Apple-notarized (`Accept
 - **Versioning discipline:** keep all future fixes local until verified, then increment cleanly (`v1.0.2` build `35`, `v1.0.3` build `36`, …).
 - **Known future speed target (if needed):** `marginMs` (~57.7 s on 3 pages) is now the sole remaining latency contributor in `OCRService.runVisionHandwritingParallel`; optimizing per-page margin Vision payload/prompt can bring total ingestion under ~25 s in a future `v1.0.2` if needed.
 - Remaining open GitHub issues: `#2` (Epic) and `#16` (SwiftData migration).
+
+## Update, 5 December 2026 (night) — OCR grade misread diagnosed & fixed (#89)
+
+**Diagnosis (live-reproduced against the Mistral API with the exact app payloads on Claudia's 3 test photos):**
+- The teacher wrote a **bare handwritten digit** (no `/20`) in the extreme top-left corner of page 1, next to the staple — ~30 px tall in the 2200 px page, blue ink, partly in the page-curl shadow, with a faint smudge above it that reads like the top bar of a "5".
+- The grade reader got 5 crops of the top third where that digit is a tiny glyph inside a 1050 px tile → genuinely ambiguous; sequential API runs read it correctly 7/8 (mixed high/medium) with 1 >90 s hang, but under the app's parallel Vision load + 32 s timeout a single wrong "high" answer won unchecked. That explains "9 after the code changes, back to 5 in front of her".
+- An ultra-tight ×6 crop of the isolated digit read it correctly 6/6 at high confidence — the tight zoom is the stabilizer. The margin-annotation pass never emits a `/20`, so a wrong displayed grade can only come from the grade reader's single JSON.
+
+**Fix shipped (unreleased, local commit):**
+- `DocumentPackager.gradeCornerCropsForSinglePage`: 3 extreme top-corner zooms (left / center-left / right, 0–13 % height, ×3, ~1250 px, sharpened).
+- `OCRService.runPerPageGradeDetection`: explicit-fraction `high` readings still early-exit; bare-digit or medium/low readings are confirmed by 1–2 corner-crop reads resolved by `majorityGradeVote` (strict majority on quarter-point buckets, else highest confidence; third read on disagreement). Timeout on the wide read falls back to the small corner payload.
+- `FakeCoachAPI` gained a grade-reply queue (`detectedGradeReplies`, `gradeCallCount`, `gradeCropCounts`); new test `testVoteMajoritaireEtZoomsCoinsPourChiffreNuDeNote` covers corner crops, vote rules, single-call early exit, 3-call correction of a wrong "high" bare digit, and timeout fallback.
+- GitHub issue **#89** filed (no student data in it). `check_static.py`: OK. `xcodebuild test` CoachHLPTests: **TEST SUCCEEDED, 0 failures**.
+- **Next:** commit is local on `main`; cut notarized `v1.0.2` (build 35) via `scripts/release_macos.sh` when approved, then close #89.

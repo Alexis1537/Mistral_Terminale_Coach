@@ -303,6 +303,35 @@ enum DocumentPackager {
         return crops
     }
 
+    /// Zooms EXTRÊMES des coins supérieurs (gauche 0–22 %, centre-gauche 15–45 %, droit 78–100 %,
+    /// hauteur 0–13 %, ×3, ~1250 px max, netteté renforcée) dédiés à la lecture d'un CHIFFRE DE NOTE
+    /// ISOLÉ et de petite taille : un chiffre seul manuscrit occupe quelques dizaines de pixels dans
+    /// les tuiles du tiers supérieur — isolé et agrandi ×3, il devient lisible sans ambiguïté (#89).
+    static func gradeCornerCropsForSinglePage(
+        _ page: PackagedPage,
+        pageNumber: Int
+    ) -> [(label: String, jpeg: Data)] {
+        let tiles: [(x: Double, w: Double, side: String)] = [
+            (0.0, 0.22, "gauche"),
+            (0.15, 0.30, "centre-gauche"),
+            (0.78, 0.22, "droite"),
+        ]
+        var crops: [(label: String, jpeg: Data)] = []
+        for (x, w, side) in tiles {
+            if let crop = colorEnhancedCrop(
+                from: page.jpegData,
+                xRatio: x, yRatio: 0.0, wRatio: w, hRatio: 0.13,
+                maxLongEdge: 1250, upscaleFactor: 3.0, sharpen: true, quality: 0.90
+            ) {
+                crops.append((
+                    label: "Photo \(pageNumber) — zoom extrême coin haut \(side) (\(Int(x * 100))–\(Int((x + w) * 100)) % × 0–13 %)",
+                    jpeg: crop
+                ))
+            }
+        }
+        return crops
+    }
+
     /// Renvoie les indices des pages candidates à inspecter individuellement pour la note manuscrite
     /// (jusqu'à 4 pages : couvre ainsi TOUTES les pages d'une copie de 1 à 4 pages quel que soit l'ordre
     /// de sélection des photos, sans jamais manquer la vraie Page 1) (#88).

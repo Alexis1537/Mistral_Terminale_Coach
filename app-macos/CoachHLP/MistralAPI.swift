@@ -823,6 +823,11 @@ final class FakeCoachAPI: CoachAPI {
     var dernierVisionPageCount: Int = 0
     var dernierGradeCropCount: Int = 0
     var detectedGradeReply: DetectedGradeReading?
+    /// File de réponses pour detectHomeworkGrade : chaque appel dépile un élément (#89) ;
+    /// si la file est vide, c'est `detectedGradeReply` qui est renvoyé.
+    var detectedGradeReplies: [DetectedGradeReading?] = []
+    var gradeCallCount: Int = 0
+    var gradeCropCounts: [Int] = []
     var derniersOCRDrafts: [Int: String] = [:]
 
     func chat(messages: [ChatMessage]) async throws -> String {
@@ -866,8 +871,13 @@ final class FakeCoachAPI: CoachAPI {
     func detectHomeworkGrade(crops: [(label: String, jpeg: Data)]) async throws -> DetectedGradeReading? {
         lock.withLock {
             dernierGradeCropCount = crops.count
+            gradeCallCount += 1
+            gradeCropCounts.append(crops.count)
         }
-        return detectedGradeReply
+        return lock.withLock {
+            if !detectedGradeReplies.isEmpty { return detectedGradeReplies.removeFirst() }
+            return detectedGradeReply
+        }
     }
     func voxtralSpeech(text: String, voiceId: String) async throws -> Data {
         await speechResponse?() ?? Data()

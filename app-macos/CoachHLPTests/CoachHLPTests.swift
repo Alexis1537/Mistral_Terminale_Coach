@@ -2948,6 +2948,73 @@ final class StoreTests: XCTestCase {
         XCTAssertTrue(AtelierEngine.markingSystemPrompt.contains("erreurs factuelles manifestes"))
     }
 
+    func testVoteMajoritaireEtZoomsCoinsPourChiffreNuDeNote() async {
+        // 1. Zooms extrêmes des coins haut (gauche / centre-gauche / droite) produits par page (#89)
+        let colorSpace = CGColorSpaceCreateDeviceRGB()
+        func pngData(width: Int, height: Int) -> Data {
+            let ctx = CGContext(
+                data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                space: colorSpace, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            )!
+            ctx.setFillColor(red: 0.95, green: 0.95, blue: 0.95, alpha: 1.0)
+            ctx.fill(CGRect(x: 0, y: 0, width: width, height: height))
+            let img = ctx.makeImage()!
+            let data = NSMutableData()
+            let dest = CGImageDestinationCreateWithData(data, UTType.png.identifier as CFString, 1, nil)!
+            CGImageDestinationAddImage(dest, img, nil)
+            CGImageDestinationFinalize(dest)
+            return data as Data
+        }
+        let doc = DocumentPackager.packageRawItems([("Page 1", pngData(width: 1600, height: 2200))])!
+        let corners = DocumentPackager.gradeCornerCropsForSinglePage(doc.pages[0], pageNumber: 1)
+        XCTAssertEqual(corners.count, 3)
+        XCTAssertTrue(corners[0].label.contains("coin haut gauche"), corners[0].label)
+        XCTAssertTrue(corners[1].label.contains("coin haut centre-gauche"), corners[1].label)
+        XCTAssertTrue(corners[2].label.contains("coin haut droite"), corners[2].label)
+        XCTAssertTrue(corners.allSatisfy { !$0.jpeg.isEmpty })
+
+        // 2. Fraction explicite vs chiffre nu
+        XCTAssertTrue(OCRService.isExplicitGradeFraction("11,5/20"))
+        XCTAssertTrue(OCRService.isExplicitGradeFraction("9 sur 20"))
+        XCTAssertFalse(OCRService.isExplicitGradeFraction("9"))
+        XCTAssertFalse(OCRService.isExplicitGradeFraction(""))
+
+        // 3. Vote majoritaire : la majorité stricte bat une confiance isolée plus haute
+        let nine = DetectedGradeReading(grade: 9, raw: "9", location: "haut-gauche page 1", confidence: "medium")
+        let five = DetectedGradeReading(grade: 5, raw: "5", location: "haut-gauche page 1", confidence: "high")
+        let nineHigh = DetectedGradeReading(grade: 9, raw: "9", location: "haut-gauche page 1", confidence: "high")
+        XCTAssertEqual(OCRService.majorityGradeVote([five, nine, nineHigh])?.grade ?? -1, 9.0, accuracy: 0.001, "9 gagne 2 à 1 malgré le « high » isolé de 5 (#89)")
+        XCTAssertEqual(OCRService.majorityGradeVote([nine])?.grade ?? -1, 9.0, accuracy: 0.001)
+        XCTAssertEqual(OCRService.majorityGradeVote([five])?.grade ?? -1, 5.0, accuracy: 0.001)
+        XCTAssertEqual(OCRService.majorityGradeVote([five, nine])?.grade ?? -1, 5.0, accuracy: 0.001, "À défaut de majorité stricte, la confiance la plus haute l'emporte")
+        XCTAssertNil(OCRService.majorityGradeVote([]))
+
+        let fakeCrop = Data([0xFF, 0xD8, 0xFF, 0xD9])
+        let pageCrops = [(pageNumber: 1, crops: [("Photo 1 — large", fakeCrop)])]
+        let cornerCrops = [(pageNumber: 1, crops: [("coin gauche", fakeCrop), ("coin droit", fakeCrop)])]
+
+        // 4. Fraction explicite « high » -> un seul appel, sortie immédiate (pas de vote inutile)
+        let fake1 = FakeCoachAPI()
+        fake1.detectedGradeReplies = [DetectedGradeReading(grade: 10.5, raw: "10,5/20", location: "haut-droit", confidence: "high")]
+        let r1 = await OCRService.runPerPageGradeDetection(client: fake1, perPageCrops: pageCrops, perPageCornerCrops: cornerCrops)
+        XCTAssertEqual(r1?.grade ?? -1, 10.5, accuracy: 0.001)
+        XCTAssertEqual(fake1.gradeCallCount, 1)
+
+        // 5. Chiffre nu « high » trompeur (5) confirmé par zooms coins (9, 9) -> vote corrige en 9 en 3 appels
+        let fake2 = FakeCoachAPI()
+        fake2.detectedGradeReplies = [five, nineHigh, nine]
+        let r2 = await OCRService.runPerPageGradeDetection(client: fake2, perPageCrops: pageCrops, perPageCornerCrops: cornerCrops)
+        XCTAssertEqual(r2?.grade ?? -1, 9.0, accuracy: 0.001)
+        XCTAssertEqual(fake2.gradeCallCount, 3)
+        XCTAssertEqual(fake2.gradeCropCounts, [1, 2, 2], "1 lecture large + 2 lectures zooms de coins")
+
+        // 6. Lectures coins en échec (nil) -> repli sur la lecture large de la page prioritaire
+        let fake3 = FakeCoachAPI()
+        fake3.detectedGradeReplies = [nine, nil, nil]
+        let r3 = await OCRService.runPerPageGradeDetection(client: fake3, perPageCrops: pageCrops, perPageCornerCrops: cornerCrops)
+        XCTAssertEqual(r3?.grade ?? -1, 9.0, accuracy: 0.001)
+    }
+
     func testMigrationLarge4EtVerrouillageFrancaisVoxtral() throws {
         // 1. Toute préférence sauvegardée sur mistral-medium-latest ou voice_592 migre automatiquement (#86 / #87)
         let oldJSON = Data(#"{"model":"mistral-medium-latest","voxtralVoice":"voice_592","tts":"voxtral","mode":"vocal"}"#.utf8)

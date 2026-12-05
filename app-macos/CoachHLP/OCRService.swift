@@ -50,6 +50,13 @@ struct MultiPageOCRResult: Equatable {
     }
 }
 
+/// Zooms « large » (tiers supérieur) + zooms extrêmes des coins produits pour une page candidate (#89).
+private struct PerPageGradeCrops {
+    let pageNumber: Int
+    let crops: [(label: String, jpeg: Data)]
+    let cornerCrops: [(label: String, jpeg: Data)]
+}
+
 enum OCRService {
     /// Extraction simple (1 fichier image ou PDF) — rétrocompatible avec les appelants existants.
     /// Normalise automatiquement les photos iPhone (HEIC/EXIF) avant l'envoi à Mistral OCR.
@@ -140,11 +147,17 @@ enum OCRService {
                     pageDrafts = document.pages.map { ocrVisionSingleImage($0.jpegData).trimmingCharacters(in: .whitespacesAndNewlines) }
                 }
                 let candidateIndices = DocumentPackager.gradeCandidatePageIndices(for: document, pageDrafts: pageDrafts, limit: 4)
-                let perPageGradeCrops: [(pageNumber: Int, crops: [(label: String, jpeg: Data)])] = await Task.detached(priority: .userInitiated) {
+                let perPageGradeCrops: [PerPageGradeCrops] = await Task.detached(priority: .userInitiated) {
                     candidateIndices.map { idx in
-                        (pageNumber: idx + 1, crops: DocumentPackager.gradeBoxCropsForSinglePage(document.pages[idx], pageNumber: idx + 1))
+                        PerPageGradeCrops(
+                            pageNumber: idx + 1,
+                            crops: DocumentPackager.gradeBoxCropsForSinglePage(document.pages[idx], pageNumber: idx + 1),
+                            cornerCrops: DocumentPackager.gradeCornerCropsForSinglePage(document.pages[idx], pageNumber: idx + 1)
+                        )
                     }
                 }.value
+                let perPageCrops = perPageGradeCrops.map { (pageNumber: $0.pageNumber, crops: $0.crops) }
+                let perPageCornerCrops = perPageGradeCrops.map { (pageNumber: $0.pageNumber, crops: $0.cornerCrops) }
                 async let marginTimed: ((text: String, warning: String?), Int) = {
                     let t0 = Date()
                     let res = await runVisionHandwritingParallel(
@@ -158,7 +171,8 @@ enum OCRService {
                     let t0 = Date()
                     let res = await runPerPageGradeDetection(
                         client: visionClient,
-                        perPageCrops: perPageGradeCrops
+                        perPageCrops: perPageCrops,
+                        perPageCornerCrops: perPageCornerCrops
                     )
                     return (res, Int(Date().timeIntervalSince(t0) * 1000))
                 }()
@@ -325,29 +339,85 @@ enum OCRService {
         return (parts.joined(separator: "\n\n"), parts.isEmpty ? firstError : nil)
     }
 
-    /// Inspecte en 2 temps pour combiner vitesse (~10–14 s sans congestion API) et indépendance à l'ordre des photos :
-    /// 1. Teste d'abord uniquement la page d'en-tête prioritaire (`rank == 0`) — si confiance « high », arrêt immédiat
-    ///    (évite de saturer l'API Mistral avec 6 appels Vision simultanés et d'entraîner des timeouts à 60 s) ;
-    /// 2. Seulement si `rank == 0` ne renvoie pas une note « high », inspecte les autres pages en parallèle
-    ///    avec arrêt anticipé dès confiance « high » (#88).
-    private static func runPerPageGradeDetection(
+    /// `true` si la lecture est une fraction explicite (`9/20`, `9 sur 20`) — sans ambiguïté,
+    /// contrairement à un chiffre seul manuscrit qui peut être confondu (9 ↔ 5) (#89).
+    static func isExplicitGradeFraction(_ raw: String) -> Bool {
+        let r = raw.lowercased()
+        return r.contains("/20") || r.contains("/ 20") || r.contains("sur 20")
+    }
+
+    /// Deux lectures désignent la même note (tolérance d'un centième, ex. 9 vs 9,0).
+    static func sameGradeReading(_ a: DetectedGradeReading, _ b: DetectedGradeReading) -> Bool {
+        abs(a.grade - b.grade) < 0.01
+    }
+
+    private static func confidenceRank(_ r: DetectedGradeReading) -> Int {
+        switch r.confidence.lowercased() {
+        case "high": return 3
+        case "medium": return 2
+        case "low": return 1
+        default: return 0
+        }
+    }
+
+    /// Vote majoritaire sur des lectures de note : majorité STRICTE sur des buckets au quart de point
+    /// (ex. [9, 5, 9] → 9 gagne 2 contre 1) ; à défaut de majorité stricte, renvoie la lecture de
+    /// confiance la plus haute. Renvoie nil si aucune lecture (#89).
+    static func majorityGradeVote(_ readings: [DetectedGradeReading]) -> DetectedGradeReading? {
+        let valid = readings.filter { $0.grade >= 0 && $0.grade <= 20 }
+        guard !valid.isEmpty else { return nil }
+        let groups = Dictionary(grouping: valid) { Int(round($0.grade * 4)) }
+        let ranked = groups.sorted { a, b in
+            if a.value.count != b.value.count { return a.value.count > b.value.count }
+            return confidenceRank(a.value[0]) > confidenceRank(b.value[0])
+        }
+        if let best = ranked.first, best.value.count * 2 > valid.count {
+            return best.value.max { confidenceRank($0) < confidenceRank($1) }
+        }
+        return valid.max { confidenceRank($0) < confidenceRank($1) }
+    }
+
+    /// Inspecte en 2 temps pour combiner vitesse et indépendance à l'ordre des photos (#88 / #89) :
+    /// 1. Page d'en-tête prioritaire (`rank == 0`) : une fraction explicite « high » (ex. `11,5/20`)
+    ///    termine immédiatement ; un CHIFFRE NU ou une confiance < high est confirmé par 1–2 lectures
+    ///    des zooms extrêmes des coins (payload léger, rapide même sous charge) résolues par vote
+    ///    majoritaire — un seul avis « high » sur chiffre nu ne suffit plus ;
+    /// 2. Si la page 0 reste sans note majoritaire, inspecte les autres pages en parallèle
+    ///    avec arrêt anticipé dès fraction explicite « high ».
+    static func runPerPageGradeDetection(
         client: CoachAPI,
-        perPageCrops: [(pageNumber: Int, crops: [(label: String, jpeg: Data)])]
+        perPageCrops: [(pageNumber: Int, crops: [(label: String, jpeg: Data)])],
+        perPageCornerCrops: [(pageNumber: Int, crops: [(label: String, jpeg: Data)])] = []
     ) async -> DetectedGradeReading? {
         guard !perPageCrops.isEmpty else { return nil }
 
         var readings: [(rank: Int, reading: DetectedGradeReading)] = []
 
-        // Phase 1 : page d'en-tête prioritaire uniquement (4 appels Vision max en parallèle avec les marges au lieu de 6).
-        if let primary = perPageCrops.first, !primary.crops.isEmpty,
-           let firstReading = try? await client.detectHomeworkGrade(crops: primary.crops) {
-            readings.append((0, firstReading))
-            if firstReading.confidence.lowercased() == "high" {
-                return firstReading
+        // Phase 1 : page d'en-tête prioritaire + confirmation par coins si chiffre nu / confiance faible.
+        if let primary = perPageCrops.first, !primary.crops.isEmpty {
+            let wide = try? await client.detectHomeworkGrade(crops: primary.crops)
+            if let w = wide, w.confidence.lowercased() == "high", isExplicitGradeFraction(w.raw) {
+                return w
+            }
+            let corners = perPageCornerCrops.first?.crops ?? []
+            var votes: [DetectedGradeReading] = []
+            if let w = wide { votes.append(w) }
+            if !corners.isEmpty {
+                if let t1 = try? await client.detectHomeworkGrade(crops: corners) { votes.append(t1) }
+                // 3e avis dès qu'il y a désaccord ou un seul vote (timeout, etc.)
+                let needsThird = votes.count < 2 || !votes.allSatisfy({ sameGradeReading($0, votes[0]) })
+                if needsThird, let t2 = try? await client.detectHomeworkGrade(crops: corners) { votes.append(t2) }
+            }
+            if let winner = majorityGradeVote(votes) {
+                let agree = votes.filter { sameGradeReading($0, winner) }.count
+                if agree >= 2 || (winner.confidence.lowercased() == "high" && isExplicitGradeFraction(winner.raw)) {
+                    return winner
+                }
+                readings.append((0, winner))
             }
         }
 
-        // Phase 2 : si la page 0 n'a pas donné de note « high » (ex. photos dans le désordre), inspecte les autres pages.
+        // Phase 2 : si la page 0 n'a pas donné de note majoritaire (ex. photos dans le désordre), inspecte les autres pages.
         let remaining = Array(perPageCrops.dropFirst())
         if !remaining.isEmpty {
             let extra: [(rank: Int, reading: DetectedGradeReading)] = await withTaskGroup(
@@ -364,7 +434,7 @@ enum OCRService {
                 for await (rank, reading) in group {
                     if let reading {
                         found.append((rank, reading))
-                        if reading.confidence.lowercased() == "high" {
+                        if reading.confidence.lowercased() == "high", isExplicitGradeFraction(reading.raw) {
                             group.cancelAll()
                             break
                         }
@@ -377,17 +447,13 @@ enum OCRService {
 
         guard !readings.isEmpty else { return nil }
         func score(_ item: (rank: Int, reading: DetectedGradeReading)) -> Int {
-            let conf: Int
-            switch item.reading.confidence.lowercased() {
-            case "high": conf = 30
-            case "medium": conf = 20
-            case "low": conf = 10
-            default: conf = 5
-            }
-            let explicitFraction = (item.reading.raw.contains("/20") || item.reading.raw.contains("/ 20")) ? 5 : 0
-            return conf + explicitFraction - item.rank
+            confScore(item.reading) + (isExplicitGradeFraction(item.reading.raw) ? 5 : 0) - item.rank
         }
         return readings.max(by: { score($0) < score($1) })?.reading
+    }
+
+    private static func confScore(_ r: DetectedGradeReading) -> Int {
+        confidenceRank(r) * 10
     }
 
     static func mimeTypeOf(_ data: Data) -> String {
