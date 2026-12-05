@@ -251,7 +251,15 @@ Shipped on **`main`** (`e4b4729`), Developer ID signed, Apple-notarized (`Accept
 - **Short, natural Coach questions (`AtelierEngine.swift`, `#77`).** Tightened Step 2 & Prépabac opening prompts to 1–2 plain-French sentences and explicitly barred referencing the exam's companion text author during autonomous *Essai* / *Dissertation* / *Plan* exercises.
 - **Automated Verification (`v1.3.5`).** `python3 scripts/check_static.py` (`RESULTAT: OK`, 37 Swift files, 0 secrets); `xcodebuild test` (`CoachHLPTests` on macOS): **123 executed, 1 skipped, 0 failures (`** TEST SUCCEEDED **`)**.
 
+## Update, 5 December 2026 — `v1.3.6` (build 26): Smart Non-Presumptuous Prépabac Page Guidance (`#78`)
+
+Shipped on **`main`** (`c06c1bc`), Developer ID signed, Apple-notarized (`Accepted`, id `ad736f18-7d2c-485d-b310-abd4d2c504bc`), stapled, Gatekeeper-verified (`Notarized Developer ID`), and published with an EdDSA-signed Sparkle `appcast.xml` at `https://github.com/Alexis1537/Mistral_Terminale_Coach/releases/tag/v1.3.6`.
+
+- **Removed rigid "2 pages" assumption & false warning banner (`PrepabacIndex.swift`, `PhiloCatalog.swift`, `AtelierStudioView.swift`, `#78`).** Fiche cards now honestly display their Sommaire starting page (`dès p. 42`, `dès p. 190`, etc.) and instruct Claudia to scan *at least the indicated page plus any following pages if the lesson spans multiple pages*, without falsely assuming 2 pages or nagging with a missing-page warning when a fiche fits on 1 page (or in 1 double-page photo).
+- **Cleared stale takeaways during re-scan (`Store.swift`, `#78`).** Resetting `prepabacSummary` at the start of `applyPrepabacAttachment` prevents previous-fiche bullet points from lingering while Mistral processes new photos.
+- **Automated Verification (`v1.3.6`).** `python3 scripts/check_static.py` (`RESULTAT: OK`, 37 Swift files, 0 secrets); `xcodebuild test` (`CoachHLPTests` on macOS): **123 executed, 1 skipped, 0 failures (`** TEST SUCCEEDED **`)**.
+
 ### Resume Here Next
 
-- Update via **Réglages → Vérifier les mises à jour** (Sparkle `v1.3.5`, build 25) and walk through the simplified single-column Atelier end-to-end.
+- Update via **Réglages → Vérifier les mises à jour** (Sparkle `v1.3.6`, build 26) and walk through the single-column Atelier end-to-end.
 - Remaining open GitHub issues: `#2` (Epic) and `#16` (SwiftData migration).
