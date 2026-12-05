@@ -1,80 +1,81 @@
-# Coach HLP — Terminale
+# Coach HLP et Philo — Terminale
 
-Mini-application pour travailler l'HLP (Humanités, Littérature, Philosophie) en blocs de
-45 minutes, avec Mistral Large 4 (Le Chat, version étudiant) comme coach — jamais comme
-rédacteur.
+Application native **macOS (SwiftUI)** — accompagnée d'une version web autonome — pour préparer la **Spécialité HLP** (Humanités, Littérature et Philosophie, coeff. 16) et la **Philosophie Tronc commun** (coeff. 8) au baccalauréat général en blocs guidés de 45 minutes, avec un objectif clair : **progresser vers 15/20** (et viser l'excellence **16–19/20**) en travaillant la méthode — sans jamais rédiger à la place de l'élève.
 
-Objectif : progresser d'environ 10/20 vers 14-15/20 en travaillant la méthode.
+Propulsée 100 % par les modèles **Mistral AI** :
+- **Mistral Large 4** (`mistral-large-4-0`) pour le coaching, la vérification factuelle stricte, le déchiffrage Vision des annotations manuscrites et la détection dédiée de la note `/20`.
+- **Mistral OCR 4.1** (`mistral-ocr-latest`) pour l'extraction fidèle des copies manuscrites multi-pages et des pages de manuels / Prépabac.
+- **Voxtral Mini TTS 3** (`voxtral-mini-tts-3-0`, voix native française `fr_marie_neutral`) en flux HTTP/2 MP3 décodé sans coupure dans `AVAudioEngine` + reconnaissance vocale pour un mode conversation mains libres.
 
-## Contenu
+---
 
-- `index.html` — l'application web (un seul fichier, aucune installation, fonctionne hors ligne)
-- `PROMPT_SYSTEME.md` — le prompt système à épingler dans le projet Le Chat
-- `app-macos/` — l'application native **Swift/SwiftUI** (macOS 14+ et iPhone 15 / iOS 17+) :
-  projet Xcode, sources multiplateformes, `SPECIFICATION.md` (direction produit de Claudia +
-  exigences testables), `README.md` (lancement zéro terminal)
-- `scripts/setup-local-macos.sh` — installe une **session locale** du projet sur un Mac
-  (dossier `~/Developer/Mistral HLP Coach` par défaut, branche `vibe/swift-macos-app-600e3a`)
-- `scripts/gen_pbxproj.py` — régénère le projet Xcode de `app-macos/` si besoin
+## Fonctionnalités clés (`v1.0.1`)
 
-## Utilisation
+- **Bascule Mode HLP / Mode Philo** : deux environnements strictement isolés (prompt système officiel BO / éduscol, fils de discussion, notes, observations longitudinales, ateliers et sommaires Prépabac propres à chaque matière), reliés par un radar partagé de 6 compétences méthodologiques transversales (*Problématisation*, *Interprétation / Explication*, *Profondeur d'argumentation*, *Lien exemple → thèse*, *Transitions*, *Conclusion*).
+- **Analyse de copies corrigées (photo / PDF)** :
+  - Extraction OCR + déchiffrage Vision parallèle des marges du professeur + lecteur de note dédié sur tout le tiers supérieur de chaque page (indépendant de l'ordre des photos).
+  - **Vérification factuelle stricte** : tolérance sur la forme, zéro tolérance sur les erreurs factuelles manifestes (auteurs, œuvres, siècles, thèses), signalées dans un encadré corail dédié.
+  - **Mise en page éditoriale structurée** : pastilles de sections colorées (*Ce qui fonctionne déjà bien*, *Annotations clés*, *Pourquoi tu as eu X/20 plutôt que 15/20* + encadré doré *Cap excellence · 16–19/20*, *Priorité n° 1 pour atteindre 15/20*), bouton 1-clic vers un Atelier ciblé et cartes d'approfondissement cliquables.
+- **Atelier guidé de 45 minutes (4 étapes)** : *Préparer* (défi ciblé + annale officielle 2021–2026 + pages Prépabac recommandées) → *Réfléchir avec le Coach* → *Rédiger* (clavier ou photo de brouillon papier) → *Corriger & progresser* (note indicative séparée des notes officielles du lycée, micro-exercice et ancre mémorielle).
+- **Repères Prépabac Hatier intégrés** : indexation structurée des sommaires officiels (*Prépabac HLP Terminale* — 6 chapitres, 36 fiches ; *Prépabac Philosophie Terminale* — 17 notions, 51 fiches, 20 fiches de *La Liste des Méthodes* ; aucun texte de cours protégé embarqué).
+- **Mises à jour automatiques Sparkle 2** : application signée **Developer ID**, notarisée par Apple, vérifiée par Gatekeeper et distribuée avec un flux `appcast.xml` signé EdDSA.
 
-1. Ouvrir `index.html` dans un navigateur (téléphone ou ordinateur).
-2. Dans [Le Chat](https://chat.mistral.ai), créer un projet « Coach HLP » et y coller le
-   prompt système contenu dans `PROMPT_SYSTEME.md`.
-3. Pendant chaque bloc de 45 min : onglet « Session 45 min » pour le minuteur et les phases.
-4. Onglets « Analyser un devoir », « Vérifier mon plan » et « Quiz » : remplir les champs,
-   cliquer sur « Copier le prompt », puis coller ce prompt dans le projet Le Chat.
-5. Onglet « Carnet de bord » : enregistrer chaque session (objectif, compétence, note, bilan)
-   pour visualiser la progression vers 14-15/20.
+---
 
-## Application native Mac / iPhone (branche `vibe/swift-macos-app-600e3a`)
+## Installation (macOS 14+)
 
-En parallèle de la version web, une version **native Swift** existe dans `app-macos/` :
-mêmes fonctionnalités (session 45 min, coach texte/vocal, analyse de devoir, carnet de
-bord, planning, méthode, réglages), design kawaii v3 choisi par Claudia, une seule base de
-code pour **Mac (macOS 14+)** et **iPhone 15 (iOS 17+)**. La spécification produit/technique
-et les tickets TDD sont dans `app-macos/SPECIFICATION.md` (issues GitHub `app-native`/`tdd`).
-Lancement : ouvrir `app-macos/CoachHLP.xcodeproj` dans Xcode, bouton ▶. Voir
-[`app-macos/README.md`](app-macos/README.md).
+1. Télécharger la dernière archive **`CoachHLP-1.0.1.zip`** depuis la page [GitHub Releases](https://github.com/Alexis1537/Mistral_Terminale_Coach/releases/latest).
+2. Décompresser l'archive et glisser **`CoachHLP.app`** (affiché *Coach HLP et Philo*) dans `/Applications`.
+3. Au premier lancement, renseigner sa clé API Mistral dans **Réglages** (stockée localement dans le coffre chiffré AES-256-GCM / Trousseau macOS).
+4. Les mises à jour ultérieures se font directement dans l'application via **Réglages → Vérifier les mises à jour**.
 
-## Session locale sur Mac
+---
 
-**Premier lancement** (le dossier `~/Developer/Mistral HLP Coach` est vide, le script n'y est pas encore) :
+## Développement local & tests
 
 ```bash
-cd ~/Developer
-git clone --branch vibe/swift-macos-app-600e3a https://github.com/Alexis1537/Mistral_Terminale_Coach.git "Mistral HLP Coach"
-cd "Mistral HLP Coach" && vibe   # session Vibe locale, déjà sur la bonne branche
+git clone https://github.com/Alexis1537/Mistral_Terminale_Coach.git "Mistral HLP Coach"
+cd "Mistral HLP Coach"
+
+# Vérification statique (syntaxe Swift, cohérence pbxproj, absence de secrets)
+python3 scripts/check_static.py
+
+# Suite complète de tests unitaires macOS (132 tests)
+xcodebuild -project app-macos/CoachHLP.xcodeproj -scheme CoachHLP \
+  -destination 'platform=macOS' -only-testing:CoachHLPTests test
 ```
 
-**Mises à jour ultérieures** : `bash scripts/setup-local-macos.sh` (depuis le dossier, ou avec le chemin en argument).
+Pour lancer dans Xcode : ouvrir [`app-macos/CoachHLP.xcodeproj`](app-macos/CoachHLP.xcodeproj) et cliquer sur **▶**.
+Pour régénérer le projet Xcode après ajout/suppression de fichiers Swift : `python3 scripts/gen_pbxproj.py`.
+Pour signer, notariser et générer une nouvelle release Sparkle 2 : `./scripts/release_macos.sh <version> <build>`.
 
-Astuce : `vibe` ne prend **pas** de branche en argument (`vibe vibe/...` provoque une erreur) — on choisit la branche avec `git checkout vibe/swift-macos-app-600e3a` avant de lancer `vibe` ; un texte après `vibe` est le prompt initial (ex. `vibe "résume la spec"`).
+---
 
-## Confidentialité
+## Structure du dépôt
 
-- Rien n'est envoyé automatiquement : l'application génère des textes que l'on copie-colle
-  soi-même dans Le Chat. Aucune clé API n'est nécessaire.
-- Les sessions et les notes sont stockées uniquement dans le navigateur de l'appareil
-  (localStorage) et ne quittent pas l'appareil.
+- `app-macos/` — Application native **Swift / SwiftUI** (sources, tests unitaires `CoachHLPTests`, tests UI `CoachHLPUITests`, [`app-macos/README.md`](app-macos/README.md) et [`app-macos/SPECIFICATION.md`](app-macos/SPECIFICATION.md)).
+- `scripts/` — Outillage de build et de release (`gen_pbxproj.py`, `check_static.py`, `release_macos.sh`).
+- `index.html` & `PROMPT_SYSTEME.md` — Prototype web hors-ligne historique (copier-coller manuel vers Le Chat, sans clé API).
+- `HANDOFF.md` — Journal technique des évolutions et décisions d'architecture.
 
-## Partage avec l'élève
+---
 
-Le repo est privé : ajouter son compte GitHub comme collaborateur
-(Settings → Collaborators → Add people) pour qu'elle puisse y accéder, ou rendre le repo
-public. Pour héberger l'application en ligne : activer GitHub Pages
-(Settings → Pages → Deploy from a branch).
+## Confidentialité & sécurité
+
+- **Dépôt public, zéro donnée personnelle** : aucune copie d'élève, aucune note personnelle, aucun secret ni aucune clé API n'est jamais stocké dans ce dépôt.
+- **Stockage 100 % local** : l'historique des échanges, les notes, les extraits de manuels, les noms de professeurs et le profil de progression restent uniquement sur le Mac de l'élève (`UserDefaults` + coffre local chiffré `AES-256-GCM` / Trousseau macOS pour la clé API).
+- **Appels réseau strictement limités** : seuls les échanges envoyés volontairement au Coach, à l'OCR/Vision ou à la synthèse vocale transitent directement vers `api.mistral.ai` (et, hors copies jointes, une vérification documentaire ponctuelle sur les sites officiels `education.gouv.fr` / `eduscol.education.gouv.fr`).
+
+---
 
 ## Structure d'un bloc de 45 minutes
 
 | Phase | Durée | Activité |
 |---|---|---|
-| Mise en route | 5 min | Objectif du bloc en une phrase + compétence choisie |
-| Lecture active | 10 min | Lire l'énoncé/le texte avec un crayon, souligner, formuler la problématique |
-| Production | 20 min | Rédiger le plan ou 2-3 paragraphes ; le coach vérifie sans rédiger |
-| Auto-évaluation | 7 min | Comparer au barème : 3 points à garder, 3 à corriger |
-| Bilan | 3 min | Une phrase « ce que je retiens », enregistrée dans le carnet de bord |
+| Mise en route | 5 min | Objectif du bloc en une phrase + compétence ciblée |
+| Lecture active | 10 min | Analyser les termes, dégager la tension et formuler la problématique |
+| Production | 20 min | Construire le plan ou rédiger 2–3 paragraphes ; le coach guide sans rédiger |
+| Auto-évaluation | 7 min | Comparer aux critères du bac (objectif 15/20) : points forts et corrections |
+| Bilan | 3 min | Ancrer le réflexe méthodologique retenu dans le carnet de bord |
 
-Rythme conseillé : 3 blocs de 45 min par semaine (ex. lundi dissertation, mercredi
-commentaire, vendredi quiz + relecture des bilans).
+Rythme conseillé : 3 blocs de 45 min par semaine (en alternant Spécialité HLP et Philosophie Tronc commun).

@@ -1134,7 +1134,7 @@ final class CoachHLPTests: XCTestCase {
         XCTAssertEqual(result.pageCount, 2)
         XCTAssertNil(result.warning)
         XCTAssertTrue(DocumentPackager.isPDF(fake.dernierOCRData ?? Data()), "Mistral OCR doit recevoir le PDF unique assemblé")
-        XCTAssertEqual(fake.dernierVisionPageCount, 5, "Mistral Vision doit examiner les 2 pages complètes + leurs 2 zooms marge gauche + le zoom en-tête couleur de la page 1 (#83)")
+        XCTAssertEqual(fake.dernierVisionPageCount, 4, "Mistral Vision examine les 2 pages complètes + leurs 2 zooms marge gauche (le tiers supérieur étant géré par le lecteur de note dédié #88)")
         XCTAssertTrue(result.combinedForCoach.contains("Le cheminement est confus"))
         XCTAssertTrue(result.combinedForCoach.contains("Suite de la copie."))
     }
