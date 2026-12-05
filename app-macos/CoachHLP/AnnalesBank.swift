@@ -329,15 +329,18 @@ struct SkillMasteryProfile: Codable, Equatable {
                 guard let idx = profile.entries.firstIndex(where: { $0.skill == skill }) else { continue }
                 let alreadyAnchored = profile.entries[idx].anchors.contains { $0.sourceTitle == hw.title }
                 if !alreadyAnchored {
-                    let excerpt = hw.summary.trimmingCharacters(in: .whitespacesAndNewlines)
+                    let rawSummary = stripMarkdownForPlainText(hw.summary)
+                        .replacingOccurrences(of: #"\[Page\s+\d+[^\]]*\]"#, with: "", options: .regularExpression)
+                        .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
+                        .trimmingCharacters(in: .whitespacesAndNewlines)
                     let anchor = SkillMemoryAnchor(
                         date: hw.date,
                         sourceTitle: hw.title,
                         whatWorked: hw.grade.map { String(format: "Copie évaluée à %g/20 — bases déjà présentes sur le thème.", $0) }
                             ?? "Idées de départ repérées sur cette copie.",
-                        whatSlipped: excerpt.isEmpty
+                        whatSlipped: rawSummary.isEmpty || rawSummary.lowercased().contains("passage visé")
                             ? "Axe « \(skill.label) » signalé comme prioritaire sur cette copie."
-                            : String(excerpt.prefix(160)),
+                            : String(rawSummary.prefix(140)),
                         agreedMethod: defaultMethodFor(skill: skill)
                     )
                     profile.entries[idx].anchors.insert(anchor, at: 0)

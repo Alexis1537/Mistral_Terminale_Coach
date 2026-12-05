@@ -17,7 +17,7 @@ enum AtelierStep: Int, Codable, CaseIterable, Identifiable {
         case .preparer: return "Préparer"
         case .reflechir: return "Réfléchir"
         case .rediger: return "Rédiger"
-        case .debriefer: return "Corriger & progresser"
+        case .debriefer: return "Corriger"
         }
     }
 
@@ -340,6 +340,28 @@ struct AtelierSession: Codable, Identifiable, Equatable {
 
     func turns(for step: AtelierStep) -> [AtelierCoachTurn] {
         coachTurns.filter { $0.step == step }
+    }
+
+    /// Présentation courte et toujours propre pour l'encadré Étape 1 (même pour une session
+    /// persistée avant v1.3.3 dont `rappelSummary` contenait du markdown ou des repères OCR bruts) (#76).
+    var cleanStep1Brief: String {
+        let containsRawArtifacts = rappelSummary.contains("`")
+            || rappelSummary.contains("**")
+            || rappelSummary.contains("[Page ")
+            || rappelSummary.contains("marge gauche")
+            || rappelSummary.count > 260
+        if !containsRawArtifacts {
+            let trimmed = stripMarkdownForPlainText(rappelSummary).trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty {
+                return trimmed
+            }
+        }
+        if let anchor = memoryAnchor {
+            let method = stripMarkdownForPlainText(anchor.agreedMethod).trimmingCharacters(in: .whitespacesAndNewlines)
+            let methodClause = method.isEmpty ? SkillMasteryProfile.defaultMethodFor(skill: skill) : method
+            return "Suite à « \(anchor.sourceTitle) », on consolide « \(skill.label) » sur un sujet neuf (\(annale.annee)) : \(methodClause)"
+        }
+        return "Objectif du jour : ancrer le réflexe « \(skill.label) » sur une annale officielle neuve (\(annale.annee)) — \(SkillMasteryProfile.defaultMethodFor(skill: skill))"
     }
 
     var effectiveGoldenRule: String {

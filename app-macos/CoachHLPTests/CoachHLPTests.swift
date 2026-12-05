@@ -2623,4 +2623,30 @@ final class StoreTests: XCTestCase {
         XCTAssertTrue(decoded.prepNotes.isEmpty)
         XCTAssertTrue(decoded.coachTurns.isEmpty)
     }
+
+    func testCleanStep1BriefNettoieAncienRappelAvecMarkdownEtMargeOCR() {
+        let annale = AnnalesBank.allPapers(for: .hlp)[0]
+        let anchor = SkillMemoryAnchor(
+            date: Date(),
+            sourceTitle: "Devoir corrigé (3 pages)",
+            whatWorked: "Idées de départ repérées.",
+            whatSlipped: "- `[Page 1 — marge gauche, ligne 6]` → **« simple mais »**",
+            agreedMethod: "Partir du paradoxe du sujet puis formuler une question tendue."
+        )
+        let polluted = AtelierSession(
+            subject: .hlp,
+            skill: .problematisation,
+            exercisePart: .essai,
+            annale: annale,
+            memoryAnchor: anchor,
+            rappelSummary: "Rappel : Ce qui t'avait freinée : - `[Page 1 — marge gauche, ligne 6]` → **« simple mais »**",
+            prepabacPrompt: "Prompt"
+        )
+        let brief = polluted.cleanStep1Brief
+        XCTAssertFalse(brief.contains("`"), "aucun backtick brut dans le brief : \(brief)")
+        XCTAssertFalse(brief.contains("**"), "aucune étoile markdown dans le brief : \(brief)")
+        XCTAssertFalse(brief.contains("marge gauche"), "aucun repère OCR de marge dans le brief : \(brief)")
+        XCTAssertTrue(brief.contains("Devoir corrigé (3 pages)"))
+        XCTAssertEqual(AtelierStep.debriefer.shortTitle, "Corriger")
+    }
 }

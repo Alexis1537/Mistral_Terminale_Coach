@@ -183,7 +183,7 @@ struct AtelierStudioView: View {
     // MARK: - Barre supérieure épurée (Accueil · 4 étapes · Chrono doux · Menu ⋯)
 
     private var studioTopBar: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 8) {
             // Retour Accueil + repère matière/compétence
             Button {
                 store.speech.stop()
@@ -191,8 +191,8 @@ struct AtelierStudioView: View {
             } label: {
                 Label("Accueil", systemImage: "chevron.left")
                     .font(.caption.weight(.bold))
-                    .padding(.horizontal, 11)
-                    .padding(.vertical, 6)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
                     .background(Color.white.opacity(0.92))
                     .foregroundColor(accentDark)
                     .overlay(Capsule().stroke(accentPrimary.opacity(0.32), lineWidth: 1))
@@ -200,20 +200,23 @@ struct AtelierStudioView: View {
             }
             .buttonStyle(.plain)
             .popPill()
+            .fixedSize()
             .accessibilityIdentifier("atelierBackHomeButton")
 
-            HStack(spacing: 6) {
+            HStack(spacing: 5) {
                 SubjectBadgePill(subject: atelier.subject)
                 Text(atelier.skill.shortLabel)
                     .font(.caption.weight(.bold))
                     .foregroundColor(AppTheme.ink)
                     .lineLimit(1)
+                    .truncationMode(.tail)
             }
+            .layoutPriority(0.5)
 
-            Spacer(minLength: 8)
+            Spacer(minLength: 4)
 
-            // 4 étapes claires et sereines
-            HStack(spacing: 5) {
+            // 4 étapes claires, compactes et jamais coupées (#76)
+            HStack(spacing: 4) {
                 ForEach(AtelierStep.allCases) { step in
                     let isCurrent = atelier.currentStep == step
                     let isDone = step.rawValue < atelier.currentStep.rawValue
@@ -223,14 +226,14 @@ struct AtelierStudioView: View {
                             store.setActiveAtelierStep(step)
                         }
                     } label: {
-                        HStack(spacing: 5) {
+                        HStack(spacing: 4) {
                             if isDone && !isCurrent {
                                 Image(systemName: "checkmark")
-                                    .font(.system(size: 9, weight: .heavy))
+                                    .font(.system(size: 8.5, weight: .heavy))
                             } else {
                                 Text("\(step.numero)")
-                                    .font(.caption2.weight(.heavy))
-                                    .frame(width: 16, height: 16)
+                                    .font(.system(size: 10, weight: .heavy))
+                                    .frame(width: 15, height: 15)
                                     .background(isCurrent ? Color.white.opacity(0.24) : accentPrimary.opacity(0.12))
                                     .clipShape(Circle())
                             }
@@ -238,8 +241,8 @@ struct AtelierStudioView: View {
                                 .font(.caption.weight(isCurrent ? .bold : .semibold))
                                 .lineLimit(1)
                         }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 5)
                         .background(
                             isCurrent
                                 ? AnyShapeStyle(LinearGradient(colors: accentGradient, startPoint: .leading, endPoint: .trailing))
@@ -255,107 +258,112 @@ struct AtelierStudioView: View {
                         .clipShape(Capsule())
                     }
                     .buttonStyle(.plain)
+                    .fixedSize()
 
                     if step != .debriefer {
                         Image(systemName: "chevron.right")
-                            .font(.system(size: 8, weight: .bold))
+                            .font(.system(size: 7.5, weight: .bold))
                             .foregroundColor(AppTheme.muted.opacity(0.55))
                     }
                 }
             }
+            .layoutPriority(2)
 
-            Spacer(minLength: 8)
+            Spacer(minLength: 4)
 
-            // Chrono doux (repère de rythme uniquement — ne change jamais l'écran de force)
-            Button {
-                timer.toggle()
-            } label: {
-                HStack(spacing: 5) {
-                    Image(systemName: timer.running ? "pause.fill" : "play.fill")
-                        .font(.system(size: 9, weight: .bold))
-                        .foregroundColor(timer.running ? accentPrimary : AppTheme.muted)
-                    Text(fmtTime(timer.remaining))
-                        .font(.caption.weight(.bold))
-                        .monospacedDigit()
-                        .foregroundColor(AppTheme.ink)
+            // Chrono doux + Menu discret ⋯ (toujours pleinement visibles à droite)
+            HStack(spacing: 6) {
+                Button {
+                    timer.toggle()
+                } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: timer.running ? "pause.fill" : "play.fill")
+                            .font(.system(size: 9, weight: .bold))
+                            .foregroundColor(timer.running ? accentPrimary : AppTheme.muted)
+                        Text(fmtTime(timer.remaining))
+                            .font(.caption.weight(.bold))
+                            .monospacedDigit()
+                            .foregroundColor(AppTheme.ink)
+                    }
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 5)
+                    .background(Color.white.opacity(0.92))
+                    .overlay(Capsule().stroke(timer.running ? accentPrimary.opacity(0.45) : AppTheme.line, lineWidth: 1))
+                    .clipShape(Capsule())
                 }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .background(Color.white.opacity(0.92))
-                .overlay(Capsule().stroke(timer.running ? accentPrimary.opacity(0.45) : AppTheme.line, lineWidth: 1))
-                .clipShape(Capsule())
-            }
-            .buttonStyle(.plain)
-            .help(timer.running ? "Mettre le chrono en pause" : "Lancer le chrono 45 min")
-            .accessibilityIdentifier("sessionStartPauseButton")
+                .buttonStyle(.plain)
+                .fixedSize()
+                .help(timer.running ? "Mettre le chrono en pause" : "Lancer le chrono 45 min")
+                .accessibilityIdentifier("sessionStartPauseButton")
 
-            // Menu discret ⋯ pour les réglages secondaires (zéro encombrement à l'écran)
-            Menu {
-                Section("Sujet & exercice") {
-                    Button {
-                        showAnnalePicker = true
-                    } label: {
-                        Label("Choisir une autre annale…", systemImage: "books.vertical")
-                    }
+                Menu {
+                    Section("Sujet & exercice") {
+                        Button {
+                            showAnnalePicker = true
+                        } label: {
+                            Label("Choisir une autre annale…", systemImage: "books.vertical")
+                        }
 
-                    Button {
-                        store.swapActiveAtelierAnnale()
-                    } label: {
-                        Label("Proposer un autre sujet neuf", systemImage: "shuffle")
-                    }
+                        Button {
+                            store.swapActiveAtelierAnnale()
+                        } label: {
+                            Label("Proposer un autre sujet neuf", systemImage: "shuffle")
+                        }
 
-                    Menu("Format d'exercice (\(atelier.exercisePart.shortLabel(for: atelier.subject)))") {
-                        ForEach(AtelierExercisePart.allCases) { part in
-                            Button {
-                                store.setActiveAtelierExercisePart(part)
-                            } label: {
-                                if part == atelier.exercisePart {
-                                    Label(part.label(for: atelier.subject), systemImage: "checkmark")
-                                } else {
-                                    Text(part.label(for: atelier.subject))
+                        Menu("Format d'exercice (\(atelier.exercisePart.shortLabel(for: atelier.subject)))") {
+                            ForEach(AtelierExercisePart.allCases) { part in
+                                Button {
+                                    store.setActiveAtelierExercisePart(part)
+                                } label: {
+                                    if part == atelier.exercisePart {
+                                        Label(part.label(for: atelier.subject), systemImage: "checkmark")
+                                    } else {
+                                        Text(part.label(for: atelier.subject))
+                                    }
                                 }
                             }
                         }
                     }
+
+                    Section("Chrono & mode") {
+                        Button {
+                            timer.reset()
+                        } label: {
+                            Label("Réinitialiser le chrono", systemImage: "arrow.counterclockwise")
+                        }
+
+                        Button {
+                            store.startTargetedAtelier(openSessionWidget: true)
+                            store.showToast("Nouvel atelier proposé", subtitle: store.activeAtelier?.annale.annee, icon: "sparkles", style: .accent)
+                        } label: {
+                            Label("Nouvel atelier", systemImage: "arrow.clockwise")
+                        }
+
+                        Button {
+                            onSwitchToFreeSession()
+                        } label: {
+                            Label("Passer en séance libre (chrono)", systemImage: "timer")
+                        }
+                    }
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .font(.caption.weight(.bold))
+                        .foregroundColor(AppTheme.ink)
+                        .frame(width: 28, height: 26)
+                        .background(Color.white.opacity(0.92))
+                        .overlay(Circle().stroke(AppTheme.line, lineWidth: 1))
+                        .clipShape(Circle())
                 }
-
-                Section("Chrono & mode") {
-                    Button {
-                        timer.reset()
-                    } label: {
-                        Label("Réinitialiser le chrono", systemImage: "arrow.counterclockwise")
-                    }
-
-                    Button {
-                        store.startTargetedAtelier(openSessionWidget: true)
-                        store.showToast("Nouvel atelier proposé", subtitle: store.activeAtelier?.annale.annee, icon: "sparkles", style: .accent)
-                    } label: {
-                        Label("Nouvel atelier", systemImage: "arrow.clockwise")
-                    }
-
-                    Button {
-                        onSwitchToFreeSession()
-                    } label: {
-                        Label("Passer en séance libre (chrono)", systemImage: "timer")
-                    }
-                }
-            } label: {
-                Image(systemName: "ellipsis")
-                    .font(.caption.weight(.bold))
-                    .foregroundColor(AppTheme.ink)
-                    .frame(width: 30, height: 28)
-                    .background(Color.white.opacity(0.92))
-                    .overlay(Circle().stroke(AppTheme.line, lineWidth: 1))
-                    .clipShape(Circle())
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+                .help("Options de l'atelier (changer de sujet, format, séance libre)")
+                .accessibilityIdentifier("atelierOverflowMenu")
             }
-            .menuStyle(.borderlessButton)
-            .fixedSize()
-            .help("Options de l'atelier (changer de sujet, format, séance libre)")
-            .accessibilityIdentifier("atelierOverflowMenu")
+            .layoutPriority(2)
         }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 12)
-        .background(Color.white.opacity(0.75))
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .background(Color.white.opacity(0.78))
     }
 
     // MARK: - ÉTAPE 1 : Préparer (carte centrée, calme, zéro surcharge)
@@ -376,7 +384,7 @@ struct AtelierStudioView: View {
                                 .foregroundColor(accentDark)
                             MasteryLevelBadge(level: entry.level)
                         }
-                        Text(atelier.rappelSummary)
+                        Text(atelier.cleanStep1Brief)
                             .font(store.settings.confort ? .body : .subheadline)
                             .foregroundColor(AppTheme.ink)
                             .fixedSize(horizontal: false, vertical: true)
@@ -533,42 +541,58 @@ struct AtelierStudioView: View {
                 .foregroundColor(AppTheme.ink.opacity(0.9))
                 .fixedSize(horizontal: false, vertical: true)
 
-            // Puces propres des fiches recommandées (plage complète + nb de pages)
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(pills) { pill in
-                        let isSelected = targetPill?.id == pill.id
-                        Button {
-                            selectedPillID = pill.id
-                        } label: {
+            // Grille 2 colonnes sans aucune coupure horizontale : toutes les fiches recommandées sont visibles d'un coup (#76)
+            LazyVGrid(
+                columns: [
+                    GridItem(.flexible(), spacing: 8),
+                    GridItem(.flexible(), spacing: 8)
+                ],
+                spacing: 8
+            ) {
+                ForEach(pills) { pill in
+                    let isSelected = targetPill?.id == pill.id
+                    Button {
+                        selectedPillID = pill.id
+                    } label: {
+                        VStack(alignment: .leading, spacing: 5) {
                             HStack(spacing: 6) {
                                 Text(pill.pageLabel)
                                     .font(.caption2.weight(.heavy))
                                     .padding(.horizontal, 7)
-                                    .padding(.vertical, 3)
-                                    .background(isSelected ? Color.white.opacity(0.25) : Color(hex: 0xe0f2fe))
+                                    .padding(.vertical, 2)
+                                    .background(isSelected ? Color.white.opacity(0.24) : Color(hex: 0xe0f2fe))
                                     .foregroundColor(isSelected ? .white : Color(hex: 0x0369a1))
                                     .clipShape(Capsule())
-                                VStack(alignment: .leading, spacing: 1) {
-                                    Text(pill.label)
-                                        .font(.caption.weight(.semibold))
-                                        .lineLimit(1)
-                                    if pill.expectedPages > 1 {
-                                        Text("\(pill.expectedPages) pages à scanner")
-                                            .font(.system(size: 10, weight: .semibold))
-                                            .opacity(isSelected ? 0.9 : 0.7)
-                                    }
+                                if pill.expectedPages > 1 {
+                                    Text("\(pill.expectedPages) pages")
+                                        .font(.system(size: 10, weight: .bold))
+                                        .opacity(isSelected ? 0.92 : 0.72)
+                                }
+                                Spacer(minLength: 2)
+                                if isSelected {
+                                    Image(systemName: "checkmark.circle.fill")
+                                        .font(.caption2)
+                                        .foregroundColor(.white)
                                 }
                             }
-                            .padding(.horizontal, 11)
-                            .padding(.vertical, 7)
-                            .background(isSelected ? Color(hex: 0x0284c7) : Color.white)
-                            .foregroundColor(isSelected ? .white : AppTheme.ink)
-                            .overlay(Capsule().stroke(isSelected ? Color(hex: 0x0284c7) : Color(hex: 0x7dd3fc), lineWidth: 1))
-                            .clipShape(Capsule())
+                            Text(pill.label)
+                                .font(.caption.weight(.semibold))
+                                .lineLimit(2)
+                                .multilineTextAlignment(.leading)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
-                        .buttonStyle(.plain)
+                        .padding(.horizontal, 11)
+                        .padding(.vertical, 9)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                        .background(isSelected ? Color(hex: 0x0284c7) : Color.white)
+                        .foregroundColor(isSelected ? .white : AppTheme.ink)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                .stroke(isSelected ? Color(hex: 0x0284c7) : Color(hex: 0x7dd3fc), lineWidth: 1)
+                        )
+                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                     }
+                    .buttonStyle(.plain)
                 }
             }
 
@@ -885,7 +909,7 @@ struct AtelierStudioView: View {
                     .padding(.leading, 22)
                     .padding(.trailing, 4)
                 }
-                .frame(width: max(420, geo.size.width * 0.54))
+                .frame(width: max(320, (geo.size.width - 56) * 0.54))
 
                 // Colonne droite (~44%) : Coach guidé en direct (voix + dictée + écrit)
                 coachRailPanel(
@@ -1051,7 +1075,7 @@ struct AtelierStudioView: View {
                         .accessibilityIdentifier("atelierMarkButton")
                     }
                 }
-                .frame(width: max(480, geo.size.width * 0.62))
+                .frame(width: max(360, (geo.size.width - 56) * 0.60))
                 .padding(.vertical, 18)
                 .padding(.leading, 22)
 
@@ -1488,7 +1512,7 @@ struct AtelierStudioView: View {
                     .padding(.leading, 22)
                     .padding(.trailing, 4)
                 }
-                .frame(width: max(430, geo.size.width * 0.54))
+                .frame(width: max(330, (geo.size.width - 56) * 0.54))
 
                 // Colonne droite (~46%) : Débrief & micro-exercice en direct avec le Coach (voix + dictée + écrit)
                 coachRailPanel(
