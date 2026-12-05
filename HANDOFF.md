@@ -302,7 +302,22 @@ Shipped on **`main`** (`c3d55e7`), Developer ID signed, Apple-notarized (`Accept
   - Added off-`@MainActor` MP3/WAV → 24 kHz mono Float32 PCM decoding (`LecteurPCMStream.decoderAudioEnPCM24kMono` via `AVAudioFile` + `AVAudioConverter`) and scheduled buffers directly onto `AVAudioEngine` (`AVAudioPlayerNode`) before calling `play()`, giving 100% gapless transitions while building up a deep RAM audio queue ahead of playback.
 - **Automated Verification (`v1.3.9`).** `python3 scripts/check_static.py` (`RESULTAT: OK`, 37 Swift files, 119 UUIDs, 0 secrets); `xcodebuild test` (`CoachHLPTests` on macOS): **126 executed, 1 skipped, 0 failures (`** TEST SUCCEEDED **`)**.
 
+## Update, 5 December 2026 — `v1.3.10` (build 30): Reliable Grade Detection, « Why This Mark Rather Than 15/20 » Bridge (+ 16–19 Bonus) & 15/20 Target Anchor (`#83`)
+
+Shipped on **`main`** (`b1bd8c0`), Developer ID signed, Apple-notarized (`Accepted`, id `422d3c07-cebc-466e-93bc-dbd3881786af`), stapled, Gatekeeper-verified (`Notarized Developer ID`), and published with an EdDSA-signed Sparkle `appcast.xml` at `https://github.com/Alexis1537/Mistral_Terminale_Coach/releases/tag/v1.3.10`. Claudia's branch (`vibe/hlp-coach-47a097` / PR `#1`) remains untouched.
+
+- **Reliable mark extraction end-to-end (`DocumentPackager.swift`, `OCRService.swift`, `MistralAPI.swift`, `Models.swift`, `Store.swift`, `#83`).**
+  - Added a high-res color-preserving top-header crop (`0–28%` height, contrast `1.22`, saturation `1.15`) on Page 1 so red/blue teacher ink in either the top-left or top-right grade box is never missed or washed out.
+  - Updated `callVisionDecipher` with a priority **NOTE** directive requiring `Note détectée : X/20` as line 1 whenever a grade (or `/10 + /10` sub-scores) appears on the copy.
+  - Upgraded `extractGradeOutOf20` to parse explicit labeled notes (`Note détectée : ...`, `Note : ...`, `J'ai eu ...`), Mistral OCR LaTeX fractions (`\frac{11,5}{20}`), quarter-point marks (`11,25/20`), and spoken French (`12 sur 20`), while ignoring target phrases (`viser 15/20`, `objectif 15/20`, `plutôt que 15/20`, `entre 16 et 19`) and non-`/20` partial scores (`5/10`).
+  - Computed `detectedGrade` *before* sending `coachingGuide` so the Coach explicitly incorporates the mark, and added retroactive `HomeworkRecord` grade backfill in `sendChat` if Claudia tells the Coach her mark in a follow-up turn.
+- **« Why you got this mark rather than 15/20 » bridge + 16–19/20 bonus (`Store.swift`, `Models.swift`, `#83`).**
+  - Upgraded marked homework executive synthesis to 4 crisp sections: (1) Strengths from her real copy, (2) Key teacher annotations, (3) **Pourquoi tu as eu [note] plutôt que 15/20** (explicit bridge connecting her copy & teacher feedback to Bac criteria + short bonus *« Et pour dépasser 15/20 (16–19/20) »*), and (4) **Priorité n° 1 pour atteindre 15/20** with exact Prépabac pages.
+- **Anchored target at `15/20` across the entire app (`Models.swift`, `Store.swift`, `HomeBentoView.swift`, `CarnetView.swift`, `MethodeView.swift`, `AtelierEngine.swift`, `#83`).**
+  - Updated all prompts, Atelier briefs, reward copy, and Progression chart reference lines (`DualGradeSparklineView` at `15.0/20.0`, `Cap 15/20`, `CarnetView` bar at `0.75`) from `14/20` / `14–15/20` to **15/20**.
+- **Automated Verification (`v1.3.10`).** `python3 scripts/check_static.py` (`RESULTAT: OK`, 37 Swift files, 119 UUIDs, 0 secrets); `xcodebuild test` (`CoachHLPTests` on macOS): **129 executed, 1 skipped, 0 failures (`** TEST SUCCEEDED **`)**.
+
 ### Resume Here Next
 
-- Update via **Réglages → Vérifier les mises à jour** (Sparkle `v1.3.9`, build 29) and confirm completely smooth, dropout-free Voxtral speech playback even on long multi-paragraph Coach replies.
+- Update via **Réglages → Vérifier les mises à jour** (Sparkle `v1.3.10`, build 30) and import a marked homework copy to verify grade detection, the **Pourquoi tu as eu X/20 plutôt que 15/20** (+ **16–19/20** bonus) transition, and the **15/20** Progression cap.
 - Remaining open GitHub issues: `#2` (Epic) and `#16` (SwiftData migration).
