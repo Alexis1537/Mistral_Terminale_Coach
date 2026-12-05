@@ -2334,6 +2334,19 @@ final class StoreTests: XCTestCase {
         XCTAssertEqual(verite.pageCorriges, 302)
 
         XCTAssertEqual(PrepabacPhiloIndex.outilsBac.map(\.page), [306, 308, 310])
+
+        // Le prompt système Philo détaille les numéros de Fiches (1–51) pour éviter toute confusion Ch. 17 ↔ Fiche 17 (#88)
+        XCTAssertTrue(SYS_PROMPT_PHILO.contains("Ch. 17 La vérité (Mémo p. 290 · Fiches 49–51 p. 292–296"))
+        XCTAssertTrue(SYS_PROMPT_PHILO.contains("Ch. 3 La conscience (Mémo p. 46 · Fiches 7–9 p. 48–52"))
+
+        // Contexte Coach bi-notions : injecte les fiches exactes des 2 notions pertinentes (ex. conscience + vérité)
+        let ctx = PrepabacPhiloIndex.contextForCoachMessage(
+            "Dissertation sur la conscience, le cogito, la vérité et l'opinion",
+            currentNotion: "La vérité"
+        )
+        XCTAssertNotNil(ctx)
+        XCTAssertTrue(ctx?.contains("Fiche 49") == true && ctx?.contains("p. 292") == true)
+        XCTAssertTrue(ctx?.contains("Fiche 7") == true && ctx?.contains("p. 48") == true)
     }
 
     func testAnnalesBacPhiloCouvrentLes17NotionsEtSelectionnentSansRepetition() {

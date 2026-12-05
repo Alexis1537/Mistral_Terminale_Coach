@@ -427,41 +427,54 @@ enum PrepabacPhiloIndex {
         let asksDissert = lower.contains("dissertation") || lower.contains("problématique") || lower.contains("problematique") || lower.contains("plan")
         let asksExplication = lower.contains("explication de texte") || lower.contains("paraphrase") || lower.contains("thèse du texte")
 
-        var bestChapter: PrepabacChapter?
-        var bestScore = 0
+        var scoredChapters: [(chapter: PrepabacChapter, score: Int)] = []
         for ch in chapters {
             var score = 0
             for kw in ch.motsClesTheme where lower.contains(kw) { score += 2 }
             for f in ch.fiches {
                 for kw in f.motsCles where kw.count >= 4 && lower.contains(kw) { score += 3 }
             }
-            if score > bestScore {
-                bestScore = score
-                bestChapter = ch
+            if score > 0 {
+                scoredChapters.append((ch, score))
             }
         }
+        scoredChapters.sort { a, b in
+            a.score != b.score ? a.score > b.score : a.chapter.numero < b.chapter.numero
+        }
+        let bestScore = scoredChapters.first?.score ?? 0
 
         guard asksPrepabac || asksDissert || asksExplication || bestScore >= 2 else { return nil }
 
-        let target = bestChapter ?? chapter(forNotion: currentNotion)
+        let primary = scoredChapters.first?.chapter ?? chapter(forNotion: currentNotion)
+        let secondary: PrepabacChapter? = scoredChapters.dropFirst().first(where: { $0.score >= 2 && $0.chapter.numero != primary.numero })?.chapter
+
         let rec = recommend(
-            forNotion: target.theme,
+            forNotion: primary.theme,
             skill: asksExplication ? .interpretationFine : .problematisation,
             exercisePart: asksExplication ? .interpretation : (asksDissert ? .essai : nil),
             questionText: message
         )
-        let fichesLines = target.fiches.map { "  - Fiche \($0.numero) — \($0.titre) (dès p. \($0.page))" }.joined(separator: "\n")
+        func formatChapterBlock(_ ch: PrepabacChapter) -> String {
+            let fichesLines = ch.fiches.map { "  - Fiche \($0.numero) — \($0.titre) (dès p. \($0.page))" }.joined(separator: "\n")
+            return """
+            Chapitre \(ch.numero) — \(ch.titreLivre) :
+              - Mémo visuel : dès p. \(ch.pageMemoVisuel)
+            \(fichesLines)
+              - Exercices & sujets : dès p. \(ch.pageExercicesSujets) · Corrigés expliqués : dès p. \(ch.pageCorriges)
+            """
+        }
+        var chaptersSection = formatChapterBlock(primary)
+        if let secondary {
+            chaptersSection += "\n" + formatChapterBlock(secondary)
+        }
         let topFichesList = rec.topFiches.map { "Fiche \($0.numero) (dès p. \($0.page))" }.joined(separator: ", ")
         return """
         [Sommaire exact — \(bookTitle)]
-        Chapitre \(target.numero) — \(target.titreLivre) :
-          - Mémo visuel : dès p. \(target.pageMemoVisuel)
-        \(fichesLines)
-          - Exercices & sujets : dès p. \(target.pageExercicesSujets) · Corrigés expliqués : dès p. \(target.pageCorriges)
+        \(chaptersSection)
         Méthodes du bac Philo :
           - Méthode ciblée : \(rec.methodeFiche.titre) (dès p. \(rec.methodeFiche.page))
           - Outils du bac : Dissertation générale (dès p. 306) · Explication générale (dès p. 308) · Repères du programme (dès p. 310)
-        Conseil : oriente Claudia vers \(topFichesList), le Mémo visuel dès p. \(target.pageMemoVisuel), ou la méthode dès p. \(rec.methodeFiche.page), et précise-lui de photographier au moins la page indiquée (et les pages suivantes si la fiche continue sur plusieurs pages) via `📎`. Ne révèle jamais un corrigé s'il est photographié avant qu'elle ait essayé.
+        Conseil : oriente Claudia vers \(topFichesList), le Mémo visuel dès p. \(primary.pageMemoVisuel), ou la méthode dès p. \(rec.methodeFiche.page) (ne confonds JAMAIS un numéro de chapitre Ch. 1–17 avec un numéro de fiche Fiches 1–51, ni la page du Mémo visuel avec celle d'une fiche), et précise-lui de photographier au moins la page indiquée (et les pages suivantes si la fiche continue sur plusieurs pages) via `📎`. Ne révèle jamais un corrigé s'il est photographié avant qu'elle ait essayé.
         """
     }
 }
