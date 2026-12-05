@@ -132,17 +132,21 @@ enum OCRService {
                 case .failure:
                     pageDrafts = document.pages.map { ocrVisionSingleImage($0.jpegData).trimmingCharacters(in: .whitespacesAndNewlines) }
                 }
-                let gradeCrops = await Task.detached(priority: .userInitiated) {
-                    DocumentPackager.gradeBoxCrops(from: document, pageDrafts: pageDrafts)
+                let candidateIndices = DocumentPackager.gradeCandidatePageIndices(for: document, pageDrafts: pageDrafts, limit: 4)
+                let perPageGradeCrops: [(pageNumber: Int, crops: [(label: String, jpeg: Data)])] = await Task.detached(priority: .userInitiated) {
+                    candidateIndices.map { idx in
+                        (pageNumber: idx + 1, crops: DocumentPackager.gradeBoxCropsForSinglePage(document.pages[idx], pageNumber: idx + 1))
+                    }
                 }.value
                 async let marginTask = runVisionHandwritingParallel(
                     client: visionClient,
                     pageInputs: pageInputs,
                     pageDrafts: pageDrafts
                 )
-                async let gradeTask: DetectedGradeReading? = {
-                    try? await visionClient.detectHomeworkGrade(crops: gradeCrops)
-                }()
+                async let gradeTask: DetectedGradeReading? = runPerPageGradeDetection(
+                    client: visionClient,
+                    perPageCrops: perPageGradeCrops
+                )
                 let (marginRes, gradeReading) = await (marginTask, gradeTask)
                 var mergedAnnotations = marginRes.text
                 if let g = gradeReading {
@@ -304,6 +308,51 @@ enum OCRService {
             "Lecture Vision des marges indisponible (\($0.localizedDescription)) — seul le texte OCR a été transmis."
         }
         return (parts.joined(separator: "\n\n"), parts.isEmpty ? firstError : nil)
+    }
+
+    /// Inspecte individuellement le tiers supérieur + vue entière de chaque page candidate (jusqu'à 4 pages)
+    /// en parallèle afin de ne JAMAIS manquer la vraie Page 1 quel que soit l'ordre de sélection des photos (#88).
+    private static func runPerPageGradeDetection(
+        client: CoachAPI,
+        perPageCrops: [(pageNumber: Int, crops: [(label: String, jpeg: Data)])]
+    ) async -> DetectedGradeReading? {
+        guard !perPageCrops.isEmpty else { return nil }
+        let readings: [(rank: Int, reading: DetectedGradeReading)] = await withTaskGroup(
+            of: (Int, DetectedGradeReading?).self
+        ) { group in
+            for (rank, entry) in perPageCrops.enumerated() where !entry.crops.isEmpty {
+                group.addTask {
+                    let reading = try? await client.detectHomeworkGrade(crops: entry.crops)
+                    return (rank, reading)
+                }
+            }
+            var found: [(Int, DetectedGradeReading)] = []
+            for await (rank, reading) in group {
+                if let reading {
+                    found.append((rank, reading))
+                    // Dès qu'une page renvoie une note avec confiance « high », on annule les autres pages
+                    // pour économiser 15–20 s de latence et des appels inutiles (#88).
+                    if reading.confidence.lowercased() == "high" {
+                        group.cancelAll()
+                        break
+                    }
+                }
+            }
+            return found
+        }
+        guard !readings.isEmpty else { return nil }
+        func score(_ item: (rank: Int, reading: DetectedGradeReading)) -> Int {
+            let conf: Int
+            switch item.reading.confidence.lowercased() {
+            case "high": conf = 30
+            case "medium": conf = 20
+            case "low": conf = 10
+            default: conf = 5
+            }
+            let explicitFraction = (item.reading.raw.contains("/20") || item.reading.raw.contains("/ 20")) ? 5 : 0
+            return conf + explicitFraction - item.rank
+        }
+        return readings.max(by: { score($0) < score($1) })?.reading
     }
 
     static func mimeTypeOf(_ data: Data) -> String {

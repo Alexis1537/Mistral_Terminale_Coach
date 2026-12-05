@@ -2907,14 +2907,16 @@ final class StoreTests: XCTestCase {
         let p2 = pngData(width: 1600, height: 2200)
         let doc = DocumentPackager.packageRawItems([("Page 1", p1), ("Page 2", p2)])!
 
-        // 1. Détecte la vraie Page 1 même quand les photos arrivent dans le désordre et couvre TOUT le tiers supérieur (gauche/centre/droite + bandeau 16–35 %) (#88)
+        // 1. Détecte la vraie Page 1 même quand les photos arrivent dans le désordre et produit ses 5 zooms (tiers supérieur gauche/centre/droite + 16–35 % + vue entière) (#88)
         let crops = DocumentPackager.gradeBoxCrops(from: doc, pageDrafts: ["Page 2 sur 4", "Page 1 sur 4 DST de HLP"])
         XCTAssertEqual(crops.count, 5)
         XCTAssertTrue(crops[0].label.contains("Photo 2") && crops[0].label.contains("tiers supérieur gauche"), "La vraie Page 1 (Photo 2) doit être prioritaire : \(crops[0].label)")
         XCTAssertTrue(crops[1].label.contains("Photo 2") && crops[1].label.contains("tiers supérieur centre"))
         XCTAssertTrue(crops[2].label.contains("Photo 2") && crops[2].label.contains("tiers supérieur droit"))
         XCTAssertTrue(crops[3].label.contains("Photo 2") && crops[3].label.contains("16–35 %"))
-        XCTAssertTrue(crops[4].label.contains("Photo 1") && crops[4].label.contains("secours"))
+        XCTAssertTrue(crops[4].label.contains("Photo 2") && crops[4].label.contains("vue entière"))
+        let candidates = DocumentPackager.gradeCandidatePageIndices(for: doc, pageDrafts: ["Page 2 sur 4", "Page 1 sur 4 DST de HLP"])
+        XCTAssertEqual(candidates, [1, 0])
 
         // 2. Parsing JSON robuste (nombre, chaîne virgule, bloc markdown, null, hors plage)
         let parsed1 = MistralClient.parseGradeReadingJSON(#"{"grade": 10.5, "raw": "10,5/20", "location": "haut-gauche page 1", "confidence": "high"}"#)
