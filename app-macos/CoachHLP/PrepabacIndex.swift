@@ -116,17 +116,16 @@ struct PrepabacChapter: Identifiable, Codable, Equatable {
     }
 }
 
-/// Puce de page Prépabac recommandée avec plage exacte et nombre de pages à photographier (#75).
+/// Puce de page Prépabac recommandée indiquant honnêtement la page de départ du sommaire (#66 / #75 / #78).
 struct PrepabacQuickPill: Equatable, Identifiable {
     var id: String { suggestedSource }
     var label: String
     var pageLabel: String
-    var expectedPages: Int
     var suggestedSource: String
     var isModelAnswerSection: Bool = false
 }
 
-/// Recommandation précise de pages du Prépabac Hatier (HLP ou Philosophie) pour un Atelier ou une question Coach (#66 / #72 / #75).
+/// Recommandation précise de pages du Prépabac Hatier (HLP ou Philosophie) pour un Atelier ou une question Coach (#66 / #72 / #78).
 struct PrepabacRecommendation: Equatable {
     var subject: BacSubject = .hlp
     var chapter: PrepabacChapter
@@ -136,74 +135,64 @@ struct PrepabacRecommendation: Equatable {
     var pageExercicesSujets: Int
     var pageCorriges: Int
 
-    /// Liste structurée de puces « plage exacte + nb de pages + intitulé » prête pour l'UI de l'Atelier.
+    /// Liste structurée de puces « dès p. X + intitulé » sans jamais supposer à tort un nombre fixe de pages (#78).
     var quickPills: [PrepabacQuickPill] {
         let bookPrefix = subject == .philo ? "Prépabac Philo Hatier" : "Prépabac HLP Hatier"
         var items: [PrepabacQuickPill] = []
 
-        // Cours & repères d'abord : ce sont les pages de leçon les plus utiles à scanner en premier !
         for fiche in topFiches.prefix(2) {
-            let rangeLabel = chapter.pageRangeLabel(for: fiche)
-            let count = chapter.pageCount(for: fiche)
             items.append(PrepabacQuickPill(
                 label: fiche.estOeuvreCle ? "Œuvre clé · Fiche \(fiche.numero)" : "Fiche \(fiche.numero) · \(fiche.titre)",
-                pageLabel: rangeLabel,
-                expectedPages: count,
-                suggestedSource: "\(bookPrefix) — Ch. \(chapter.numero) Fiche \(fiche.numero) (\(rangeLabel))"
+                pageLabel: "dès p. \(fiche.page)",
+                suggestedSource: "\(bookPrefix) — Ch. \(chapter.numero) Fiche \(fiche.numero) (dès p. \(fiche.page))"
             ))
         }
 
         items.append(PrepabacQuickPill(
             label: "Mémo visuel · Ch. \(chapter.numero)",
-            pageLabel: chapter.memoVisuelRangeLabel,
-            expectedPages: chapter.memoVisuelPageCount,
-            suggestedSource: "\(bookPrefix) — Ch. \(chapter.numero) \(chapter.titreLivre) · Mémo visuel (\(chapter.memoVisuelRangeLabel))"
+            pageLabel: "dès p. \(pageMemoVisuel)",
+            suggestedSource: "\(bookPrefix) — Ch. \(chapter.numero) \(chapter.titreLivre) · Mémo visuel (dès p. \(pageMemoVisuel))"
         ))
 
         items.append(PrepabacQuickPill(
             label: "Méthode · \(methodeFiche.titre)",
-            pageLabel: methodeFiche.pageRangeLabel,
-            expectedPages: methodeFiche.pageCount,
-            suggestedSource: "\(bookPrefix) — Méthode : \(methodeFiche.titre) (\(methodeFiche.pageRangeLabel))"
+            pageLabel: "dès p. \(methodeFiche.page)",
+            suggestedSource: "\(bookPrefix) — Méthode : \(methodeFiche.titre) (dès p. \(methodeFiche.page))"
         ))
 
         if subject == .philo {
             items.append(PrepabacQuickPill(
                 label: "Repères du programme",
-                pageLabel: "p. 310–311",
-                expectedPages: 2,
-                suggestedSource: "\(bookPrefix) — Les repères du programme (p. 310–311)"
+                pageLabel: "dès p. 310",
+                suggestedSource: "\(bookPrefix) — Les repères du programme (dès p. 310)"
             ))
         }
 
         items.append(PrepabacQuickPill(
             label: "Sujets & corrigés · Ch. \(chapter.numero)",
-            pageLabel: "\(chapter.rangeExercicesLabel) / p. \(pageCorriges)+",
-            expectedPages: 2,
-            suggestedSource: "\(bookPrefix) — Ch. \(chapter.numero) Sujets & corrigés (\(chapter.rangeExercicesLabel), p. \(pageCorriges)+)",
+            pageLabel: "p. \(pageExercicesSujets)+ / p. \(pageCorriges)+",
+            suggestedSource: "\(bookPrefix) — Ch. \(chapter.numero) Sujets & corrigés (dès p. \(pageExercicesSujets), corrigés p. \(pageCorriges)+)",
             isModelAnswerSection: true
         ))
         return items
     }
 
-    /// Consigne courte et limpide pour l'étape 1 de l'Atelier : précise les plages complètes (toutes les pages de la leçon).
+    /// Consigne claire et intelligente : scanner au moins la page indiquée + les suivantes si la fiche continue (#78).
     var atelierPromptText: String {
         let bookLabel = subject == .philo ? "Prépabac Philosophie (Hatier)" : "Prépabac HLP (Hatier)"
         let fichesText = topFiches.prefix(2).map { fiche in
-            let range = chapter.pageRangeLabel(for: fiche)
-            let count = chapter.pageCount(for: fiche)
-            return "« \(fiche.titre) » (Fiche \(fiche.numero), \(range) · \(count) pages)"
+            "« \(fiche.titre) » (Fiche \(fiche.numero), dès p. \(fiche.page))"
         }.joined(separator: " ou ")
-        let extraPhilo = subject == .philo ? " · Repères p. 310–311" : ""
+        let extraPhilo = subject == .philo ? " · Repères dès p. 310" : ""
         let methodeLine = subject == .philo
-            ? "\(methodeFiche.titre) (\(methodeFiche.pageRangeWithCount)) · Méthode générale p. 306–307 / p. 308–309"
-            : "\(methodeFiche.titre) (Fiche \(methodeFiche.numero), \(methodeFiche.pageRangeWithCount))"
+            ? "\(methodeFiche.titre) (dès p. \(methodeFiche.page)) · Méthode générale dès p. 306 / p. 308"
+            : "\(methodeFiche.titre) (Fiche \(methodeFiche.numero), dès p. \(methodeFiche.page))"
         return """
         Dans ton \(bookLabel) (Ch. \(chapter.numero) — \(chapter.titreLivre)) :
-        • Cours complet : \(fichesText) · Mémo visuel \(chapter.memoVisuelRangeLabel) (\(chapter.memoVisuelPageCount) pages)\(extraPhilo)
+        • Cours : \(fichesText) · Mémo visuel dès p. \(pageMemoVisuel)\(extraPhilo)
         • Méthode : \(methodeLine)
-        • Entraînement : Sujets \(chapter.rangeExercicesLabel) (Corrigés p. \(pageCorriges)+ — gardés cachés jusqu'à la correction !).
-        Pense à photographier toutes les pages de la fiche choisie (pas seulement la première page) pour que j'aie toute la leçon.
+        • Entraînement : Sujets dès p. \(pageExercicesSujets) (Corrigés dès p. \(pageCorriges) — gardés cachés jusqu'à la correction !).
+        Photographie au moins la page indiquée, et ajoute aussi les pages suivantes si la fiche continue sur plusieurs pages.
         """
     }
 }
@@ -216,7 +205,6 @@ enum PrepabacIndex {
         numero: 35,
         titre: "Traiter une question d'interprétation",
         page: 188,
-        pageFin: 189,
         motsCles: ["interprétation", "interpretation", "question d'interprétation", "texte", "procédé", "paraphrase", "analyse"]
     )
 
@@ -224,7 +212,6 @@ enum PrepabacIndex {
         numero: 36,
         titre: "Traiter un essai",
         page: 190,
-        pageFin: 191,
         motsCles: ["essai", "problématique", "problematique", "plan", "transition", "conclusion", "argument", "exemple"]
     )
 
@@ -499,19 +486,19 @@ enum PrepabacIndex {
 
         let fichesLines = targetChapter.fiches.map { f in
             let prefix = f.estOeuvreCle ? "Fiche \(f.numero) · Œuvre clé — " : "Fiche \(f.numero) — "
-            return "  - \(prefix)\(f.titre) (\(targetChapter.pageRangeLabel(for: f)))"
+            return "  - \(prefix)\(f.titre) (dès p. \(f.page))"
         }.joined(separator: "\n")
-        let topFichesList = rec.topFiches.map { "Fiche \($0.numero) (\(targetChapter.pageRangeLabel(for: $0)))" }.joined(separator: ", ")
+        let topFichesList = rec.topFiches.map { "Fiche \($0.numero) (dès p. \($0.page))" }.joined(separator: ", ")
         return """
         [Sommaire exact — \(bookTitle)]
         Chapitre \(targetChapter.numero) (« \(targetChapter.titreLivre) », \(targetChapter.partie)) :
         \(fichesLines)
-          - Mémo visuel (carte mentale) : \(targetChapter.memoVisuelRangeLabel)
-          - Exercices & sujets : \(targetChapter.rangeExercicesLabel) · Corrigés expliqués : p. \(targetChapter.pageCorriges)+
+          - Mémo visuel (carte mentale) : dès p. \(targetChapter.pageMemoVisuel)
+          - Exercices & sujets : dès p. \(targetChapter.pageExercicesSujets) · Corrigés expliqués : dès p. \(targetChapter.pageCorriges)
         Méthodes du bac :
-          - Fiche 35 : Traiter une question d'interprétation (p. 188–189)
-          - Fiche 36 : Traiter un essai (p. 190–191)
-        Conseil prioritaire pour cette question : oriente Claudia vers \(topFichesList), le Mémo visuel \(targetChapter.memoVisuelRangeLabel), ou la \(rec.methodeFiche.labelCourt), et précise-lui bien de photographier TOUTES les pages de la fiche choisie (ex. les 2 pages du cours, pas seulement la première) via `📎`. Ne révèle jamais un corrigé s'il est photographié avant qu'elle ait essayé.
+          - Fiche 35 : Traiter une question d'interprétation (dès p. 188)
+          - Fiche 36 : Traiter un essai (dès p. 190)
+        Conseil prioritaire pour cette question : oriente Claudia vers \(topFichesList), le Mémo visuel dès p. \(targetChapter.pageMemoVisuel), ou la \(rec.methodeFiche.labelCourt), et précise-lui de photographier au moins la page indiquée (et les pages suivantes si la fiche continue sur plusieurs pages) via `📎`. Ne révèle jamais un corrigé s'il est photographié avant qu'elle ait essayé.
         """
     }
 }

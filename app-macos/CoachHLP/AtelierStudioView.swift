@@ -573,7 +573,7 @@ struct AtelierStudioView: View {
             .buttonStyle(.plain)
 
             if showPrepabacSectionStep1 {
-                Text("Choisis une fiche puis photographie **toutes les pages de la leçon** (par exemple les 2 pages d'une double-page, pas seulement la première) pour que le Coach ait le cours complet.")
+                Text("Choisis une fiche puis photographie **au moins la page indiquée** — et ajoute aussi les pages suivantes si la leçon continue sur plusieurs pages.")
                     .font(.caption)
                     .foregroundColor(AppTheme.ink.opacity(0.88))
                     .fixedSize(horizontal: false, vertical: true)
@@ -599,11 +599,6 @@ struct AtelierStudioView: View {
                                         .background(isSelected ? Color.white.opacity(0.24) : Color(hex: 0xe0f2fe))
                                         .foregroundColor(isSelected ? .white : Color(hex: 0x0369a1))
                                         .clipShape(Capsule())
-                                    if pill.expectedPages > 1 {
-                                        Text("\(pill.expectedPages) pages")
-                                            .font(.system(size: 10, weight: .bold))
-                                            .opacity(isSelected ? 0.92 : 0.72)
-                                    }
                                     Spacer(minLength: 2)
                                     if isSelected {
                                         Image(systemName: "checkmark.circle.fill")
@@ -634,10 +629,8 @@ struct AtelierStudioView: View {
 
                 HStack(spacing: 10) {
                     let ctaText: String = {
-                        if let p = targetPill, p.expectedPages > 1 {
-                            return "Photographier les \(p.expectedPages) pages (\(p.pageLabel))"
-                        } else if let p = targetPill {
-                            return "Photographier \(p.pageLabel)"
+                        if let p = targetPill {
+                            return "Photographier (\(p.pageLabel))"
                         }
                         return "Photographier les pages Prépabac"
                     }()
@@ -737,37 +730,6 @@ struct AtelierStudioView: View {
                             }
                             .buttonStyle(.plain)
                             .help("Retirer ces pages Prépabac")
-                        }
-
-                        if let p = targetPill, p.expectedPages > prep.pageCount {
-                            HStack(spacing: 8) {
-                                Image(systemName: "info.circle.fill")
-                                    .foregroundColor(Color(hex: 0xb45309))
-                                Text("Tu as scanné \(prep.pageCount) page alors que \(p.pageLabel) en compte \(p.expectedPages) : ajoute la page suivante pour que le Coach ait toute la leçon.")
-                                    .font(.caption)
-                                    .foregroundColor(Color(hex: 0x92400e))
-                                    .fixedSize(horizontal: false, vertical: true)
-                                Spacer()
-                                PhotosPicker(
-                                    selection: $prepabacAppendPickerItems,
-                                    maxSelectionCount: 6,
-                                    selectionBehavior: .ordered,
-                                    matching: .images
-                                ) {
-                                    Text("+ Ajouter")
-                                        .font(.caption2.weight(.bold))
-                                        .padding(.horizontal, 9)
-                                        .padding(.vertical, 4)
-                                        .background(Color(hex: 0xb45309))
-                                        .foregroundColor(.white)
-                                        .clipShape(Capsule())
-                                }
-                                .buttonStyle(.plain)
-                            }
-                            .padding(9)
-                            .background(Color(hex: 0xfffbeb))
-                            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Color(hex: 0xfde68a), lineWidth: 1))
-                            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                         }
 
                         if let summary = atelier.prepabacSummary {

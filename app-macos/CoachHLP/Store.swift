@@ -867,6 +867,8 @@ final class AppStore {
     private func applyPrepabacAttachment(_ attachment: AtelierPrepabacAttachment) async {
         guard var atelier = activeAtelier else { return }
         atelier.prepabacAttachment = attachment
+        atelier.prepabacSummary = nil
+        atelier.structuredLessonGuide = nil
         activeAtelier = atelier
         saveActiveAtelier()
 

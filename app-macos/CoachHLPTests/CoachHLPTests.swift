@@ -2474,33 +2474,24 @@ final class StoreTests: XCTestCase {
     // MARK: - Atelier guidé pas à pas mené par le Coach & plages multi-pages Prépabac (#75)
 
     func testPrepabacMultiPageRangesEtConsigneComplete() throws {
-        // Ch. 2 HLP — Fiche 8 commence p. 42 et Fiche 9 commence p. 44 => p. 42–43 (2 pages) !
-        let ch2 = PrepabacIndex.chapters[1]
-        let fiche8 = try XCTUnwrap(ch2.fiches.first { $0.numero == 8 })
-        XCTAssertEqual(ch2.pageRange(for: fiche8), 42...43)
-        XCTAssertEqual(ch2.pageRangeLabel(for: fiche8), "p. 42–43")
-        XCTAssertEqual(ch2.pageCount(for: fiche8), 2)
-        XCTAssertEqual(ch2.memoVisuelRangeLabel, "p. 50–51")
-        XCTAssertEqual(ch2.memoVisuelPageCount, 2)
-        XCTAssertEqual(PrepabacIndex.ficheMethodeEssai.pageRangeLabel, "p. 190–191")
-        XCTAssertEqual(PrepabacIndex.ficheMethodeEssai.pageCount, 2)
-
+        // Les puces Prépabac affichent honnêtement la page de départ (« dès p. 42 ») sans jamais supposer à tort 2 pages (#78).
         let rec = PrepabacIndex.recommend(
             forTheme: "Les expressions de la sensibilité",
             skill: .problematisation,
             exercisePart: .essai,
             questionText: "Nos sentiments sont-ils partageables ? Condorcet"
         )
-        let f8Pill = try XCTUnwrap(rec.quickPills.first { $0.pageLabel == "p. 42–43" })
-        XCTAssertEqual(f8Pill.expectedPages, 2)
-        XCTAssertTrue(rec.atelierPromptText.contains("p. 42–43"))
-        XCTAssertTrue(rec.atelierPromptText.contains("toutes les pages"))
+        let f8Pill = try XCTUnwrap(rec.quickPills.first { $0.pageLabel == "dès p. 42" })
+        XCTAssertTrue(f8Pill.label.contains("Fiche 8"))
+        XCTAssertTrue(rec.atelierPromptText.contains("dès p. 42"))
+        XCTAssertTrue(rec.atelierPromptText.contains("au moins la page indiquée"))
+        XCTAssertTrue(rec.atelierPromptText.contains("pages suivantes"))
+        XCTAssertFalse(rec.atelierPromptText.contains("2 pages"), "ne doit pas présumer systématiquement 2 pages")
 
-        // Ch. 1 Philo — Mémo visuel p. 12–13 (2 pages), Fiche 1 p. 14–15 (2 pages)
-        let philoCh1 = PrepabacPhiloIndex.chapters[0]
-        XCTAssertEqual(philoCh1.memoVisuelRangeLabel, "p. 12–13")
-        XCTAssertEqual(philoCh1.pageRangeLabel(for: philoCh1.fiches[0]), "p. 14–15")
-        XCTAssertEqual(philoCh1.pageCount(for: philoCh1.fiches[0]), 2)
+        // Ch. 1 Philo — page de départ honnête également
+        let recPhilo = PrepabacPhiloIndex.recommend(forNotion: "L'art", skill: .problematisation, exercisePart: .essai)
+        XCTAssertTrue(recPhilo.quickPills.contains { $0.pageLabel == "dès p. 12" })
+        XCTAssertTrue(recPhilo.quickPills.contains { $0.pageLabel == "dès p. 14" })
     }
 
     func testAtelierSanitizeSupprimeBalisesChatEtChoixMorts() {
