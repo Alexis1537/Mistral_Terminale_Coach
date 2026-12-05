@@ -328,7 +328,19 @@ Shipped on **`main`** (`b1e3c29`), Developer ID signed, Apple-notarized (`Accept
   - Sharpened `SYS_PROMPT`, `SYS_PROMPT_PHILO`, `POSTURE_RAPPEL`, `POSTURE_RAPPEL_PHILO`, `Store.sendHomework`, and `AtelierEngine` so the Coach preserves full tolerance for spelling/grammar/oral phrasing while **systematically verifying every author ↔ work pair, citation, century, and thesis** — flagging manifest errors squarely (even if the teacher missed them) and never counting a misattributed reference as a strength.
 - **Automated Verification (`v1.3.11`).** `python3 scripts/check_static.py` (`RESULTAT: OK`, 37 Swift files, 119 UUIDs, 0 secrets); `xcodebuild test` (`CoachHLPTests` on macOS): **130 executed, 1 skipped, 0 failures (`** TEST SUCCEEDED **`)**.
 
+## Update, 5 December 2026 — `v1.3.12` (build 32): 100% Mistral Large 4 (`low`/`medium` effort), Fixed Grade Token Budget & French-Locked Voxtral TTS (`#86`, `#87`)
+
+Shipped on **`main`** (`da5f316`), Developer ID signed, Apple-notarized (`Accepted`, id `1aabc2c6-e6b9-4a38-9a37-1adac02303ef`), stapled, Gatekeeper-verified (`Notarized Developer ID`), and published with an EdDSA-signed Sparkle `appcast.xml` at `https://github.com/Alexis1537/Mistral_Terminale_Coach/releases/tag/v1.3.12`. Claudia's branch (`vibe/hlp-coach-47a097` / PR `#1`) remains untouched.
+
+- **100% Mistral Large 4 (`mistral-large-4-0`) throughout & fixed grade-reader token budget (`MistralAPI.swift`, `Store.swift`, `OCRService.swift`, `Models.swift`, `ReglagesView.swift`, `#86`).**
+  - Removed all active references to deprecated `mistral-medium-latest` (deprecated Oct 31, 2026 / retiring Apr 30, 2027) and auto-migrated saved `mistral-medium*` settings to `mistral-large-4-0`.
+  - Root-caused `v1.3.11`'s empty grade reader via live API probe: `mistral-large-latest` (Large 4) burned all `120/120` tokens in `reasoning_tokens` and emitted `""`. Fixed by setting `reasoning_effort: "low"` + `max_tokens: 1500` on `detectHomeworkGrade` (live-verified: exact JSON grade in **2.0–4.2 s**), `reasoning_effort: "low"` + `max_tokens: 1800` on margin Vision and `chatDirect` utilities, and `reasoning_effort: "medium"` on main `chatStream` coaching turns (preventing `high`/`max` overthinking while preserving depth).
+- **French-locked Voxtral TTS (`Models.swift`, `ReglagesView.swift`, `SpeechText.swift`, `Store.swift`, `#87`).**
+  - Switched Marie's default Voxtral voice to Mistral's official native French slug **`fr_marie_neutral`** (auto-migrating legacy `voice_592`).
+  - Reinforced `VOCAL_STYLE_PROMPT` and `Store.sendHomework` for 100% pure natural French without emojis or English tech acronyms (`OCR`, `PDF`, `feedback`, `prompt`), and upgraded `SpeechText.nettoyerPourLaVoix` to strip all emojis/pictographs, convert `l'OCR`/`OCR`/`PDF`/`feedback`/`prompt`/`checklist` into spoken French, and format grade ranges (`16-19/20` → `16 à 19 sur 20`).
+- **Automated Verification (`v1.3.12`).** `python3 scripts/check_static.py` (`RESULTAT: OK`, 37 Swift files, 119 UUIDs, 0 secrets); `xcodebuild test` (`CoachHLPTests` on macOS): **131 executed, 1 skipped, 0 failures (`** TEST SUCCEEDED **`)**.
+
 ### Resume Here Next
 
-- Update via **Réglages → Vérifier les mises à jour** (Sparkle `v1.3.11`, build 31) and re-test importing a marked HLP or Philosophie copy to verify automatic grade detection and blunt flagging of any factual/attribution errors.
+- Update via **Réglages → Vérifier les mises à jour** (Sparkle `v1.3.12`, build 32) and re-test importing a marked HLP or Philosophie copy to verify automatic Large 4 grade detection (~2–4 s), factual error flagging, and pure French Voxtral speech.
 - Remaining open GitHub issues: `#2` (Epic) and `#16` (SwiftData migration).
