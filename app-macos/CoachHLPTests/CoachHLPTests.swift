@@ -2470,4 +2470,157 @@ final class StoreTests: XCTestCase {
         XCTAssertEqual(reloaded.activeAteliers[BacSubject.hlp.rawValue]?.draftText, "Brouillon HLP en cours")
         XCTAssertEqual(reloaded.activeAteliers[BacSubject.philo.rawValue]?.draftText, "Brouillon Philo en cours")
     }
+
+    // MARK: - Atelier guidé pas à pas mené par le Coach & plages multi-pages Prépabac (#75)
+
+    func testPrepabacMultiPageRangesEtConsigneComplete() throws {
+        // Ch. 2 HLP — Fiche 8 commence p. 42 et Fiche 9 commence p. 44 => p. 42–43 (2 pages) !
+        let ch2 = PrepabacIndex.chapters[1]
+        let fiche8 = try XCTUnwrap(ch2.fiches.first { $0.numero == 8 })
+        XCTAssertEqual(ch2.pageRange(for: fiche8), 42...43)
+        XCTAssertEqual(ch2.pageRangeLabel(for: fiche8), "p. 42–43")
+        XCTAssertEqual(ch2.pageCount(for: fiche8), 2)
+        XCTAssertEqual(ch2.memoVisuelRangeLabel, "p. 50–51")
+        XCTAssertEqual(ch2.memoVisuelPageCount, 2)
+        XCTAssertEqual(PrepabacIndex.ficheMethodeEssai.pageRangeLabel, "p. 190–191")
+        XCTAssertEqual(PrepabacIndex.ficheMethodeEssai.pageCount, 2)
+
+        let rec = PrepabacIndex.recommend(
+            forTheme: "Les expressions de la sensibilité",
+            skill: .problematisation,
+            exercisePart: .essai,
+            questionText: "Nos sentiments sont-ils partageables ? Condorcet"
+        )
+        let f8Pill = try XCTUnwrap(rec.quickPills.first { $0.pageLabel == "p. 42–43" })
+        XCTAssertEqual(f8Pill.expectedPages, 2)
+        XCTAssertTrue(rec.atelierPromptText.contains("p. 42–43"))
+        XCTAssertTrue(rec.atelierPromptText.contains("toutes les pages"))
+
+        // Ch. 1 Philo — Mémo visuel p. 12–13 (2 pages), Fiche 1 p. 14–15 (2 pages)
+        let philoCh1 = PrepabacPhiloIndex.chapters[0]
+        XCTAssertEqual(philoCh1.memoVisuelRangeLabel, "p. 12–13")
+        XCTAssertEqual(philoCh1.pageRangeLabel(for: philoCh1.fiches[0]), "p. 14–15")
+        XCTAssertEqual(philoCh1.pageCount(for: philoCh1.fiches[0]), 2)
+    }
+
+    func testAtelierSanitizeSupprimeBalisesChatEtChoixMorts() {
+        let polluted = """
+        1. Limites du langage : Bergson distingue le mot figé de l'émotion vécue.
+        2. Sympathie : Rousseau montre le partage sensible.
+        Souhaites-tu que j'aille plus dans le détail ?
+        [ATELIER:problematisation|Les expressions de la sensibilité]
+        • A | Approfondir les exemples littéraires
+        • B | Travailler la structure type de l'essai
+        • C | Faire un quiz éclair
+        """
+        let clean = AtelierEngine.sanitizeUtilityText(polluted)
+        XCTAssertFalse(clean.contains("[ATELIER:"), "aucune balise [ATELIER:...] ne doit fuiter : \(clean)")
+        XCTAssertFalse(clean.contains("Souhaites-tu"), "aucune question de clôture chat ne doit fuiter : \(clean)")
+        XCTAssertFalse(clean.contains("A |"), "aucune puce A | morte ne doit fuiter : \(clean)")
+        XCTAssertTrue(clean.contains("Bergson"))
+    }
+
+    @MainActor
+    func testAtelierGuidePasAPasRemplitFeuillePreparationEtUtiliseChatDirect() async throws {
+        let fake = FakeCoachAPI()
+        APIMode.override = fake
+        defer { APIMode.override = nil }
+
+        let store = AppStore(defaults: suite)
+        _ = store.startTargetedAtelier(for: .problematisation, subject: .hlp, theme: "Les expressions de la sensibilité", openSessionWidget: true)
+        XCTAssertEqual(store.activeAtelier?.currentStep, .preparer)
+
+        // Étape 1 : attachement Prépabac via chatDirect (sans SYS_PROMPT)
+        fake.chatReply = """
+        {
+          "takeaways": [
+            "Bergson montre que le langage simplifie les nuances affectives.",
+            "La littérature dépasse les étiquettes par le style et l'image."
+          ],
+          "goldenRule": "Pose toujours une tension Oui / Mais / Donc avant ton plan.",
+          "firstWarmupQuestion": "Selon toi, pourquoi les mots ordinaires trahissent-ils parfois nos sentiments ?"
+        }
+        """
+        let extrait = ManuelExtrait(date: Date(), source: "Prépabac HLP — Fiche 8 (p. 42–43)", texte: "Bergson et Rousseau sur le partage des sentiments.")
+        await store.attachSavedExtraitToAtelier(extrait)
+        XCTAssertEqual(fake.dernierSystemPromptDirect, AtelierEngine.prepabacSystemPrompt, "la synthèse Prépabac doit passer par chatDirect sans SYS_PROMPT")
+        XCTAssertEqual(store.activeAtelier?.prepabacSummary?.takeaways.count, 2)
+        XCTAssertTrue(store.activeAtelier?.prepabacSummary?.goldenRule.contains("Oui / Mais / Donc") == true)
+
+        // Étape 2 : démarrage avec le Coach -> message d'ouverture automatique personnalisé
+        store.setActiveAtelierStep(.reflechir, autoStartTimer: false)
+        XCTAssertEqual(store.activeAtelier?.currentStep, .reflechir)
+        let opening = try XCTUnwrap(store.activeAtelier?.turns(for: .reflechir).first)
+        XCTAssertEqual(opening.role, .assistant)
+        XCTAssertTrue(opening.text.contains("trahissent-ils"), "la Q1 doit reprendre la question d'ouverture tirée du Prépabac")
+
+        // Réponse de Claudia -> le Coach remplit automatiquement sa feuille de préparation
+        fake.chatReply = """
+        {
+          "coachReply": "Super intuition ! Je l'ai notée dans ta problématique. Quels deux auteurs veux-tu mobiliser ?",
+          "prepUpdate": {
+            "problematique": "Si la littérature éduque nos émotions par l'empathie, elle se heurte pourtant aux limites du langage.",
+            "axes": "I. Éduquer par l'empathie / II. Limites du langage / III. Le style comme dépassement",
+            "exemples": null
+          },
+          "readyToWrite": true
+        }
+        """
+        await store.sendAtelierCoachMessage("La littérature nous fait ressentir ce que vivent les autres, mais les mots restent parfois trop simples.")
+        XCTAssertTrue(fake.dernierSystemPromptDirect?.contains("étape 2") == true)
+        XCTAssertTrue(store.activeAtelier?.prepNotes.problematique.contains("empathie") == true)
+        XCTAssertTrue(store.activeAtelier?.prepNotes.axes.contains("I.") == true)
+        XCTAssertEqual(store.activeAtelier?.readyToWriteSuggested, true)
+
+        // Étape 3 : rédaction calme + demande d'un indice discret
+        store.setActiveAtelierStep(.rediger)
+        store.updateActiveAtelierDraft("La littérature sensibilise le lecteur en l'ouvrant à d'autres expériences humaines, même si le langage peine à dire l'intime.")
+        fake.chatReply = "Pense à relier ton idée sur l'intime à un auteur précis comme Bergson ou Woolf."
+        await store.requestAtelierHint()
+        XCTAssertEqual(store.activeAtelier?.turns(for: .rediger).last?.text, "Pense à relier ton idée sur l'intime à un auteur précis comme Bergson ou Woolf.")
+
+        // Étape 4 : correction via chatDirect -> passage auto en .debriefer + micro-exercice d'ouverture + réponse live
+        fake.chatReply = """
+        {
+          "indicativeScore": 14.0,
+          "whatWorked": ["Bonne tension initiale sur les limites du langage"],
+          "whatToFix": ["Ajoute un exemple littéraire analysé dans ton II"],
+          "stepByStepWalkthrough": "Très bonne progression sur la problématisation.",
+          "nextMethodStep": "Toujours expliciter le lien entre ton exemple et la tension.",
+          "prepabacComparison": "Tu mobilises bien la distinction langage ordinaire / style de la Fiche 8."
+        }
+        """
+        let eval = await store.markActiveAtelier()
+        XCTAssertEqual(eval?.indicativeScore, 14.0)
+        XCTAssertEqual(fake.dernierSystemPromptDirect, AtelierEngine.markingSystemPrompt, "la correction doit passer par chatDirect sans SYS_PROMPT")
+        XCTAssertEqual(store.activeAtelier?.currentStep, .debriefer)
+        XCTAssertEqual(store.activeAtelier?.turns(for: .debriefer).count, 1, "le micro-exercice d'ouverture doit être prêt immédiatement")
+
+        fake.chatReply = "Exactement ! Avec Virginia Woolf, ton lien exemple-thèse gagne tout de suite en précision."
+        await store.sendAtelierCoachMessage("Dans Les Vagues, Woolf montre le flux des émotions au-delà du discours ordinaire.")
+        XCTAssertEqual(store.activeAtelier?.turns(for: .debriefer).count, 3)
+    }
+
+    func testAtelierSessionDecodeAncienFormatSansNouveauxChamps() throws {
+        // Simule un AtelierSession sauvegardé avant v1.4 (sans currentStep, prepNotes, coachTurns, writingMode)
+        let annale = AnnalesBank.allPapers(for: .hlp)[0]
+        let legacyDict: [String: Any] = [
+            "id": UUID().uuidString,
+            "subject": "hlp",
+            "createdAt": ISO8601DateFormatter().string(from: Date()),
+            "skill": "problematisation",
+            "exercisePart": "essai",
+            "annale": try JSONSerialization.jsonObject(with: JSONEncoder().encode(annale)),
+            "rappelSummary": "Rappel test",
+            "prepabacPrompt": "Prompt test"
+        ]
+        let data = try JSONSerialization.data(withJSONObject: legacyDict)
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let decoded = try decoder.decode(AtelierSession.self, from: data)
+        XCTAssertEqual(decoded.currentStep, .preparer)
+        XCTAssertEqual(decoded.writingMode, .clavier)
+        XCTAssertTrue(decoded.prepNotes.isEmpty)
+        XCTAssertTrue(decoded.coachTurns.isEmpty)
+    }
 }

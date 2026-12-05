@@ -46,6 +46,8 @@ final class AppStore {
     var isScanningPrepabac = false
     var isScanningAtelierWork = false
     var isMarkingAtelier = false
+    var isAtelierCoachThinking = false
+    var atelierVoiceEnabled = false
     var atelierStatusMessage = ""
     /// Widget actuellement agrandi in situ sur la page d'Accueil (#59).
     var expandedWidget: HomeWidgetID? = nil
@@ -676,6 +678,10 @@ final class AppStore {
         }
         atelier.annale = nextAnnale
         atelier.evaluation = nil
+        atelier.currentStep = .preparer
+        atelier.prepNotes = AtelierPrepNotes()
+        atelier.coachTurns = []
+        atelier.readyToWriteSuggested = false
         atelier.prepabacPrompt = atelier.prepabacRecommendation.atelierPromptText
         activeAtelier = atelier
         saveActiveAtelier()
@@ -687,6 +693,61 @@ final class AppStore {
         guard var atelier = activeAtelier else { return }
         atelier.exercisePart = part
         atelier.prepabacPrompt = atelier.prepabacRecommendation.atelierPromptText
+        activeAtelier = atelier
+        saveActiveAtelier()
+    }
+
+    @MainActor
+    func setActiveAtelierStep(_ step: AtelierStep, autoStartTimer: Bool = false) {
+        guard var atelier = activeAtelier else { return }
+        atelier.currentStep = step
+        if step == .rediger {
+            speech.stop()
+        }
+        var openingToSpeak: String? = nil
+        if (step == .reflechir || step == .debriefer), atelier.turns(for: step).isEmpty {
+            let opening = AtelierEngine.openingCoachTurn(for: atelier, step: step)
+            atelier.coachTurns.append(AtelierCoachTurn(role: .assistant, text: opening, step: step))
+            if atelierVoiceEnabled && APIMode.override == nil {
+                openingToSpeak = opening
+            }
+        }
+        activeAtelier = atelier
+        saveActiveAtelier()
+        sessionTimer.selectPhase(step.correspondingTimerPhaseIndex)
+        if autoStartTimer && !sessionTimer.running {
+            sessionTimer.toggle()
+        }
+        if let text = openingToSpeak {
+            let key = KeychainHelper.load()
+            speech.speak(text, settings: settings, apiKey: key, expressiveness: settings.voxtralExpressiveness)
+        }
+    }
+
+    @MainActor
+    func setActiveAtelierWritingMode(_ mode: AtelierWritingMode) {
+        guard var atelier = activeAtelier else { return }
+        atelier.writingMode = mode
+        activeAtelier = atelier
+        saveActiveAtelier()
+    }
+
+    @MainActor
+    func updateActiveAtelierPrepNotes(problematique: String? = nil, axes: String? = nil, exemples: String? = nil) {
+        guard var atelier = activeAtelier else { return }
+        if let problematique { atelier.prepNotes.problematique = problematique }
+        if let axes { atelier.prepNotes.axes = axes }
+        if let exemples { atelier.prepNotes.exemples = exemples }
+        activeAtelier = atelier
+        saveActiveAtelier()
+    }
+
+    @MainActor
+    func clearActiveAtelierPrepabac() {
+        guard var atelier = activeAtelier else { return }
+        atelier.prepabacAttachment = nil
+        atelier.prepabacSummary = nil
+        atelier.structuredLessonGuide = nil
         activeAtelier = atelier
         saveActiveAtelier()
     }
@@ -710,17 +771,19 @@ final class AppStore {
 
     @MainActor
     func dismissActiveAtelier() {
+        speech.stop()
         activeAtelier = nil
         atelierStatusMessage = ""
         saveActiveAtelier()
     }
 
-    /// Scanne 1 à 4+ pages du Prépabac HLP (Hatier) via Mistral OCR, les enregistre dans `extraits`,
-    /// détecte automatiquement la présence éventuelle d'un corrigé expliqué (verrouillé jusqu'en phase 4),
-    /// et génère la feuille de route structurée de l'atelier.
+    /// Scanne 1 à 4+ pages du Prépabac (Hatier) via Mistral OCR, les enregistre dans `extraits`,
+    /// détecte automatiquement la présence éventuelle d'un corrigé expliqué (verrouillé jusqu'à l'étape 4),
+    /// et extrait une synthèse structurée (3 repères + 1 règle d'or) sans jamais injecter `SYS_PROMPT`.
+    /// Quand `append == true`, ajoute les nouvelles pages au scan Prépabac déjà joint (ex. p. 43 ajoutée après p. 42).
     @MainActor
     @discardableResult
-    func attachPrepabacPages(_ pages: [PackagedPage], sourceLabel: String = "") async -> Bool {
+    func attachPrepabacPages(_ pages: [PackagedPage], sourceLabel: String = "", append: Bool = false) async -> Bool {
         guard !pages.isEmpty, !isScanningPrepabac, activeAtelier != nil else { return false }
         isScanningPrepabac = true
         atelierStatusMessage = "Lecture Mistral OCR de \(pages.count) page\(pages.count > 1 ? "s" : "") Prépabac…"
@@ -755,6 +818,8 @@ final class AppStore {
         let finalLabel: String
         if !cleanSource.isEmpty {
             finalLabel = cleanSource
+        } else if let existing = activeAtelier?.prepabacAttachment, append {
+            finalLabel = existing.sourceLabel
         } else if let atelier = activeAtelier {
             finalLabel = "\(atelier.subject.defaultPrepabacTitle) — \(atelier.skill.shortLabel) · \(atelier.annale.entree)"
         } else {
@@ -764,11 +829,21 @@ final class AppStore {
         // Sauvegarde dans la bibliothèque locale Manuels & Prépabac pour réutilisation future.
         addExtrait(source: finalLabel, texte: ocrResult.documentText)
 
-        let containsModel = AtelierEngine.detectContainsModelAnswer(ocrResult.documentText)
+        let combinedText: String
+        let totalPages: Int
+        if append, let existing = activeAtelier?.prepabacAttachment {
+            combinedText = existing.extractedText + "\n\n---\n\n" + ocrResult.documentText
+            totalPages = existing.pageCount + ocrResult.pageCount
+        } else {
+            combinedText = ocrResult.documentText
+            totalPages = ocrResult.pageCount
+        }
+
+        let containsModel = AtelierEngine.detectContainsModelAnswer(combinedText)
         let attachment = AtelierPrepabacAttachment(
             sourceLabel: finalLabel,
-            extractedText: ocrResult.documentText,
-            pageCount: ocrResult.pageCount,
+            extractedText: combinedText,
+            pageCount: totalPages,
             containsModelAnswer: containsModel
         )
         await applyPrepabacAttachment(attachment)
@@ -798,13 +873,19 @@ final class AppStore {
         let key = APIMode.override != nil ? nil : KeychainHelper.load()
         let canCallAPI = APIMode.override != nil || (key != nil && !key!.isEmpty)
         if canCallAPI {
-            atelierStatusMessage = "Le Coach structure ta feuille de route à partir de ton Prépabac…"
+            atelierStatusMessage = "Le Coach extrait les repères clés de ton Prépabac…"
             let prompt = AtelierEngine.buildPrepabacLessonPrompt(session: atelier, attachment: attachment)
             let client = APIMode.client(apiKey: key, model: "mistral-medium-latest")
-            if let guide = try? await client.chat(messages: [ChatMessage(role: .user, text: prompt)], subject: atelier.subject),
-               !guide.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            if let raw = try? await client.chatDirect(
+                systemPrompt: AtelierEngine.prepabacSystemPrompt,
+                messages: [ChatMessage(role: .user, text: prompt)],
+                temperature: 0.25
+            ), !raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                let summary = AtelierEngine.parsePrepabacSummary(raw, session: atelier)
+                let cleanGuide = summary.takeaways.map { "• \($0)" }.joined(separator: "\n")
                 if var latest = activeAtelier {
-                    latest.structuredLessonGuide = guide.trimmingCharacters(in: .whitespacesAndNewlines)
+                    latest.prepabacSummary = summary
+                    latest.structuredLessonGuide = cleanGuide
                     activeAtelier = latest
                     saveActiveAtelier()
                 }
@@ -812,9 +893,18 @@ final class AppStore {
         } else {
             if var latest = activeAtelier {
                 let lockNote = attachment.containsModelAnswer
-                    ? "Corrigé expliqué détecté et gardé caché jusqu'à la phase 4."
-                    : "Repères de cours prêts pour ta lecture active."
-                latest.structuredLessonGuide = "Pages Prépabac enregistrées (« \(attachment.sourceLabel) »). \(lockNote) Appuie-toi sur les définitions et la méthode « \(latest.skill.label) » pendant ta rédaction de 20 min."
+                    ? "Corrigé expliqué détecté et gardé caché jusqu'à l'étape 4."
+                    : "Repères de cours prêts pour préparer tes idées."
+                let fallback = AtelierPrepabacSummary(
+                    takeaways: [
+                        "Pages enregistrées (« \(attachment.sourceLabel) »).",
+                        lockNote
+                    ],
+                    goldenRule: SkillMasteryProfile.defaultMethodFor(skill: latest.skill),
+                    firstWarmupQuestion: nil
+                )
+                latest.prepabacSummary = fallback
+                latest.structuredLessonGuide = fallback.takeaways.map { "• \($0)" }.joined(separator: "\n")
                 activeAtelier = latest
                 saveActiveAtelier()
             }
@@ -822,11 +912,120 @@ final class AppStore {
 
         atelierStatusMessage = ""
         showToast(
-            "Prépabac intégré à l'atelier",
-            subtitle: attachment.containsModelAnswer ? "Corrigé verrouillé jusqu'à la correction" : "\(attachment.pageCount) page(s) structurée(s)",
+            "Prépabac intégré (\(attachment.pageCount) page\(attachment.pageCount > 1 ? "s" : ""))",
+            subtitle: attachment.containsModelAnswer ? "Corrigé verrouillé jusqu'à la correction" : "Repères prêts pour l'étape 2",
             icon: "book.pages.fill",
             style: .success
         )
+    }
+
+    /// Envoie une réponse ou une question de Claudia au Coach intégré dans le panneau latéral de l'Atelier
+    /// (Étape 2 : échauffement interactif qui remplit automatiquement sa feuille de préparation ;
+    /// Étape 4 : débrief & micro-exercice en direct) (#75).
+    @MainActor
+    func sendAtelierCoachMessage(_ rawText: String) async {
+        let trimmed = rawText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, !isAtelierCoachThinking, var atelier = activeAtelier else { return }
+
+        let step = atelier.currentStep
+        guard step == .reflechir || step == .debriefer else { return }
+
+        speech.stop()
+        atelier.coachTurns.append(AtelierCoachTurn(role: .user, text: trimmed, step: step))
+        activeAtelier = atelier
+        saveActiveAtelier()
+
+        isAtelierCoachThinking = true
+        defer { isAtelierCoachThinking = false }
+
+        let key = APIMode.override != nil ? nil : KeychainHelper.load()
+        let canCallAPI = APIMode.override != nil || (key != nil && !key!.isEmpty)
+
+        var replyText = ""
+        if canCallAPI {
+            let client = APIMode.client(apiKey: key, model: settings.model)
+            let stepHistory = atelier.turns(for: step).suffix(10).map {
+                ChatMessage(role: $0.role, text: $0.text)
+            }
+
+            if step == .reflechir {
+                let sys = AtelierEngine.buildWarmupSystemPrompt(session: atelier)
+                if let raw = try? await client.chatDirect(systemPrompt: sys, messages: stepHistory, temperature: 0.35) {
+                    let parsed = AtelierEngine.parseWarmupReply(raw)
+                    replyText = parsed.coachReply
+                    if var latest = activeAtelier {
+                        if let p = parsed.problematiqueUpdate { latest.prepNotes.problematique = p }
+                        if let a = parsed.axesUpdate { latest.prepNotes.axes = a }
+                        if let e = parsed.exemplesUpdate { latest.prepNotes.exemples = e }
+                        if parsed.readyToWrite { latest.readyToWriteSuggested = true }
+                        latest.coachTurns.append(AtelierCoachTurn(role: .assistant, text: replyText, step: step))
+                        activeAtelier = latest
+                        saveActiveAtelier()
+                    }
+                }
+            } else {
+                let sys = AtelierEngine.buildDebriefSystemPrompt(session: atelier)
+                if let raw = try? await client.chatDirect(systemPrompt: sys, messages: stepHistory, temperature: 0.35) {
+                    replyText = AtelierEngine.sanitizeUtilityText(raw)
+                    if !replyText.isEmpty, var latest = activeAtelier {
+                        latest.coachTurns.append(AtelierCoachTurn(role: .assistant, text: replyText, step: step))
+                        activeAtelier = latest
+                        saveActiveAtelier()
+                    }
+                }
+            }
+        }
+
+        if replyText.isEmpty {
+            let fallback: String
+            if step == .reflechir {
+                fallback = "Bonne piste ! Je garde ton idée. Ajoute-la dans ta feuille à gauche (ou passe directement à la rédaction quand tu te sens prête)."
+            } else {
+                fallback = "Merci pour ton essai ! Vérifie que ta formulation répond directement à l'axe d'amélioration, puis clique sur « Terminer l'atelier » quand tu es satisfaite."
+            }
+            replyText = fallback
+            if var latest = activeAtelier {
+                latest.coachTurns.append(AtelierCoachTurn(role: .assistant, text: fallback, step: step))
+                activeAtelier = latest
+                saveActiveAtelier()
+            }
+        }
+
+        if atelierVoiceEnabled && APIMode.override == nil && !replyText.isEmpty {
+            speech.speak(replyText, settings: settings, apiKey: key, expressiveness: settings.voxtralExpressiveness)
+        }
+    }
+
+    /// Demande un indice socratique court (2-3 phrases max, sans rédiger à sa place) pendant l'étape 3 (Rédiger) (#75).
+    @MainActor
+    func requestAtelierHint() async {
+        guard !isAtelierCoachThinking, let atelier = activeAtelier else { return }
+        isAtelierCoachThinking = true
+        defer { isAtelierCoachThinking = false }
+
+        let key = APIMode.override != nil ? nil : KeychainHelper.load()
+        let canCallAPI = APIMode.override != nil || (key != nil && !key!.isEmpty)
+        var hintText = ""
+        if canCallAPI {
+            let client = APIMode.client(apiKey: key, model: "mistral-medium-latest")
+            let sys = AtelierEngine.buildHintSystemPrompt(session: atelier)
+            let prompt = AtelierEngine.buildHintPrompt(session: atelier)
+            if let raw = try? await client.chatDirect(
+                systemPrompt: sys,
+                messages: [ChatMessage(role: .user, text: prompt)],
+                temperature: 0.35
+            ) {
+                hintText = AtelierEngine.sanitizeUtilityText(raw)
+            }
+        }
+        if hintText.isEmpty {
+            hintText = "Pense à repartir de ta règle d'or : « \(atelier.effectiveGoldenRule) ». Pose d'abord ton idée directrice en une phrase claire, puis illustre-la avec un exemple précis."
+        }
+        if var latest = activeAtelier {
+            latest.coachTurns.append(AtelierCoachTurn(role: .assistant, text: hintText, step: .rediger))
+            activeAtelier = latest
+            saveActiveAtelier()
+        }
     }
 
     /// Scanne les photos d'un brouillon manuscrit écrit sur papier pendant la phase 3 (Production).
@@ -898,19 +1097,34 @@ final class AppStore {
         if canCallAPI {
             let prompt = AtelierEngine.buildMarkingPrompt(session: atelier)
             let client = APIMode.client(apiKey: key, model: settings.model)
-            if let raw = try? await client.chat(messages: [ChatMessage(role: .user, text: prompt)], subject: atelier.subject) {
+            if let raw = try? await client.chatDirect(
+                systemPrompt: AtelierEngine.markingSystemPrompt,
+                messages: [ChatMessage(role: .user, text: prompt)],
+                temperature: 0.25
+            ) {
                 evaluation = AtelierEngine.parseEvaluationJSON(raw, skillEntry: entry)
             }
         }
         let finalEval = evaluation ?? AtelierEngine.buildFallbackEvaluation(session: atelier, skillEntry: entry)
 
+        var openingDebriefToSpeak: String? = nil
         if var latest = activeAtelier {
             latest.evaluation = finalEval
+            latest.currentStep = .debriefer
+            latest.coachTurns.removeAll { $0.step == .debriefer }
+            let opening = AtelierEngine.openingCoachTurn(for: latest, step: .debriefer)
+            latest.coachTurns.append(AtelierCoachTurn(role: .assistant, text: opening, step: .debriefer))
+            if atelierVoiceEnabled && APIMode.override == nil {
+                openingDebriefToSpeak = opening
+            }
             activeAtelier = latest
             saveActiveAtelier()
         }
         atelierStatusMessage = ""
         sessionTimer.selectPhase(Phase.autoEvaluation.rawValue)
+        if let text = openingDebriefToSpeak {
+            speech.speak(text, settings: settings, apiKey: key, expressiveness: settings.voxtralExpressiveness)
+        }
         showToast(
             String(format: "Correction prête — %g/20 (entraînement)", finalEval.indicativeScore),
             subtitle: "Séparée de tes notes lycée",
@@ -960,10 +1174,14 @@ final class AppStore {
         skillProfile.update(atelier.skill, score: trainingScore, anchor: newAnchor)
         saveSkillProfile()
 
+        speech.stop()
         activeAtelier = nil
         atelierStatusMessage = ""
         saveActiveAtelier()
         sessionTimer.reset()
+        if expandedWidget == .session {
+            expandedWidget = nil
+        }
 
         showToast(
             "Atelier enregistré !",

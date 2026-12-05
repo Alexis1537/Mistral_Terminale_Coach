@@ -175,7 +175,27 @@ struct MistralClient {
     func chat(messages: [ChatMessage], subject: BacSubject) async throws -> String {
         let all = Self.buildMessages(history: messages, subject: subject)
         let temp = Self.recommendedTemperature(for: messages)
-        let body = ChatRequest(model: model, temperature: temp, messages: all, stream: nil)
+        return try await sendChatRequest(allMessages: all, temperature: temp)
+    }
+
+    /// Appel ciblé avec un prompt système dédié (sans injecter `SYS_PROMPT` du chat principal) :
+    /// utilisé par l'Atelier guidé (synthèse Prépabac, échauffement, indice, correction JSON, débrief)
+    /// afin d'éviter toute fuite de balises `[ATELIER:...]` / `[CHOIX]` ou de formules du chat général (#75).
+    func chatDirect(systemPrompt: String, messages: [ChatMessage], temperature: Double = 0.3) async throws -> String {
+        var all: [Msg] = []
+        let cleanSys = systemPrompt.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !cleanSys.isEmpty {
+            all.append(Msg(role: "system", content: cleanSys))
+        }
+        for m in messages {
+            let role = m.estContexteSysteme || m.estInstruction ? "system" : m.role.rawValue
+            all.append(Msg(role: role, content: m.text))
+        }
+        return try await sendChatRequest(allMessages: all, temperature: temperature)
+    }
+
+    private func sendChatRequest(allMessages: [Msg], temperature: Double) async throws -> String {
+        let body = ChatRequest(model: model, temperature: temperature, messages: allMessages, stream: nil)
         var request = URLRequest(url: URL(string: "https://api.mistral.ai/v1/chat/completions")!)
         request.httpMethod = "POST"
         request.timeoutInterval = 60
@@ -523,6 +543,7 @@ struct MistralClient {
 protocol CoachAPI {
     func chat(messages: [ChatMessage]) async throws -> String
     func chat(messages: [ChatMessage], subject: BacSubject) async throws -> String
+    func chatDirect(systemPrompt: String, messages: [ChatMessage], temperature: Double) async throws -> String
     func chatStream(messages: [ChatMessage], onDelta: @escaping @Sendable (String) async -> Void) async throws -> String
     func chatStream(messages: [ChatMessage], subject: BacSubject, onDelta: @escaping @Sendable (String) async -> Void) async throws -> String
     func checkKey() async throws -> Bool
@@ -536,6 +557,10 @@ protocol CoachAPI {
 
 extension CoachAPI {
     func chat(messages: [ChatMessage], subject: BacSubject) async throws -> String {
+        try await chat(messages: messages)
+    }
+
+    func chatDirect(systemPrompt: String, messages: [ChatMessage], temperature: Double) async throws -> String {
         try await chat(messages: messages)
     }
 
@@ -586,6 +611,7 @@ final class FakeCoachAPI: CoachAPI {
     var failHandwriting = false
     var speechResponse: (() async -> Data)?
     var derniersMessages: [ChatMessage]?
+    var dernierSystemPromptDirect: String?
     var dernierSubject: BacSubject = .hlp
     var dernierOCRData: Data?
     var dernierVisionPageCount: Int = 0
@@ -599,6 +625,15 @@ final class FakeCoachAPI: CoachAPI {
         lock.withLock {
             derniersMessages = messages
             dernierSubject = subject
+        }
+        if failChat { throw MistralError.http(500, "{\"detail\":\"échec simulé\"}") }
+        return chatReply
+    }
+
+    func chatDirect(systemPrompt: String, messages: [ChatMessage], temperature: Double) async throws -> String {
+        lock.withLock {
+            dernierSystemPromptDirect = systemPrompt
+            derniersMessages = messages
         }
         if failChat { throw MistralError.http(500, "{\"detail\":\"échec simulé\"}") }
         return chatReply

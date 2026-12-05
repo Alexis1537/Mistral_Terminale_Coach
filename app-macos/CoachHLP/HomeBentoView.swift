@@ -54,6 +54,10 @@ struct HomeBentoView: View {
         store.expandedWidget == .coach
     }
 
+    private var isSessionFullPage: Bool {
+        store.expandedWidget == .session
+    }
+
     var body: some View {
         Group {
             if isCoachExpanded {
@@ -64,7 +68,29 @@ struct HomeBentoView: View {
                     }
                 })
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .transition(.opacity.combined(with: .scale(scale: 0.97)))
+                .transition(.opacity)
+            } else if isSessionFullPage, let activeAtelier = store.activeAtelier {
+                // Atelier guidé 45 min en plein écran dédié, sans aucun widget parasite autour (#75)
+                AtelierStudioView(
+                    atelier: activeAtelier,
+                    onCollapseToWidgets: {
+                        withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) {
+                            store.expandedWidget = nil
+                        }
+                    },
+                    onSwitchToFreeSession: {
+                        withAnimation(.spring(response: 0.30, dampingFraction: 0.86)) {
+                            store.dismissActiveAtelier()
+                        }
+                    }
+                )
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .transition(.opacity)
+            } else if isSessionFullPage {
+                // Séance libre (chrono 45 min) également en plein écran épuré (#75)
+                freeSessionFullPageView
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .transition(.opacity)
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 14) {
@@ -219,19 +245,7 @@ struct HomeBentoView: View {
 
     @ViewBuilder
     private var row1Layout: some View {
-        if store.expandedWidget == .session {
-            // Bloc 45 min étendu (studio Atelier ciblé / séance libre) + Bac & Planning à côté
-            HStack(alignment: .top, spacing: 14) {
-                sessionWidget
-                    .frame(maxWidth: .infinity)
-                    .layoutPriority(2)
-                VStack(spacing: 14) {
-                    bacWidget
-                    planningWidget
-                }
-                .frame(width: 300)
-            }
-        } else if store.expandedWidget == .bac {
+        if store.expandedWidget == .bac {
             HStack(alignment: .top, spacing: 14) {
                 bacWidget.frame(maxWidth: .infinity).layoutPriority(1.6)
                 sessionWidget.frame(width: 320)
@@ -595,208 +609,74 @@ struct HomeBentoView: View {
         .modifier(MagneticWidgetModifier(enabled: !isExpanded, glowColor: Color(hex: 0xec4899)))
     }
 
-    // MARK: - WIDGET 3 : Bloc 45 min (Contexte clair + studio guidé in situ !)
+    // MARK: - Plein écran Séance libre (accessible depuis le menu ⋯ de l'Atelier) (#75)
 
-    private var sessionWidget: some View {
-        let isExpanded = store.expandedWidget == .session
+    private var freeSessionFullPageView: some View {
         let timer = store.sessionTimer
+        let isPhilo = store.settings.activeSubject == .philo
 
-        return VStack(alignment: .leading, spacing: 10) {
-            widgetHeader(title: "Bloc 45 min", icon: "timer", widget: .session, subjectBadge: store.settings.activeSubject)
-
-            if isExpanded {
-                // Switch coulissant style 21st.dev : Atelier ciblé vs Séance libre (#72)
-                HStack(spacing: 10) {
-                    Text("Mode :")
-                        .font(.caption.weight(.semibold))
-                        .foregroundColor(Color(hex: 0x4c3575))
-
-                    let isPhilo = store.settings.activeSubject == .philo
-                    let activeGradient: [Color] = isPhilo
-                        ? [Color(hex: 0x4f46e5), Color(hex: 0x0284c7)]
-                        : [Color(hex: 0x7c3aed), Color(hex: 0xec4899)]
-
-                    SlidingPillSwitch(
-                        options: [
-                            SlidingPillOption(
-                                value: true,
-                                label: isPhilo ? "Atelier ciblé Philo" : "Atelier ciblé HLP",
-                                icon: "sparkles",
-                                gradient: activeGradient
-                            ),
-                            SlidingPillOption(
-                                value: false,
-                                label: "Séance libre",
-                                icon: "timer",
-                                gradient: [Color(hex: 0x6d3fd4), Color(hex: 0x8b5cf6)]
-                            )
-                        ],
-                        selection: Binding<Bool>(
-                            get: { store.activeAtelier != nil },
-                            set: { wantsAtelier in
-                                withAnimation(.spring(response: 0.30, dampingFraction: 0.86)) {
-                                    if wantsAtelier {
-                                        if store.activeAtelier == nil {
-                                            store.startTargetedAtelier(openSessionWidget: true)
-                                        }
-                                    } else {
-                                        if store.activeAtelier != nil {
-                                            store.dismissActiveAtelier()
-                                        }
-                                    }
-                                }
-                            }
-                        ),
-                        compact: true
-                    )
-                    .accessibilityIdentifier("atelierModeToggle")
-
-                    Spacer()
-
-                    if store.activeAtelier != nil {
-                        Button {
-                            withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) {
-                                store.startTargetedAtelier(openSessionWidget: true)
-                            }
-                            store.showToast("Nouvel atelier proposé", subtitle: store.activeAtelier?.annale.annee, icon: "sparkles", style: .accent)
-                        } label: {
-                            Label("Nouvel atelier", systemImage: "arrow.clockwise")
-                                .font(.caption2.weight(.bold))
-                                .padding(.horizontal, 9)
-                                .padding(.vertical, 5)
-                                .background(Color.white.opacity(0.9))
-                                .foregroundColor(AppTheme.accentDark)
-                                .overlay(Capsule().stroke(AppTheme.accent.opacity(0.35), lineWidth: 1))
-                                .clipShape(Capsule())
-                        }
-                        .buttonStyle(.plain)
-                    } else {
-                        Text("Axe conseillé : \(store.skillProfile.prioritySkill.shortLabel)")
-                            .font(.caption2.weight(.semibold))
-                            .foregroundColor(AppTheme.accentDark)
+        return VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                Button {
+                    withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) {
+                        store.expandedWidget = nil
                     }
+                } label: {
+                    Label("Accueil", systemImage: "chevron.left")
+                        .font(.caption.weight(.bold))
+                        .padding(.horizontal, 11)
+                        .padding(.vertical, 6)
+                        .background(Color.white.opacity(0.92))
+                        .foregroundColor(AppTheme.accentDark)
+                        .overlay(Capsule().stroke(AppTheme.accent.opacity(0.32), lineWidth: 1))
+                        .clipShape(Capsule())
                 }
+                .buttonStyle(.plain)
 
-                if let activeAtelier = store.activeAtelier {
-                    // Barre chrono + 5 phases compacte pour afficher l'Atelier complet immédiatement au-dessus de la ligne de flottaison (#67)
-                    VStack(spacing: 8) {
-                        HStack(spacing: 10) {
-                            Text(fmtTime(timer.remaining))
-                                .displayFont(24, .bold)
-                                .foregroundColor(AppTheme.ink)
-                                .monospacedDigit()
-                            ProgressView(value: timer.progress)
-                                .tint(AppTheme.accent)
-                                .frame(maxWidth: 180)
-                            Spacer()
-                            Button {
-                                timer.toggle()
-                            } label: {
-                                Label(timer.running ? "Pause" : "Lancer le chrono", systemImage: timer.running ? "pause.fill" : "play.fill")
-                                    .font(.caption.weight(.bold))
-                                    .padding(.horizontal, 12)
-                                    .padding(.vertical, 6)
-                                    .background(AppTheme.accent)
-                                    .foregroundColor(.white)
-                                    .clipShape(Capsule())
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityIdentifier("sessionStartPauseButton")
+                Label("Séance libre · Chrono 45 min", systemImage: "timer")
+                    .font(.subheadline.weight(.bold))
+                    .foregroundColor(AppTheme.ink)
+                SubjectBadgePill(subject: store.settings.activeSubject)
 
-                            Button {
-                                timer.next()
-                            } label: {
-                                Image(systemName: "forward.end.fill")
-                                    .font(.caption.weight(.bold))
-                                    .padding(7)
-                                    .background(Color.white)
-                                    .foregroundColor(AppTheme.accentDark)
-                                    .overlay(Circle().stroke(AppTheme.line, lineWidth: 1))
-                                    .clipShape(Circle())
-                            }
-                            .buttonStyle(.plain)
-                            .help("Passer à l'étape suivante")
+                Spacer()
 
-                            Button {
-                                timer.reset()
-                            } label: {
-                                Image(systemName: "arrow.counterclockwise")
-                                    .font(.caption.weight(.bold))
-                                    .padding(7)
-                                    .background(Color.white)
-                                    .foregroundColor(AppTheme.muted)
-                                    .overlay(Circle().stroke(AppTheme.line, lineWidth: 1))
-                                    .clipShape(Circle())
-                            }
-                            .buttonStyle(.plain)
-                            .help("Réinitialiser le chrono")
-                        }
-
-                        HStack(spacing: 4) {
-                            ForEach(Phase.allCases) { p in
-                                let isCurrent = p.rawValue == timer.phaseIndex
-                                let isDone = p.rawValue < timer.phaseIndex
-                                let shortName: String = {
-                                    switch p {
-                                    case .miseEnRoute: return "1. Mise en route"
-                                    case .lectureActive: return "2. Lecture"
-                                    case .production: return "3. Production"
-                                    case .autoEvaluation: return "4. Correction"
-                                    case .bilan: return "5. Bilan"
-                                    }
-                                }()
-                                Button {
-                                    timer.selectPhase(p.rawValue)
-                                } label: {
-                                    HStack(spacing: 3) {
-                                        if isDone {
-                                            Image(systemName: "checkmark")
-                                                .font(.system(size: 8.5, weight: .bold))
-                                        }
-                                        Text(shortName)
-                                            .font(.caption2.weight(isCurrent ? .bold : .semibold))
-                                            .lineLimit(1)
-                                    }
-                                    .frame(maxWidth: .infinity)
-                                    .padding(.vertical, 6)
-                                    .padding(.horizontal, 5)
-                                    .background(isCurrent ? AppTheme.accent : (isDone ? Color(hex: 0xecfdf3) : Color.white.opacity(0.75)))
-                                    .foregroundColor(isCurrent ? .white : (isDone ? Color(hex: 0x15803d) : AppTheme.ink))
-                                    .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).stroke(isCurrent ? AppTheme.accent : (isDone ? Color(hex: 0x86efac) : AppTheme.line), lineWidth: 1))
-                                    .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
-                                }
-                                .buttonStyle(.plain)
-                                if p != .bilan {
-                                    Image(systemName: "chevron.right")
-                                        .font(.system(size: 8, weight: .bold))
-                                        .foregroundColor(AppTheme.muted.opacity(0.6))
-                                }
-                            }
-                        }
+                Button {
+                    withAnimation(.spring(response: 0.30, dampingFraction: 0.86)) {
+                        store.startTargetedAtelier(openSessionWidget: true)
                     }
-                    .padding(11)
-                    .background(Color.white.opacity(0.92))
-                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(AppTheme.line, lineWidth: 1))
-                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                } label: {
+                    Label(isPhilo ? "Passer en Atelier guidé Philo" : "Passer en Atelier guidé HLP", systemImage: "sparkles")
+                        .font(.caption.weight(.bold))
+                        .padding(.horizontal, 13)
+                        .padding(.vertical, 7)
+                        .background(AppTheme.accent)
+                        .foregroundColor(.white)
+                        .clipShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .popPill(isFilled: true)
+            }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 12)
+            .background(Color.white.opacity(0.75))
 
-                    AtelierStudioView(atelier: activeAtelier) {
-                        openCoachExpanded()
-                    }
-                } else {
-                    // Encadré d'instruction clair lié directement à l'étape active & au bouton Lancer (Séance libre)
+            Divider().overlay(AppTheme.line.opacity(0.8))
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("ÉTAPE \(timer.phaseIndex + 1) SUR 5 · \(timer.phase.nom.uppercased()) (\(timer.phase.duree / 60) MIN)")
                             .font(.caption2.weight(.heavy))
                             .foregroundColor(AppTheme.accentDark)
                         Text(timer.phaseIndex == 0
-                             ? "Avant de lancer le chrono : écris en une ligne ton objectif précis pour ces 45 minutes, choisis la compétence, puis clique sur « Lancer le chrono » (ou passe en mode Atelier ciblé HLP)."
+                             ? "Écris en une ligne ton objectif précis pour ces 45 minutes, choisis la compétence, puis lance le chrono."
                              : timer.phase.desc)
-                            .font(.subheadline)
+                            .font(.body)
                             .foregroundColor(AppTheme.ink)
                             .fixedSize(horizontal: false, vertical: true)
 
                         if timer.phaseIndex == 0 {
-                            HStack(spacing: 8) {
+                            HStack(spacing: 10) {
                                 TextField("Ex. Bâtir une problématique + un plan sur Rousseau…", text: $sessionObjectif)
                                     .textFieldStyle(.roundedBorder)
                                 Picker("Compétence", selection: $sessionCompetence) {
@@ -804,20 +684,19 @@ struct HomeBentoView: View {
                                 }
                                 .labelsHidden()
                                 .pickerStyle(.menu)
-                                .frame(width: 200)
+                                .frame(width: 210)
                             }
                         }
                     }
-                    .padding(13)
-                    .background(Color.white.opacity(0.95))
-                    .overlay(RoundedRectangle(cornerRadius: 15, style: .continuous).stroke(AppTheme.accent.opacity(0.35), lineWidth: 1.2))
-                    .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
+                    .padding(18)
+                    .background(Color.white)
+                    .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(AppTheme.accent.opacity(0.28), lineWidth: 1.2))
+                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
 
-                    HStack(alignment: .top, spacing: 14) {
-                        // Chrono actif
-                        VStack(spacing: 10) {
+                    HStack(alignment: .top, spacing: 16) {
+                        VStack(spacing: 12) {
                             Text(fmtTime(timer.remaining))
-                                .displayFont(38, .bold)
+                                .displayFont(40, .bold)
                                 .foregroundColor(AppTheme.ink)
                                 .monospacedDigit()
                             ProgressView(value: timer.progress)
@@ -837,9 +716,7 @@ struct HomeBentoView: View {
                                 .buttonStyle(.plain)
                                 .accessibilityIdentifier("sessionStartPauseButton")
 
-                                Button {
-                                    timer.next()
-                                } label: {
+                                Button { timer.next() } label: {
                                     Image(systemName: "forward.end.fill")
                                         .font(.caption.weight(.bold))
                                         .padding(8)
@@ -851,9 +728,7 @@ struct HomeBentoView: View {
                                 .buttonStyle(.plain)
                                 .help("Passer à l'étape suivante")
 
-                                Button {
-                                    timer.reset()
-                                } label: {
+                                Button { timer.reset() } label: {
                                     Image(systemName: "arrow.counterclockwise")
                                         .font(.caption.weight(.bold))
                                         .padding(8)
@@ -866,14 +741,13 @@ struct HomeBentoView: View {
                                 .help("Réinitialiser le bloc")
                             }
                         }
-                        .frame(width: 220)
-                        .padding(14)
-                        .background(Color.white.opacity(0.92))
-                        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(AppTheme.line, lineWidth: 1))
-                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .frame(width: 240)
+                        .padding(16)
+                        .background(Color.white)
+                        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(AppTheme.line, lineWidth: 1))
+                        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
 
-                        // Liste cliquable des 5 phases
-                        VStack(spacing: 6) {
+                        VStack(spacing: 7) {
                             ForEach(Phase.allCases) { p in
                                 let isCurrent = p.rawValue == timer.phaseIndex
                                 Button {
@@ -881,31 +755,30 @@ struct HomeBentoView: View {
                                 } label: {
                                     HStack {
                                         Text("\(p.rawValue + 1). \(p.nom)")
-                                            .font(.caption.weight(isCurrent ? .bold : .medium))
+                                            .font(.callout.weight(isCurrent ? .bold : .medium))
                                             .foregroundColor(isCurrent ? AppTheme.accentDark : AppTheme.ink)
                                         Spacer()
                                         Text("\(p.duree / 60) min")
-                                            .font(.caption2.weight(.semibold))
+                                            .font(.caption.weight(.semibold))
                                             .foregroundColor(isCurrent ? AppTheme.accentDark : AppTheme.muted)
                                     }
-                                    .padding(.horizontal, 11)
-                                    .padding(.vertical, 8)
-                                    .background(isCurrent ? Color.white : Color.white.opacity(0.55))
-                                    .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).stroke(isCurrent ? AppTheme.accent : Color.clear, lineWidth: 1.2))
-                                    .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+                                    .padding(.horizontal, 13)
+                                    .padding(.vertical, 9)
+                                    .background(isCurrent ? Color.white : Color.white.opacity(0.65))
+                                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(isCurrent ? AppTheme.accent : AppTheme.line.opacity(0.7), lineWidth: 1.1))
+                                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                                 }
                                 .buttonStyle(.plain)
                             }
                         }
                     }
 
-                    // Bilan & auto-évaluation (enregistré dans Quiz & entraînements — séparé des notes lycée !)
                     HStack(spacing: 8) {
                         TextField("Ce que je retiens (bilan de la séance)…", text: $sessionBilan)
                             .textFieldStyle(.roundedBorder)
                         TextField("Note /20", text: $sessionNote)
                             .textFieldStyle(.roundedBorder)
-                            .frame(width: 82)
+                            .frame(width: 84)
                         Button("Enregistrer le bilan") {
                             let parsed = Double(sessionNote.replacingOccurrences(of: ",", with: "."))
                             store.addSession(
@@ -920,74 +793,100 @@ struct HomeBentoView: View {
                             sessionBilan = ""
                             sessionNote = ""
                         }
-                        .font(.caption.weight(.bold))
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 7)
+                        .font(.callout.weight(.bold))
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 8)
                         .background(AppTheme.ok)
                         .foregroundColor(.white)
                         .clipShape(Capsule())
                         .buttonStyle(.plain)
                     }
+                    .padding(16)
+                    .background(Color.white)
+                    .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(AppTheme.line, lineWidth: 1))
+                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+
                     if !sessionSaveMessage.isEmpty {
-                        Text(sessionSaveMessage).font(.caption).foregroundColor(AppTheme.ok)
+                        Text(sessionSaveMessage).font(.callout.weight(.semibold)).foregroundColor(AppTheme.ok)
                     }
                 }
+                .padding(28)
+                .frame(maxWidth: 820)
+                .frame(maxWidth: .infinity)
+            }
+        }
+        .background(
+            LinearGradient(
+                colors: [AppTheme.bgTop, AppTheme.bgMid, AppTheme.bgBottom],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+            .ignoresSafeArea()
+        )
+    }
+
+    // MARK: - WIDGET 3 : Atelier 45 min (Carte compacte -> Ouvre l'Atelier guidé plein écran !)
+
+    private var sessionWidget: some View {
+        let timer = store.sessionTimer
+
+        return VStack(alignment: .leading, spacing: 10) {
+            widgetHeader(title: "Atelier 45 min", icon: "sparkles", widget: .session, subjectBadge: store.settings.activeSubject)
+
+            if let activeAtelier = store.activeAtelier {
+                Text("Étape \(activeAtelier.currentStep.numero)/4 · \(activeAtelier.skill.shortLabel) (\(activeAtelier.annale.annee))")
+                    .font(.caption.weight(.semibold))
+                    .foregroundColor(AppTheme.accentDark)
+                    .fixedSize(horizontal: false, vertical: true)
             } else {
-                if let activeAtelier = store.activeAtelier {
-                    Text("Atelier \(activeAtelier.subject.shortBadge) en cours : \(activeAtelier.skill.shortLabel) · \(activeAtelier.annale.annee)")
-                        .font(.caption.weight(.semibold))
+                Text(store.settings.activeSubject == .philo
+                     ? "Exercice guidé pas à pas avec ton Coach sur une annale de Philo + ton Prépabac."
+                     : "Exercice guidé pas à pas avec ton Coach sur une annale HLP + ton Prépabac.")
+                    .font(.caption)
+                    .foregroundColor(Color(hex: 0x4c3575))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Spacer(minLength: 2)
+
+            HStack(alignment: .bottom) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(timer.running ? fmtTime(timer.remaining) : "45:00")
+                        .displayFont(24, .bold)
                         .foregroundColor(AppTheme.accentDark)
-                        .fixedSize(horizontal: false, vertical: true)
-                } else {
-                    Text(store.settings.activeSubject == .philo
-                         ? "Atelier ciblé Philo sur annales + Prépabac (17 notions) ou bloc libre en 5 étapes."
-                         : "Atelier ciblé HLP sur annales + Prépabac ou bloc libre en 5 étapes guidées.")
-                        .font(.caption)
-                        .foregroundColor(Color(hex: 0x4c3575))
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-
-                Spacer(minLength: 2)
-
-                HStack(alignment: .bottom) {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(timer.running ? fmtTime(timer.remaining) : "45:00")
-                            .displayFont(24, .bold)
+                        .monospacedDigit()
+                    HStack(spacing: 4) {
+                        Image(systemName: "scope")
+                            .font(.caption2)
+                            .foregroundColor(AppTheme.accent)
+                        Text("Axe : \(store.skillProfile.prioritySkill.shortLabel)")
+                            .font(.caption2.weight(.bold))
                             .foregroundColor(AppTheme.accentDark)
-                            .monospacedDigit()
-                        HStack(spacing: 4) {
-                            Image(systemName: "scope")
-                                .font(.caption2)
-                                .foregroundColor(AppTheme.accent)
-                            Text("Axe : \(store.skillProfile.prioritySkill.shortLabel)")
-                                .font(.caption2.weight(.bold))
-                                .foregroundColor(AppTheme.accentDark)
-                                .lineLimit(1)
-                        }
+                            .lineLimit(1)
                     }
-                    Spacer()
-                    Button {
-                        withAnimation(.spring(response: 0.36, dampingFraction: 0.85)) {
-                            if store.activeAtelier == nil {
-                                store.startTargetedAtelier(openSessionWidget: true)
-                            } else {
-                                store.expandedWidget = .session
-                            }
-                        }
-                    } label: {
-                        Label(timer.running || store.activeAtelier != nil ? "Reprendre" : "Atelier", systemImage: "play.fill")
-                            .font(.caption.weight(.bold))
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 8)
-                            .background(AppTheme.accent)
-                            .foregroundColor(.white)
-                            .clipShape(Capsule())
-                            .shadow(color: AppTheme.accentDark.opacity(0.28), radius: 6, y: 3)
-                    }
-                    .buttonStyle(.plain)
-                    .popPill(isFilled: true)
-                    .accessibilityIdentifier("bentoOpenSessionButton")
                 }
+                Spacer()
+                Button {
+                    withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) {
+                        if store.activeAtelier == nil {
+                            store.startTargetedAtelier(openSessionWidget: true)
+                        } else {
+                            store.expandedWidget = .session
+                        }
+                    }
+                } label: {
+                    Label(timer.running || store.activeAtelier != nil ? "Reprendre" : "Démarrer", systemImage: "play.fill")
+                        .font(.caption.weight(.bold))
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 8)
+                        .background(AppTheme.accent)
+                        .foregroundColor(.white)
+                        .clipShape(Capsule())
+                        .shadow(color: AppTheme.accentDark.opacity(0.28), radius: 6, y: 3)
+                }
+                .buttonStyle(.plain)
+                .popPill(isFilled: true)
+                .accessibilityIdentifier("bentoOpenSessionButton")
             }
         }
         .padding(16)
@@ -1001,9 +900,9 @@ struct HomeBentoView: View {
         .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(AppTheme.accent.opacity(0.32), lineWidth: 1.3))
         .shadow(color: AppTheme.accentDark.opacity(0.10), radius: 12, y: 5)
-        .modifier(MagneticWidgetModifier(enabled: !isExpanded, glowColor: AppTheme.accent))
-        .modifier(ConditionalCardTapModifier(enabled: !isExpanded) {
-            withAnimation(.spring(response: 0.36, dampingFraction: 0.82)) {
+        .modifier(MagneticWidgetModifier(enabled: true, glowColor: AppTheme.accent))
+        .modifier(ConditionalCardTapModifier(enabled: true) {
+            withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) {
                 if store.activeAtelier == nil {
                     store.startTargetedAtelier(openSessionWidget: true)
                 } else {

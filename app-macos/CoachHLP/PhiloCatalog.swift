@@ -393,10 +393,12 @@ enum PrepabacPhiloIndex {
     ) -> PrepabacRecommendation {
         let ch = chapter(forNotion: notion)
         let specificMethod = bestMethod(for: skill, exercisePart: exercisePart)
+        let methodEndPage: Int? = specificMethod.page >= 306 ? specificMethod.page + 1 : specificMethod.page
         let methodAsFiche = PrepabacFiche(
             numero: specificMethod.page,
             titre: specificMethod.titre,
-            page: specificMethod.page
+            page: specificMethod.page,
+            pageFin: methodEndPage
         )
         let lowerQ = questionText.lowercased()
         let scored = ch.fiches.map { f -> (PrepabacFiche, Int) in
@@ -450,17 +452,18 @@ enum PrepabacPhiloIndex {
             exercisePart: asksExplication ? .interpretation : (asksDissert ? .essai : nil),
             questionText: message
         )
-        let fichesLines = target.fiches.map { "  - \($0.labelComplet)" }.joined(separator: "\n")
+        let fichesLines = target.fiches.map { "  - Fiche \($0.numero) — \($0.titre) (\(target.pageRangeLabel(for: $0)))" }.joined(separator: "\n")
+        let topFichesList = rec.topFiches.map { "Fiche \($0.numero) (\(target.pageRangeLabel(for: $0)))" }.joined(separator: ", ")
         return """
         [Sommaire exact — \(bookTitle)]
         Chapitre \(target.numero) — \(target.titreLivre) :
-          - Mémo visuel : p. \(target.pageMemoVisuel)
+          - Mémo visuel : \(target.memoVisuelRangeLabel)
         \(fichesLines)
-          - Exercices & sujets : p. \(target.pageExercicesSujets) · Corrigés expliqués : p. \(target.pageCorriges)
+          - Exercices & sujets : \(target.rangeExercicesLabel) · Corrigés expliqués : p. \(target.pageCorriges)+
         Méthodes du bac Philo :
-          - Méthode ciblée : \(rec.methodeFiche.titre) (p. \(rec.methodeFiche.page))
-          - Outils du bac : Dissertation générale (p. 306) · Explication générale (p. 308) · Repères du programme (p. 310)
-        Conseil : oriente Claudia vers \(rec.topFiches.map(\.labelCourt).joined(separator: ", ")), le Mémo visuel p. \(target.pageMemoVisuel), ou la méthode p. \(rec.methodeFiche.page), et invite-la à photographier ces pages (`📎`). Ne révèle jamais un corrigé s'il est photographié avant qu'elle ait essayé.
+          - Méthode ciblée : \(rec.methodeFiche.titre) (\(rec.methodeFiche.pageRangeLabel))
+          - Outils du bac : Dissertation générale (p. 306–307) · Explication générale (p. 308–309) · Repères du programme (p. 310–311)
+        Conseil : oriente Claudia vers \(topFichesList), le Mémo visuel \(target.memoVisuelRangeLabel), ou la méthode \(rec.methodeFiche.pageRangeLabel), et précise-lui de photographier TOUTES les pages de la fiche choisie (pas seulement la première page) via `📎`. Ne révèle jamais un corrigé s'il est photographié avant qu'elle ait essayé.
         """
     }
 }

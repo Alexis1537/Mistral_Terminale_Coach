@@ -1,5 +1,133 @@
 import Foundation
 
+/// Étape guidée de l'Atelier ciblé 45 min (#75) :
+/// 1. Préparer (défi + Prépabac) → 2. Réfléchir avec le Coach → 3. Rédiger → 4. Corriger & progresser.
+enum AtelierStep: Int, Codable, CaseIterable, Identifiable {
+    case preparer = 0
+    case reflechir = 1
+    case rediger = 2
+    case debriefer = 3
+
+    var id: Int { rawValue }
+
+    var numero: Int { rawValue + 1 }
+
+    var shortTitle: String {
+        switch self {
+        case .preparer: return "Préparer"
+        case .reflechir: return "Réfléchir"
+        case .rediger: return "Rédiger"
+        case .debriefer: return "Corriger & progresser"
+        }
+    }
+
+    var subtitle: String {
+        switch self {
+        case .preparer: return "Ton défi & Prépabac (~2 min)"
+        case .reflechir: return "Idées guidées avec le Coach (~10 min)"
+        case .rediger: return "Ta production (~20 min)"
+        case .debriefer: return "Note, micro-exercice & bilan (~10 min)"
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .preparer: return "flag.fill"
+        case .reflechir: return "lightbulb.fill"
+        case .rediger: return "pencil.line"
+        case .debriefer: return "checkmark.seal.fill"
+        }
+    }
+
+    /// Correspondance douce avec l'index du minuteur 45 min (accompagnement temporel sans imposer la navigation).
+    var correspondingTimerPhaseIndex: Int {
+        switch self {
+        case .preparer: return Phase.miseEnRoute.rawValue
+        case .reflechir: return Phase.lectureActive.rawValue
+        case .rediger: return Phase.production.rawValue
+        case .debriefer: return Phase.autoEvaluation.rawValue
+        }
+    }
+}
+
+/// Support de rédaction choisi par Claudia à l'étape 3 (#75).
+enum AtelierWritingMode: String, Codable, CaseIterable, Identifiable {
+    case clavier
+    case papier
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .clavier: return "Écrire ici"
+        case .papier: return "J'écris sur papier (photo)"
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .clavier: return "keyboard"
+        case .papier: return "doc.text.viewfinder"
+        }
+    }
+}
+
+/// Feuille de préparation vivante remplie automatiquement par le Coach pendant l'étape 2
+/// (et toujours modifiable librement par Claudia) (#75).
+struct AtelierPrepNotes: Codable, Equatable {
+    var problematique: String = ""
+    var axes: String = ""
+    var exemples: String = ""
+
+    var isEmpty: Bool {
+        problematique.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && axes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && exemples.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    var filledCount: Int {
+        [problematique, axes, exemples]
+            .filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+            .count
+    }
+
+    var summaryForPrompt: String {
+        var parts: [String] = []
+        let p = problematique.trimmingCharacters(in: .whitespacesAndNewlines)
+        let a = axes.trimmingCharacters(in: .whitespacesAndNewlines)
+        let e = exemples.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !p.isEmpty { parts.append("Problématique / tension : \(p)") }
+        if !a.isEmpty { parts.append("Axes / idées directrices : \(a)") }
+        if !e.isEmpty { parts.append("Exemples & repères : \(e)") }
+        return parts.joined(separator: "\n")
+    }
+}
+
+/// Tour de conversation intégré au Coach latéral de l'Atelier (#75).
+struct AtelierCoachTurn: Codable, Identifiable, Equatable {
+    var id: UUID = UUID()
+    var role: ChatMessage.Role
+    var text: String
+    var step: AtelierStep
+    var date: Date = Date()
+}
+
+/// Synthèse structurée tirée des pages Prépabac scannées (sans jamais dévoiler un corrigé, sans balises chat) (#75).
+struct AtelierPrepabacSummary: Codable, Equatable {
+    var takeaways: [String]
+    var goldenRule: String
+    var firstWarmupQuestion: String? = nil
+}
+
+/// Réponse structurée du Coach pendant l'étape 2 (Réfléchir) : réponse courte + mise à jour auto des notes (#75).
+struct AtelierWarmupReply: Equatable {
+    var coachReply: String
+    var problematiqueUpdate: String?
+    var axesUpdate: String?
+    var exemplesUpdate: String?
+    var readyToWrite: Bool
+}
+
 /// Exercice ciblé travaillé pendant la phase Production (20 min) d'un Atelier ciblé HLP (#65).
 enum AtelierExercisePart: String, Codable, CaseIterable, Identifiable {
     case essai
@@ -54,12 +182,12 @@ struct AtelierPrepabacAttachment: Codable, Equatable {
     var extractedText: String
     var pageCount: Int
     /// Vrai si le scan contient un corrigé expliqué / proposition de plan : le Coach le garde
-    /// alors caché comme grille de référence pendant les phases 1–3, puis compare en phase 4 !
+    /// alors caché comme grille de référence pendant les étapes 1–3, puis compare en étape 4 !
     var containsModelAnswer: Bool
     var addedAt: Date = Date()
 }
 
-/// Résultat de la correction & du débriefing du Coach en phase 4 de l'Atelier (#65).
+/// Résultat de la correction & du débriefing du Coach en étape 4 de l'Atelier (#65).
 /// La note indicative /20 est enregistrée UNIQUEMENT dans « Quiz & entraînements »,
 /// jamais mélangée aux notes officielles du lycée.
 struct AtelierEvaluation: Codable, Equatable {
@@ -73,7 +201,7 @@ struct AtelierEvaluation: Codable, Equatable {
     var evaluatedAt: Date = Date()
 }
 
-/// Séance structurée « Atelier ciblé » (HLP ou Philosophie Tronc commun) intégrée nativement au Bloc 45 min (#65 / #72).
+/// Séance structurée « Atelier ciblé » (HLP ou Philosophie Tronc commun) menée pas à pas par le Coach (#65 / #72 / #75).
 struct AtelierSession: Codable, Identifiable, Equatable {
     var id: UUID = UUID()
     var subject: BacSubject = .hlp
@@ -90,18 +218,31 @@ struct AtelierSession: Codable, Identifiable, Equatable {
     var prepabacAttachment: AtelierPrepabacAttachment?
     /// Feuille de route structurée à partir des pages Prépabac scannées (sans jamais dévoiler un corrigé).
     var structuredLessonGuide: String?
-    /// Production tapée au clavier pendant la phase 3.
+    /// Synthèse structurée (3 repères + 1 règle d'or) issue du Prépabac (#75).
+    var prepabacSummary: AtelierPrepabacSummary? = nil
+    /// Étape courante de l'atelier guidé (#75).
+    var currentStep: AtelierStep = .preparer
+    /// Mode de rédaction choisi à l'étape 3 (clavier vs papier photo) (#75).
+    var writingMode: AtelierWritingMode = .clavier
+    /// Feuille de préparation vivante co-construite avec le Coach en étape 2 (#75).
+    var prepNotes: AtelierPrepNotes = AtelierPrepNotes()
+    /// Échanges avec le Coach intégré dans le panneau latéral de l'Atelier (#75).
+    var coachTurns: [AtelierCoachTurn] = []
+    /// Indique que le Coach estime que la préparation est assez solide pour passer à la rédaction.
+    var readyToWriteSuggested: Bool = false
+    /// Production tapée au clavier pendant l'étape 3.
     var draftText: String = ""
-    /// Texte OCR/Vision extrait des photos de brouillon manuscrit pendant la phase 3.
+    /// Texte OCR/Vision extrait des photos de brouillon manuscrit pendant l'étape 3.
     var handwrittenOCRText: String = ""
     var handwrittenPageCount: Int = 0
-    /// Correction & débriefing générés en phase 4.
+    /// Correction & débriefing générés en étape 4.
     var evaluation: AtelierEvaluation?
     var completedAt: Date?
 
     enum CodingKeys: String, CodingKey {
         case id, subject, createdAt, skill, exercisePart, annale, memoryAnchor
         case rappelSummary, prepabacPrompt, prepabacAttachment, structuredLessonGuide
+        case prepabacSummary, currentStep, writingMode, prepNotes, coachTurns, readyToWriteSuggested
         case draftText, handwrittenOCRText, handwrittenPageCount, evaluation, completedAt
     }
 
@@ -117,6 +258,12 @@ struct AtelierSession: Codable, Identifiable, Equatable {
         prepabacPrompt: String,
         prepabacAttachment: AtelierPrepabacAttachment? = nil,
         structuredLessonGuide: String? = nil,
+        prepabacSummary: AtelierPrepabacSummary? = nil,
+        currentStep: AtelierStep = .preparer,
+        writingMode: AtelierWritingMode = .clavier,
+        prepNotes: AtelierPrepNotes = AtelierPrepNotes(),
+        coachTurns: [AtelierCoachTurn] = [],
+        readyToWriteSuggested: Bool = false,
         draftText: String = "",
         handwrittenOCRText: String = "",
         handwrittenPageCount: Int = 0,
@@ -134,6 +281,12 @@ struct AtelierSession: Codable, Identifiable, Equatable {
         self.prepabacPrompt = prepabacPrompt
         self.prepabacAttachment = prepabacAttachment
         self.structuredLessonGuide = structuredLessonGuide
+        self.prepabacSummary = prepabacSummary
+        self.currentStep = currentStep
+        self.writingMode = writingMode
+        self.prepNotes = prepNotes
+        self.coachTurns = coachTurns
+        self.readyToWriteSuggested = readyToWriteSuggested
         self.draftText = draftText
         self.handwrittenOCRText = handwrittenOCRText
         self.handwrittenPageCount = handwrittenPageCount
@@ -154,6 +307,12 @@ struct AtelierSession: Codable, Identifiable, Equatable {
         prepabacPrompt = try c.decode(String.self, forKey: .prepabacPrompt)
         prepabacAttachment = try c.decodeIfPresent(AtelierPrepabacAttachment.self, forKey: .prepabacAttachment)
         structuredLessonGuide = try c.decodeIfPresent(String.self, forKey: .structuredLessonGuide)
+        prepabacSummary = try c.decodeIfPresent(AtelierPrepabacSummary.self, forKey: .prepabacSummary)
+        currentStep = try c.decodeIfPresent(AtelierStep.self, forKey: .currentStep) ?? .preparer
+        writingMode = try c.decodeIfPresent(AtelierWritingMode.self, forKey: .writingMode) ?? .clavier
+        prepNotes = try c.decodeIfPresent(AtelierPrepNotes.self, forKey: .prepNotes) ?? AtelierPrepNotes()
+        coachTurns = try c.decodeIfPresent([AtelierCoachTurn].self, forKey: .coachTurns) ?? []
+        readyToWriteSuggested = try c.decodeIfPresent(Bool.self, forKey: .readyToWriteSuggested) ?? false
         draftText = try c.decodeIfPresent(String.self, forKey: .draftText) ?? ""
         handwrittenOCRText = try c.decodeIfPresent(String.self, forKey: .handwrittenOCRText) ?? ""
         handwrittenPageCount = try c.decodeIfPresent(Int.self, forKey: .handwrittenPageCount) ?? 0
@@ -179,7 +338,21 @@ struct AtelierSession: Codable, Identifiable, Equatable {
         exercisePart.promptQuestion(for: annale)
     }
 
-    /// Recommandation exacte de fiches et numéros de pages dans le Prépabac Hatier (HLP ou Philosophie — #66 / #72).
+    func turns(for step: AtelierStep) -> [AtelierCoachTurn] {
+        coachTurns.filter { $0.step == step }
+    }
+
+    var effectiveGoldenRule: String {
+        if let rule = prepabacSummary?.goldenRule.trimmingCharacters(in: .whitespacesAndNewlines), !rule.isEmpty {
+            return rule
+        }
+        if let anchor = memoryAnchor, !anchor.agreedMethod.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return anchor.agreedMethod
+        }
+        return SkillMasteryProfile.defaultMethodFor(skill: skill)
+    }
+
+    /// Recommandation exacte de fiches et plages de pages dans le Prépabac Hatier (HLP ou Philosophie — #66 / #72 / #75).
     var prepabacRecommendation: PrepabacRecommendation {
         switch subject {
         case .hlp:
@@ -200,13 +373,35 @@ struct AtelierSession: Codable, Identifiable, Equatable {
     }
 }
 
-/// Moteur pédagogique « Rappel → Transfert → Prépabac → Correction & Débriefing » (#65).
+/// Moteur pédagogique « Préparer → Réfléchir avec le Coach → Rédiger → Corriger & progresser » (#65 / #75).
 enum AtelierEngine {
     static let defaultPrepabacTitle = "Prépabac HLP Terminale — Cours & entraînement (Hatier)"
 
     static func effectiveBookTitle(manuelHLP: String, subject: BacSubject = .hlp) -> String {
         let trimmed = manuelHLP.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty ? subject.defaultPrepabacTitle : trimmed
+    }
+
+    /// Nettoie défensivement toute balise interne ou formule de clôture du chat général
+    /// (`[ATELIER:...]`, `[CHOIX]...[/CHOIX]`, `A | ...`, `Souhaites-tu que j'aille plus dans le détail ?`) (#75).
+    static func sanitizeUtilityText(_ raw: String) -> String {
+        var cleaned = separerCorpsEtChoix(raw).corps
+        cleaned = separerCorpsEtAtelier(cleaned).corps
+        let lines = cleaned.components(separatedBy: .newlines).filter { line in
+            let t = line.trimmingCharacters(in: .whitespaces)
+            if t.hasPrefix("[ATELIER:") || t.hasPrefix("[CHOIX]") || t.hasPrefix("[/CHOIX]") {
+                return false
+            }
+            if t.range(of: #"^(?:[-•*]\s*)?[A-D]\s*\|\s+"#, options: .regularExpression) != nil {
+                return false
+            }
+            if t.lowercased().contains("souhaites-tu que j'aille plus dans le détail")
+                || t.lowercased().contains("souhaites-tu que j’aille plus dans le détail") {
+                return false
+            }
+            return true
+        }
+        return lines.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     /// Détecte automatiquement si des pages scannées du Prépabac contiennent un corrigé expliqué
@@ -257,15 +452,9 @@ enum AtelierEngine {
 
         let rappel: String
         if let anchor {
-            rappel = """
-            Rappel de ton travail précédent (« \(anchor.sourceTitle) ») : \(anchor.whatWorked) Ce qui t'avait freinée : \(anchor.whatSlipped). Méthode retenue : \(anchor.agreedMethod)
-            Nouveau terrain (\(subject.fullTitle)) : on applique exactement cette méthode sur un sujet officiel neuf (\(annale.annee) — \(annale.auteur)), sans jamais refaire la même copie.
-            """
+            rappel = "Suite à « \(anchor.sourceTitle) », on consolide « \(skill.label) » sur un sujet neuf (\(annale.annee)) : \(anchor.agreedMethod)"
         } else {
-            rappel = """
-            Axe ciblé (\(subject.shortBadge)) : \(skill.label). Méthode clé : \(SkillMasteryProfile.defaultMethodFor(skill: skill))
-            Nouveau terrain (transfert) : on s'entraîne directement sur une annale officielle neuve (\(annale.annee) — \(annale.auteur)) pour ancrer ce réflexe jusqu'au bac.
-            """
+            rappel = "Objectif du jour : ancrer le réflexe « \(skill.label) » sur une annale officielle neuve (\(annale.annee))."
         }
 
         let rec: PrepabacRecommendation = subject == .philo
@@ -293,33 +482,254 @@ enum AtelierEngine {
         )
     }
 
-    /// Prompt envoyé à Mistral pour structurer la mini-leçon à partir des pages Prépabac scannées
-    /// sans jamais dévoiler un corrigé expliqué avant la phase 4.
+    // MARK: - Étape 1 : Synthèse structurée du Prépabac (sans fuite SYS_PROMPT)
+
+    static let prepabacSystemPrompt = """
+    Tu es un moteur pédagogique silencieux qui prépare les repères d'un Atelier de Terminale (HLP ou Philosophie) pour Claudia.
+    RÈGLES IMPÉRATIVES :
+    - Réponds UNIQUEMENT par un objet JSON valide, sans texte avant ni après, sans émoji.
+    - N'ajoute JAMAIS de balise `[ATELIER:...]`, `[CHOIX]`, de menu A/B/C ni de question « Souhaites-tu que j'aille plus dans le détail ? ».
+    - Ne rédige jamais de devoir ni de corrigé à la place de l'élève.
+    """
+
+    /// Prompt envoyé à Mistral (via `chatDirect`) pour extraire 3 repères clés + 1 règle d'or + 1 question d'ouverture
+    /// à partir des pages Prépabac scannées, sans jamais dévoiler un corrigé expliqué avant l'étape 4.
     static func buildPrepabacLessonPrompt(session: AtelierSession, attachment: AtelierPrepabacAttachment) -> String {
         let spoilerGuard = attachment.containsModelAnswer
-            ? "RÈGLE ABSOLUE : ces pages contiennent un corrigé expliqué ou un plan modèle. NE RÉVÈLE JAMAIS le plan corrigé, la réponse modèle ni les arguments tout faits du corrigé ! Utilise uniquement les repères de cours, définitions, notions et conseils de méthode pour guider Claudia."
-            : "Appuie-toi fidèlement sur les notions, repères et méthodes de ces pages pour structurer son atelier."
+            ? "RÈGLE ABSOLUE : ces pages contiennent un corrigé expliqué ou un plan modèle. NE RÉVÈLE JAMAIS le plan corrigé, la réponse modèle ni les arguments tout faits du corrigé ! Utilise uniquement les repères de cours, définitions, notions et conseils de méthode."
+            : "Appuie-toi fidèlement sur les notions, distinctions, auteurs et repères présents dans ces pages."
 
         return """
-        Tu es le Coach HLP de Claudia (Terminale, objectif 14-15/20).
-        Claudia vient de photographier \(attachment.pageCount) page(s) de son livre « \(attachment.sourceLabel) » pour préparer son Atelier ciblé de 45 min.
+        Claudia prépare son Atelier guidé de 45 min (\(session.subject.fullTitle)) à partir de \(attachment.pageCount) page(s) de son livre « \(attachment.sourceLabel) ».
         - Compétence travaillée : \(session.skill.label)
-        - Sujet officiel choisi : \(session.annale.annee) — \(session.annale.auteur)
+        - Sujet officiel : \(session.annale.annee) — \(session.annale.auteur)
         - Question : \(session.activeQuestion)
 
         \(spoilerGuard)
 
-        Produis une **feuille de route claire et motivante** en 3 petits blocs concis (sans émoji, 10 à 14 lignes max) :
-        1. **Ce qu'on retient de ton Prépabac** (3 notions, distinctions ou réflexes clés tirés de ses pages).
-        2. **3 questions d'échauffement pour ta lecture active (10 min)** (pour l'aider à penser par elle-même).
-        3. **Ton repère de méthode pour la rédaction (20 min)** (1 règle d'or alignée sur « \(session.skill.label) »).
+        Réponds UNIQUEMENT par ce JSON exact :
+        {
+          "takeaways": [
+            "Repère 1 tiré des pages (notion, distinction ou auteur clé, 1 phrase courte)",
+            "Repère 2 tiré des pages (1 phrase courte)",
+            "Repère 3 tiré des pages (1 phrase courte)"
+          ],
+          "goldenRule": "1 règle d'or concrète et courte (1 phrase) alignée sur « \(session.skill.label) » pour sa rédaction.",
+          "firstWarmupQuestion": "1 première question orale chaleureuse et courte (1 à 2 phrases) pour aider Claudia à trouver la tension ou l'idée centrale du sujet en s'appuyant sur ces pages."
+        }
 
         Texte extrait des pages Prépabac :
-        \(String(attachment.extractedText.prefix(9000)))
+        \(String(attachment.extractedText.prefix(9500)))
         """
     }
 
-    /// Prompt envoyé à Mistral en Phase 4 pour noter la production d'entraînement (/20 indicatif)
+    static func parsePrepabacSummary(_ raw: String, session: AtelierSession) -> AtelierPrepabacSummary {
+        let sanitized = sanitizeUtilityText(raw)
+        if let start = sanitized.firstIndex(of: "{"),
+           let end = sanitized.lastIndex(of: "}"),
+           start < end,
+           let data = String(sanitized[start...end]).data(using: .utf8) {
+            struct Payload: Decodable {
+                let takeaways: [String]?
+                let goldenRule: String?
+                let firstWarmupQuestion: String?
+            }
+            if let p = try? JSONDecoder().decode(Payload.self, from: data) {
+                let cleanTakeaways = (p.takeaways ?? [])
+                    .map { sanitizeUtilityText($0) }
+                    .filter { !$0.isEmpty }
+                let cleanRule = sanitizeUtilityText(p.goldenRule ?? "")
+                let cleanQ = sanitizeUtilityText(p.firstWarmupQuestion ?? "")
+                if !cleanTakeaways.isEmpty || !cleanRule.isEmpty {
+                    return AtelierPrepabacSummary(
+                        takeaways: cleanTakeaways.isEmpty
+                            ? ["Repères de cours intégrés à ton atelier pour appuyer ton raisonnement."]
+                            : Array(cleanTakeaways.prefix(4)),
+                        goldenRule: cleanRule.isEmpty
+                            ? SkillMasteryProfile.defaultMethodFor(skill: session.skill)
+                            : cleanRule,
+                        firstWarmupQuestion: cleanQ.isEmpty ? nil : cleanQ
+                    )
+                }
+            }
+        }
+
+        // Repli propre si le modèle a renvoyé du texte brut : on extrait 3 lignes utiles sans aucune balise.
+        let bullets = sanitized
+            .components(separatedBy: .newlines)
+            .map { $0.trimmingCharacters(in: CharacterSet(charactersIn: " -•*0123456789.)")) }
+            .filter { $0.count >= 12 }
+        return AtelierPrepabacSummary(
+            takeaways: bullets.isEmpty
+                ? ["Pages Prépabac prêtes : mobilise leurs notions et auteurs pendant ta réflexion."]
+                : Array(bullets.prefix(3)),
+            goldenRule: SkillMasteryProfile.defaultMethodFor(skill: session.skill),
+            firstWarmupQuestion: nil
+        )
+    }
+
+    // MARK: - Étape 2 : Échauffement interactif mené par le Coach (remplit les 3 blocs de préparation)
+
+    /// Message d'ouverture immédiat (zéro latence) quand Claudia arrive sur une étape guidée par le Coach.
+    static func openingCoachTurn(for session: AtelierSession, step: AtelierStep) -> String {
+        switch step {
+        case .preparer:
+            return session.rappelSummary
+        case .reflechir:
+            if let customQ = session.prepabacSummary?.firstWarmupQuestion, !customQ.isEmpty {
+                return "C'est parti ! On prépare tes idées en 3 petites questions rapides — je note tout à gauche au fur et à mesure.\n\nQuestion 1 : \(customQ)"
+            }
+            if session.exercisePart == .interpretation {
+                return "C'est parti ! On prépare ton analyse en 3 petites questions rapides — je remplis ta feuille à gauche au fur et à mesure.\n\nQuestion 1 : à la première lecture de la consigne sur \(session.annale.auteur), quelle idée centrale ou quelle tension penses-tu que le texte met en jeu ?"
+            }
+            return "C'est parti ! On prépare ton plan en 3 petites questions rapides — je note tes idées à gauche au fur et à mesure.\n\nQuestion 1 : face à « \(session.annale.essai) », quelle première réponse spontanée (« Oui… ») te vient, et quel « Mais… » vient tout de suite la nuancer ?"
+        case .rediger:
+            return "À toi de jouer ! Ta feuille de préparation et ta règle d'or restent juste au-dessus. Je reste discret pendant que tu rédiges — clique sur « Un indice » si tu bloques."
+        case .debriefer:
+            if let eval = session.evaluation {
+                let focus = eval.whatToFix.first ?? eval.nextMethodStep
+                return "Beau travail d'être allée au bout ! Je te propose un micro-exercice de 2 minutes ici même pour ancrer le progrès : essaie de reformuler juste une phrase ou un passage pour corriger ceci — « \(focus) ». Envoie ton essai (à l'écrit ou à l'oral) et je te dis tout de suite si ça tient !"
+            }
+            return "Ta production est prête : lance la correction pour voir tes points forts, ta note d'entraînement et notre micro-exercice ciblé."
+        }
+    }
+
+    static func buildWarmupSystemPrompt(session: AtelierSession) -> String {
+        let spoilerRule: String
+        if let prep = session.prepabacAttachment {
+            if prep.containsModelAnswer {
+                spoilerRule = "RÈGLE ANTI-SPOILER ABSOLUE : des pages Prépabac avec corrigé sont jointes. NE RÉVÈLE JAMAIS le plan du corrigé ni ses réponses toutes faites ; appuie-toi uniquement sur les définitions/repères pour guider Claudia par questions."
+            } else {
+                spoilerRule = "Pages Prépabac jointes (« \(prep.sourceLabel) ») : appuie tes relances sur les notions et auteurs présents dans ces pages :\n\(String(prep.extractedText.prefix(4000)))"
+            }
+        } else {
+            spoilerRule = "Aucun Prépabac joint pour cet atelier : guide Claudia avec le programme officiel de \(session.subject.fullTitle)."
+        }
+
+        return """
+        Tu es le Coach de \(session.subject.fullTitle) de Claudia (Terminale, objectif 14-15/20).
+        Tu mènes l'étape 2 (« Réfléchir ensemble ») de son Atelier guidé.
+
+        Sujet travaillé : \(session.annale.annee) — \(session.annale.auteur) (\(session.annale.entree))
+        Exercice : \(session.exercisePart.label(for: session.subject))
+        Consigne : \(session.activeQuestion)
+        Compétence ciblée : \(session.skill.label) — \(session.skill.description)
+        Repère de lecture : \(session.annale.repereLecture)
+
+        État actuel de sa feuille de préparation :
+        \(session.prepNotes.isEmpty ? "(encore vide)" : session.prepNotes.summaryForPrompt)
+
+        \(spoilerRule)
+
+        TA POSTURE :
+        - Chaleureux, clair, concis (2 à 4 phrases maximum par tour, style oral naturel).
+        - Fond avant la forme : valide TOUJOURS ce qui est juste dans l'idée de Claudia avant de nuancer ou de relancer. Ne critique jamais son orthographe ou sa syntaxe.
+        - Ne rédige jamais de paragraphe ni de devoir complet à sa place : tu synthétises SES idées dans sa feuille de préparation (en gardant ses idées propres, formulées clairement en 1-2 lignes).
+        - Fais avancer les 3 cases dans l'ordre naturel : (1) Problématique / tension → (2) 2 ou 3 axes progressifs → (3) 2 exemples / auteurs ou repères.
+        - Pose UNE SEULE question ciblée à la fois. Dès que les 3 cases sont suffisamment remplies pour écrire, félicite-la brièvement et mets `"readyToWrite": true`.
+        - N'ajoute JAMAIS `[ATELIER:...]`, `[CHOIX]` ni « Souhaites-tu que j'aille plus dans le détail ? ».
+
+        Réponds UNIQUEMENT par ce JSON valide :
+        {
+          "coachReply": "Ta réponse courte, encourageante + ta seule prochaine question (ou feu vert pour rédiger).",
+          "prepUpdate": {
+            "problematique": "Chaîne mise à jour SI Claudia vient d'apporter/affiner sa tension ou problématique, sinon null",
+            "axes": "Chaîne mise à jour SI Claudia vient d'apporter/affiner ses 2-3 idées/axes, sinon null",
+            "exemples": "Chaîne mise à jour SI Claudia vient de choisir/citer des exemples, œuvres ou auteurs, sinon null"
+          },
+          "readyToWrite": false
+        }
+        """
+    }
+
+    static func parseWarmupReply(_ raw: String) -> AtelierWarmupReply {
+        let sanitized = sanitizeUtilityText(raw)
+        if let start = sanitized.firstIndex(of: "{"),
+           let end = sanitized.lastIndex(of: "}"),
+           start < end,
+           let data = String(sanitized[start...end]).data(using: .utf8) {
+            struct PrepUpdate: Decodable {
+                let problematique: String?
+                let axes: String?
+                let exemples: String?
+            }
+            struct Payload: Decodable {
+                let coachReply: String?
+                let prepUpdate: PrepUpdate?
+                let readyToWrite: Bool?
+            }
+            if let p = try? JSONDecoder().decode(Payload.self, from: data) {
+                let reply = sanitizeUtilityText(p.coachReply ?? "")
+                if !reply.isEmpty {
+                    let cleanOpt: (String?) -> String? = { val in
+                        guard let v = val?.trimmingCharacters(in: .whitespacesAndNewlines),
+                              !v.isEmpty, v.lowercased() != "null" else { return nil }
+                        return sanitizeUtilityText(v)
+                    }
+                    return AtelierWarmupReply(
+                        coachReply: reply,
+                        problematiqueUpdate: cleanOpt(p.prepUpdate?.problematique),
+                        axesUpdate: cleanOpt(p.prepUpdate?.axes),
+                        exemplesUpdate: cleanOpt(p.prepUpdate?.exemples),
+                        readyToWrite: p.readyToWrite ?? false
+                    )
+                }
+            }
+        }
+
+        return AtelierWarmupReply(
+            coachReply: sanitized.isEmpty
+                ? "Bonne piste ! Comment peux-tu maintenant l'illustrer avec un exemple précis ou une nuance ?"
+                : sanitized,
+            problematiqueUpdate: nil,
+            axesUpdate: nil,
+            exemplesUpdate: nil,
+            readyToWrite: false
+        )
+    }
+
+    // MARK: - Étape 3 : Indice discret (sans rédiger à sa place)
+
+    static func buildHintSystemPrompt(session: AtelierSession) -> String {
+        let antiSpoiler = (session.prepabacAttachment?.containsModelAnswer == true)
+            ? "NE RÉVÈLE JAMAIS le corrigé Prépabac joint."
+            : ""
+        return """
+        Tu es le Coach de \(session.subject.fullTitle) de Claudia. Elle est en train de rédiger son exercice (étape 3) et demande un petit coup de pouce.
+        Règles strictes :
+        - Réponds en 2 à 3 phrases courtes maximum (sans émoji, sans `[ATELIER:...]`, sans `[CHOIX]`).
+        - Ne rédige JAMAIS de phrase toute faite à recopier : donne 1 question-déclic ou 1 piste concrète sur son brouillon actuel pour débloquer la suite.
+        \(antiSpoiler)
+        """
+    }
+
+    static func buildHintPrompt(session: AtelierSession) -> String {
+        let draftExcerpt = session.combinedSubmission.isEmpty
+            ? "(Elle n'a pas encore commencé à écrire ou écrit sur papier.)"
+            : String(session.combinedSubmission.prefix(2500))
+        return """
+        Sujet : \(session.activeQuestion)
+        Compétence ciblée : \(session.skill.label)
+        Sa feuille de préparation :
+        \(session.prepNotes.isEmpty ? "(vide)" : session.prepNotes.summaryForPrompt)
+
+        Son brouillon actuel :
+        \(draftExcerpt)
+
+        Donne-lui UN seul coup de pouce court et concret pour débloquer la suite maintenant.
+        """
+    }
+
+    // MARK: - Étape 4 : Correction notée (/20 entraînement) & Débrief en direct
+
+    static let markingSystemPrompt = """
+    Tu es un correcteur-coach bienveillant et exigeant de Terminale (HLP et Philosophie, objectif 14-15/20 au bac 2027).
+    Règles impératives :
+    - Fond avant la forme : ne pénalise jamais l'orthographe, la grammaire ou une formulation un peu orale.
+    - Réponds UNIQUEMENT par un objet JSON valide (sans texte avant ni après, sans émoji, sans `[ATELIER:...]` ni `[CHOIX]`).
+    """
+
+    /// Prompt envoyé à Mistral en Étape 4 pour noter la production d'entraînement (/20 indicatif)
     /// et rédiger un débriefing pas à pas bienveillant et exigeant sur le fond.
     static func buildMarkingPrompt(session: AtelierSession) -> String {
         let subjectContext = session.subject == .philo
@@ -334,6 +744,9 @@ enum AtelierEngine {
         if let anchor = session.memoryAnchor {
             contextBlocks.append("Ancre mémorielle précédente (« \(anchor.sourceTitle) ») : point faible antérieur = \(anchor.whatSlipped) ; méthode convenue = \(anchor.agreedMethod)")
         }
+        if !session.prepNotes.isEmpty {
+            contextBlocks.append("Feuille de préparation co-construite en étape 2 :\n\(session.prepNotes.summaryForPrompt)")
+        }
         if let prep = session.prepabacAttachment {
             let role = prep.containsModelAnswer
                 ? "Pages Prépabac HLP scannées par Claudia (incluant un CORRIGÉ EXPLIQUÉ — tu peux maintenant comparer son travail avec les points clés de ce corrigé !)"
@@ -342,11 +755,10 @@ enum AtelierEngine {
         }
 
         return """
-        Tu es le Coach HLP de Claudia (Terminale, objectif 14-15/20 au bac 2027).
-        Tu corriges sa production réalisée pendant un Atelier ciblé de 45 minutes.
+        Tu corriges la production réalisée par Claudia pendant son Atelier ciblé de 45 minutes.
 
         Règles impératives de correction :
-        - Fond avant la forme : Claudia a déjà passé le bac de français ; NE LA PÉNALISE JAMAIS sur l'orthographe, la grammaire ou une formulation un peu orale. Évalue uniquement la compréhension, la méthode HLP et la profondeur du raisonnement.
+        - Fond avant la forme : Claudia a déjà passé le bac de français ; NE LA PÉNALISE JAMAIS sur l'orthographe, la grammaire ou une formulation un peu orale. Évalue uniquement la compréhension, la méthode et la profondeur du raisonnement.
         - Sois honnête, exigeant et encourageant (ni complaisant ni cassant). Note indicative d'entraînement réaliste sur 20 (par pas de 0,5).
         - Ne rédige pas le devoir complet à sa place : explique ce qui marche, ce qui coince, et montre 1 micro-amélioration concrète qu'elle peut appliquer seule.
         - Réponds UNIQUEMENT par un objet JSON valide (sans texte avant ni après, sans émoji) :
@@ -367,6 +779,38 @@ enum AtelierEngine {
         """
     }
 
+    static func buildDebriefSystemPrompt(session: AtelierSession) -> String {
+        let evalSummary: String
+        if let eval = session.evaluation {
+            evalSummary = """
+            Note indicative : \(eval.indicativeScore)/20.
+            Points forts : \(eval.whatWorked.joined(separator: " ; "))
+            À améliorer : \(eval.whatToFix.joined(separator: " ; "))
+            Réflexe retenu : \(eval.nextMethodStep)
+            \(eval.prepabacComparison.map { "Comparaison Prépabac : \($0)" } ?? "")
+            """
+        } else {
+            evalSummary = "(Correction pas encore générée)"
+        }
+
+        return """
+        Tu es le Coach de \(session.subject.fullTitle) de Claudia. Vous êtes en étape 4 (Débrief & micro-exercice en direct) à la fin de son Atelier.
+        Sujet : \(session.annale.annee) — \(session.annale.auteur)
+        Consigne : \(session.activeQuestion)
+        Compétence : \(session.skill.label)
+        Production de Claudia :
+        \(String(session.combinedSubmission.prefix(4000)))
+
+        Bilan de correction :
+        \(evalSummary)
+
+        TA POSTURE :
+        - Réponds en 2 à 4 phrases courtes, chaleureuses et très concrètes (sans émoji, sans `[ATELIER:...]`, sans `[CHOIX]`, sans « Souhaites-tu que j'aille plus dans le détail ? »).
+        - Fond avant la forme : valide d'abord ce que Claudia a amélioré dans sa tentative, puis propose 1 petit ajustement si besoin ou félicite-la quand le réflexe est acquis !
+        - Ne réécris pas son devoir à sa place.
+        """
+    }
+
     static func parseEvaluationJSON(_ raw: String, skillEntry: SkillMasteryEntry? = nil) -> AtelierEvaluation? {
         guard let start = raw.firstIndex(of: "{"),
               let end = raw.lastIndex(of: "}"),
@@ -384,9 +828,9 @@ enum AtelierEngine {
               let p = try? JSONDecoder().decode(Payload.self, from: data) else { return nil }
 
         let clampedScore = min(20.0, max(0.0, (p.indicativeScore * 2.0).rounded() / 2.0))
-        let worked = p.whatWorked.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
-        let fixes = p.whatToFix.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
-        let walkthrough = p.stepByStepWalkthrough.trimmingCharacters(in: .whitespacesAndNewlines)
+        let worked = p.whatWorked.map { sanitizeUtilityText($0) }.filter { !$0.isEmpty }
+        let fixes = p.whatToFix.map { sanitizeUtilityText($0) }.filter { !$0.isEmpty }
+        let walkthrough = sanitizeUtilityText(p.stepByStepWalkthrough)
         guard !walkthrough.isEmpty else { return nil }
 
         var simEntry = skillEntry ?? SkillMasteryEntry(
@@ -399,15 +843,16 @@ enum AtelierEngine {
         )
         simEntry.recordPractice(score: clampedScore, anchor: nil)
 
-        let prepComp = p.prepabacComparison?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let prepComp = p.prepabacComparison.map { sanitizeUtilityText($0) }
+        let cleanNext = sanitizeUtilityText(p.nextMethodStep)
         return AtelierEvaluation(
             indicativeScore: clampedScore,
             whatWorked: worked.isEmpty ? ["Tu es allée au bout de l'exercice sur un sujet neuf."] : worked,
             whatToFix: fixes.isEmpty ? ["Approfondis encore le lien entre chaque exemple et ta thèse."] : fixes,
             stepByStepWalkthrough: walkthrough,
-            nextMethodStep: p.nextMethodStep.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            nextMethodStep: cleanNext.isEmpty
                 ? "Garde le même réflexe de méthode au prochain bloc."
-                : p.nextMethodStep.trimmingCharacters(in: .whitespacesAndNewlines),
+                : cleanNext,
             prepabacComparison: (prepComp?.isEmpty == false) ? prepComp : nil,
             updatedLevel: simEntry.level
         )

@@ -209,4 +209,23 @@ Shipped on **`main`** (`58d7945`), Developer ID signed, Apple-notarized (`Accept
 ### Resume Here Next
 
 - Update the second Mac via **Réglages → Vérifier les mises à jour** (or `CoachHLP-1.3.2.zip`) and re-run the same marked homework analysis on a clean profile to confirm consistent high-quality output across machines.
-- Remaining open GitHub issues: `#2` (Epic) and `#16` (SwiftData migration).
+- Remaining open GitHub issues: `#2` (Epic), `#16` (SwiftData migration), and `#75` (Atelier redesign below — ready for live review & notarized `v1.3.3` release).
+
+## Update, 5 December 2026 — Coach-Led Full-Page Atelier Redesign & Multi-Page Prépabac Ranges (`#75`)
+
+Committed on **`main`** (pending live review & notarized `v1.3.3` release). Claudia's branch (`vibe/hlp-coach-47a097` / PR `#1`) remains untouched.
+
+- **Uncluttered full-page Atelier Studio (`HomeBentoView.swift`, `AtelierStudioView.swift`, `#75`).** Promoted expanded `.session` to a dedicated full-window studio (mirroring `CoachView`) with zero surrounding dashboard widgets, a slim top bar (`← Accueil`, 4-step stepper `1. Préparer → 2. Réfléchir → 3. Rédiger → 4. Corriger & progresser`, subtle pacing chrono pill, and discreet `⋯` overflow menu for subject/format/free-session options), plus a clean full-page *Séance libre* view.
+- **Coach-led step-by-step workflow (`AtelierEngine.swift`, `Store.swift`, `AtelierStudioView.swift`, `#75`).**
+  - Step 1 (*Préparer*): Focused single-column brief, large Bac question, optional multi-page Prépabac card, and one primary `Commencer avec le Coach →` CTA.
+  - Step 2 (*Réfléchir*): 60/40 split with a live Coach rail (voice readout + dictation mic + typing) that guides warm-up one question at a time and automatically populates Claudia's editable 3-box prep sheet (*Problématique*, *Axes*, *Exemples & repères*).
+  - Step 3 (*Rédiger*): Calm 65/35 focus canvas with `Écrire ici` vs `J'écris sur papier (photo)` switch, pinned Step 2 notes + Golden Rule on the right, and a quiet `Je bloque — un indice ?` Socratic hint button (silent during writing).
+  - Step 4 (*Corriger & progresser*): Training score `/20` (strictly separated from lycée grades), strengths/priorities, Prépabac comparison (unlocking any hidden *corrigé*), editable takeaway + `Terminer l'atelier` on the left, paired with a live 2-minute micro-exercise Coach debrief (voice/dictation/text) on the right.
+- **Exact multi-page Prépabac ranges & incremental scanning (`PrepabacIndex.swift`, `PhiloCatalog.swift`, `Store.swift`, `#75`).** Computed exact page ranges and page counts across all HLP & Philosophie fiches, mémos visuels, and method spreads (e.g. Fiche 8 `p. 42–43 · 2 pages`, Mémo visuel `p. 50–51 · 2 pages`, Méthode Essai `p. 190–191 · 2 pages`), explicitly instructing Claudia to photograph all pages of the chosen lesson, with incremental `+ Ajouter une page` (`append: true`) and a gentle tip if only 1 page of a multi-page fiche was scanned.
+- **Fixed `SYS_PROMPT` leak in Atelier utility calls (`MistralAPI.swift`, `AtelierEngine.swift`, `Store.swift`, `#75`).** Added `CoachAPI.chatDirect(systemPrompt:messages:temperature:)` so Prépabac synthesis, Step 2 warm-up, Step 3 hints, Step 4 marking, and Step 4 debrief never inherit the main chat's `SYS_PROMPT` (eliminating leaked `[ATELIER:...]`, `Souhaites-tu...`, and dead `A | B | C` bullets), backed by `AtelierEngine.sanitizeUtilityText`.
+- **Automated Verification.** `python3 scripts/check_static.py` (`RESULTAT: OK`, 37 Swift files, 119 UUIDs, 0 secrets); `xcodebuild test` (`CoachHLPTests` on macOS): **122 executed, 1 skipped, 0 failures (`** TEST SUCCEEDED **`)**, including 4 new unit tests.
+
+### Resume Here Next
+
+- Visually test the new full-page Atelier in Xcode/Debug on macOS, then push `main`, ship notarized `v1.3.3` via `scripts/release_macos.sh`, and close `#75`.
+- Remaining open GitHub issues: `#2` (Epic), `#16` (SwiftData migration), `#75`.
