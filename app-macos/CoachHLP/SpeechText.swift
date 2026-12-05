@@ -230,12 +230,21 @@ func nettoyerPourLaVoix(_ texte: String) -> String {
     t = t.replacingOccurrences(of: #"!\[[^\]]*\]\([^)]*\)"#, with: "", options: .regularExpression)
     t = t.replacingOccurrences(of: #"\[([^\]]+)\]\([^)]*\)"#, with: "$1", options: .regularExpression)
     t = t.replacingOccurrences(of: #"(\*\*|__|~~|`|\*)"#, with: "", options: .regularExpression)
+    // Italiques Markdown au tiret bas (`_mot_`) sans casser d'éventuels identifiants internes
+    t = t.replacingOccurrences(of: #"(?<!\p{L})_([^_\n]+)_(?!\p{L})"#, with: "$1", options: .regularExpression)
     // Remplace les sauts de paragraphe par une fin de phrase nette (JAMAIS de « … » nu,
     // qui pousse les modèles TTS neuronaux à halluciner des syllabes ou des mots parasites — #79).
     t = t.replacingOccurrences(of: #"\n{2,}"#, with: "\n", options: .regularExpression)
     var dansLesSources = false
     let lignes = t.components(separatedBy: .newlines).compactMap { ligne -> String? in
-        var l = ligne.replacingOccurrences(of: #"^\s*#{1,6}\s+"#, with: "", options: .regularExpression)
+        // Retire d'abord les préfixes de bloc citation Markdown (`> `, `>> `) AVANT les titres et puces
+        // afin que `> - **Bel Ami**...` ne laisse JAMAIS de `>` ni de `-` parasites dans Voxtral TTS (#88).
+        var l = ligne.replacingOccurrences(of: #"^\s*(?:>\s*)+"#, with: "", options: .regularExpression)
+        // Ignore les filets horizontaux Markdown (`---`, `___`, `***`) qui sinon deviennent « ---. » à l'oral (#88).
+        if l.range(of: #"^\s*[-_*—–]{3,}\s*$"#, options: .regularExpression) != nil {
+            return nil
+        }
+        l = l.replacingOccurrences(of: #"^\s*#{1,6}\s+"#, with: "", options: .regularExpression)
         // Ne coupe JAMAIS sur « Référence(s) : » (très fréquent en HLP/Philo pour les auteurs & œuvres) :
         // seules les sections bibliographiques/web finales (Sources, Sources vérifiées, Bibliographie…) sont tues (#79).
         if l.range(of: #"^\s*(?:sources?(?:\s+vérifiées?)?|bibliographie|pour vérifier|voir aussi)\s*:?"#, options: [.regularExpression, .caseInsensitive]) != nil {
@@ -268,20 +277,28 @@ func nettoyerPourLaVoix(_ texte: String) -> String {
     }.map(String.init).joined()
     // Développement des abréviations françaises AVANT de remplacer les tirets (préserve « p. 10–29 » → « pages 10 à 29 » — #70 / #79).
     t = developperAbreviationsPourLaVoix(t)
-    // Nettoyage anti-hallucinations TTS (#79) : pas d'ellipses nues, de puces/barres/points médians ni de tirets cadratins ambigus.
+    // Plages de notes AVANT le remplacement des tirets cadratins/demi-cadratins : sinon « 16–19/20 » deviendrait « 16, 19 sur 20 » (#88) !
+    t = t.replacingOccurrences(of: #"(?<![/\d])(\d{1,2})\s*[-–—]\s*(\d{1,2})\s*/\s*20(?![/\d])"#, with: "$1 à $2 sur 20", options: .regularExpression)
+    // Notes décimales avec point anglais (« 11.5/20 ») → virgule française (« 11,5 sur 20 »)
+    t = t.replacingOccurrences(of: #"(?<![/\d])(\d{1,2})\.(\d{1,2})\s*/\s*20(?![/\d])"#, with: "$1,$2 sur 20", options: .regularExpression)
+    // Ratios et notes : « Question 2/8 », « 14/20 », « 11,5/20 » → « 2 sur 8 », « 14 sur 20 », « 11,5 sur 20 » (sans toucher aux dates).
+    t = t.replacingOccurrences(of: #"(?<![/\d])(\d{1,3})\s*/\s*(\d{1,3})(?![/\d])"#, with: "$1 sur $2", options: .regularExpression)
+    // Nettoyage anti-hallucinations TTS (#79 / #88) : pas d'ellipses nues, de puces/barres/chevrons/crochets/(?) ni de tirets ambigus.
+    t = t.replacingOccurrences(of: #"\(\?\)"#, with: "", options: .regularExpression)
     t = t.replacingOccurrences(of: #"…"#, with: ".", options: .regularExpression)
     t = t.replacingOccurrences(of: #"\.{2,}"#, with: ".", options: .regularExpression)
     t = t.replacingOccurrences(of: #"\s*[•·|]\s*"#, with: ", ", options: .regularExpression)
+    t = t.replacingOccurrences(of: #"\s*&\s*"#, with: " et ", options: .regularExpression)
+    t = t.replacingOccurrences(of: #"~\s*(?=\d)"#, with: "environ ", options: .regularExpression)
+    t = t.replacingOccurrences(of: #"[<>\[\]#~]"#, with: " ", options: .regularExpression)
+    t = t.replacingOccurrences(of: #"«\s*«"#, with: "«", options: .regularExpression)
+    t = t.replacingOccurrences(of: #"»\s*»"#, with: "»", options: .regularExpression)
     t = t.replacingOccurrences(of: #"\s+[—–]\s+"#, with: ", ", options: .regularExpression)
     t = t.replacingOccurrences(of: #"[—–]"#, with: ", ", options: .regularExpression)
     // Parties de plan en chiffres romains : évite que Voxtral prononce « i », « ii », « iii ».
     t = t.replacingOccurrences(of: #"(?:^|(?<=\s))III\.\s*"#, with: "Troisième partie : ", options: .regularExpression)
     t = t.replacingOccurrences(of: #"(?:^|(?<=\s))II\.\s*"#, with: "Deuxième partie : ", options: .regularExpression)
     t = t.replacingOccurrences(of: #"(?:^|(?<=\s))I\.\s*"#, with: "Première partie : ", options: .regularExpression)
-    // Plages de notes : « 16-19/20 », « 14–15/20 » → « 16 à 19 sur 20 » (évite une prosodie hachée ou anglicisée — #87).
-    t = t.replacingOccurrences(of: #"(?<![/\d])(\d{1,2})\s*[-–—]\s*(\d{1,2})\s*/\s*20(?![/\d])"#, with: "$1 à $2 sur 20", options: .regularExpression)
-    // Ratios et notes : « Question 2/8 », « 14/20 » → « 2 sur 8 », « 14 sur 20 » (sans toucher aux dates).
-    t = t.replacingOccurrences(of: #"(?<![/\d])(\d{1,3})\s*/\s*(\d{1,3})(?![/\d])"#, with: "$1 sur $2", options: .regularExpression)
     // Barres obliques entre mots : « littérature/philosophie », « juste / presque juste » → « ou » (évite « slash » à l'oral).
     while t.range(of: #"(?<=\p{L})\s*/\s*(?=\p{L})"#, options: .regularExpression) != nil {
         t = t.replacingOccurrences(of: #"(?<=\p{L})\s*/\s*(?=\p{L})"#, with: " ou ", options: .regularExpression)
@@ -341,6 +358,10 @@ func developperAbreviationsPourLaVoix(_ texte: String) -> String {
         (#"\b(\d+)\s*min\b"#, "$1 minutes", true),
         (#"\b1\s*pt\b"#, "1 point", true),
         (#"\b(\d+)\s*pts\b"#, "$1 points", true),
+        // Plages de fiches : « Fiches 25-27 », « Fiches 49–51 » → « Fiches 25 à 27 »
+        (#"\b(fiches?)\s*(\d+)\s*[-–—]\s*(\d+)\b"#, "$1 $2 à $3", true),
+        // Plages d'années : « 1751-1772 », « 1914–1918 » → « 1751 à 1772 » (évite les syllabes parasites sur le tiret)
+        (#"(?<!\d)(\d{4})\s*[-–—]\s*(\d{4})(?!\d)"#, "$1 à $2", false),
         // Sigles / anglicismes techniques qui font basculer Voxtral vers l'anglais (#87)
         (#"\bl['’]OCR\b"#, "la lecture de la copie", true),
         (#"\bOCR\b"#, "lecture de la copie", true),
@@ -414,7 +435,7 @@ struct DecoupeurFluxParole {
         var prets: [String] = []
         while let fin = trouverCoupure(dans: tampon, premierSegment: !aDejaEmis) {
             let morceau = String(tampon[..<fin])
-            tampon = String(tampon[fin...]).trimmingCharacters(in: .whitespaces)
+            tampon = String(tampon[fin...]).trimmingCharacters(in: .whitespacesAndNewlines)
             let propre = nettoyerPourLaVoix(morceau)
             if !propre.isEmpty {
                 aDejaEmis = true

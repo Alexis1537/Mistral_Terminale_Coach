@@ -2964,6 +2964,32 @@ final class StoreTests: XCTestCase {
         XCTAssertFalse(propre.lowercased().contains("feedback"))
         XCTAssertTrue(propre.contains("la lecture de la copie"), "l'OCR doit être lu en français : \(propre)")
         XCTAssertTrue(propre.contains("16 à 19 sur 20"), "16-19/20 doit être lu en français : \(propre)")
+
+        // 3. Audit TTS complet (#88) : bloc citation (`> - ...`), demi-cadratin `16–19/20`, plages d'années, filets `---`, `&`, `(?)`, `_italique_`, `[illisible]`
+        let encadre = """
+        ### Pourquoi tu as eu 9/20 plutôt que 15/20
+
+        > Attention — erreurs factuelles à corriger tout de suite :
+        > - **Bel Ami** n'est pas d'**Émile Zola** mais de **Guy de Maupassant** (1885).
+        > - **L'Encyclopédie** n'est pas de **Descartes** mais de **Diderot et D'Alembert** (1751-1772).
+
+        ---
+
+        > Bonus 16–19/20 : travaille _Cours & entraînement_ (~15 min) sans [illisible] (?) ni #1.
+        """
+        let propreEncadre = nettoyerPourLaVoix(encadre)
+        XCTAssertFalse(propreEncadre.contains(">"), "Aucun chevron Markdown ne doit atteindre Voxtral : \(propreEncadre)")
+        XCTAssertFalse(propreEncadre.contains(" - "), "Aucune puce imbriquée ne doit atteindre Voxtral : \(propreEncadre)")
+        XCTAssertFalse(propreEncadre.contains("---"), "Aucun filet horizontal ne doit atteindre Voxtral : \(propreEncadre)")
+        XCTAssertFalse(propreEncadre.contains("&"), "L'esperluette doit être lue « et » : \(propreEncadre)")
+        XCTAssertFalse(propreEncadre.contains("(?)"), "(?) ne doit jamais atteindre Voxtral : \(propreEncadre)")
+        XCTAssertFalse(propreEncadre.contains("["), "Aucun crochet ne doit atteindre Voxtral : \(propreEncadre)")
+        XCTAssertFalse(propreEncadre.contains("#"), "Aucun # ne doit atteindre Voxtral : \(propreEncadre)")
+        XCTAssertTrue(propreEncadre.contains("9 sur 20"), "got: \(propreEncadre)")
+        XCTAssertTrue(propreEncadre.contains("16 à 19 sur 20"), "Le demi-cadratin 16–19/20 doit devenir « 16 à 19 sur 20 » : \(propreEncadre)")
+        XCTAssertTrue(propreEncadre.contains("1751 à 1772"), "Les plages d'années doivent être lues « à » : \(propreEncadre)")
+        XCTAssertTrue(propreEncadre.contains("Cours et entraînement"), "got: \(propreEncadre)")
+        XCTAssertTrue(propreEncadre.contains("environ 15 minutes"), "got: \(propreEncadre)")
     }
 
     func testMarkdownBlockParserTransformeUnMurDeTexteEnSectionsEtEncadres() {
