@@ -405,6 +405,116 @@ struct MistralClient {
         return try Self.parseReply(data: data).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    /// Parse la réponse JSON du lecteur dédié à la note manuscrite (`grade`, `raw`, `location`, `confidence`) (#84).
+    static func parseGradeReadingJSON(_ text: String) -> DetectedGradeReading? {
+        var cleaned = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if cleaned.hasPrefix("```") {
+            cleaned = cleaned.replacingOccurrences(of: #"^```[a-zA-Z]*\s*"#, with: "", options: .regularExpression)
+            cleaned = cleaned.replacingOccurrences(of: #"\s*```$"#, with: "", options: .regularExpression)
+        }
+        guard let start = cleaned.firstIndex(of: "{"),
+              let end = cleaned.lastIndex(of: "}") else { return nil }
+        let slice = String(cleaned[start...end])
+        guard let data = slice.data(using: .utf8),
+              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+
+        let rawStr = (obj["raw"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let location = (obj["location"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let confidence = (obj["confidence"] as? String ?? "medium").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+
+        let parsedGrade: Double?
+        if let n = obj["grade"] as? NSNumber {
+            parsedGrade = n.doubleValue
+        } else if let s = obj["grade"] as? String {
+            let norm = s.replacingOccurrences(of: ",", with: ".").trimmingCharacters(in: .whitespacesAndNewlines)
+            parsedGrade = Double(norm) ?? extractGradeOutOf20(from: s)
+        } else if !rawStr.isEmpty {
+            parsedGrade = extractGradeOutOf20(from: rawStr)
+        } else {
+            parsedGrade = nil
+        }
+
+        guard let grade = parsedGrade, grade >= 0.0, grade <= 20.0 else { return nil }
+        return DetectedGradeReading(
+            grade: grade,
+            raw: rawStr.isEmpty ? formatGradeOutOf20(grade) : rawStr,
+            location: location,
+            confidence: confidence.isEmpty ? "medium" : confidence
+        )
+    }
+
+    /// Appel Vision ultra-focalisé (modèle flagship `mistral-large-latest` en priorité, `max_tokens: 120`,
+    /// `temperature: 0.0`) dédié UNIQUEMENT à lire la note manuscrite du professeur sur les zooms haute
+    /// résolution (haut-gauche page 1, haut-droit page 1, bas dernière page) — lancé en parallèle des passes
+    /// de marge pour 0 s de latence supplémentaire (#84).
+    func detectHomeworkGrade(crops: [(label: String, jpeg: Data)]) async throws -> DetectedGradeReading? {
+        guard !crops.isEmpty else { return nil }
+        let candidates = ["mistral-large-latest", "mistral-large-4-0", "mistral-medium-latest"]
+        let labelsList = crops.enumerated().map { "\($0.offset + 1). \($0.element.label)" }.joined(separator: "\n")
+        let instruction = """
+        Tu es un lecteur expert spécialisé UNIQUEMENT dans la lecture de la note manuscrite attribuée par un professeur sur une copie de lycée française (HLP ou Philosophie).
+        Voici \(crops.count) zooms haute résolution couleur :
+        \(labelsList)
+
+        Ta seule mission : repérer la NOTE sur 20 écrite à la main par le professeur (stylo rouge, bleu, vert, noir ou crayon gris).
+        Indices fréquents sur les copies françaises :
+        - Fraction classique ou diagonale (`9/20`, `11,5/20`, `10.5 / 20`, barre horizontale `11` au-dessus de `20`) ;
+        - Nombre seul entouré, souligné ou dans une case « Note » (ex. `11` ou `11,5` entouré en rouge près de l'appréciation) ;
+        - Deux sous-notes `/10` + `/10` (ex. `4,5/10` + `6/10` → somme `10.5`).
+        Ignore les numéros de page, les dates (ex. `14/11/2026`), les années (`1791`, `2025`) et les numéros d'exercice.
+        N'invente JAMAIS une note si aucun chiffre de note n'est visible.
+
+        Réponds UNIQUEMENT par un objet JSON valide :
+        {"grade": 11.5, "raw": "11,5/20", "location": "haut-gauche page 1", "confidence": "high"}
+        Si aucune note n'est visible sur aucun zoom :
+        {"grade": null, "raw": "", "location": "", "confidence": "none"}
+        """
+
+        var contentParts: [[String: Any]] = [["type": "text", "text": instruction]]
+        for crop in crops {
+            contentParts.append([
+                "type": "image_url",
+                "image_url": "data:image/jpeg;base64,\(crop.jpeg.base64EncodedString())"
+            ])
+        }
+
+        var lastError: Error?
+        for modelName in candidates {
+            let payload: [String: Any] = [
+                "model": modelName,
+                "temperature": 0.0,
+                "max_tokens": 120,
+                "response_format": ["type": "json_object"],
+                "messages": [
+                    ["role": "user", "content": contentParts]
+                ]
+            ]
+            var request = URLRequest(url: URL(string: "https://api.mistral.ai/v1/chat/completions")!)
+            request.httpMethod = "POST"
+            request.timeoutInterval = 18
+            request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = try JSONSerialization.data(withJSONObject: payload)
+
+            do {
+                let (data, response) = try await URLSession.shared.data(for: request)
+                guard let http = response as? HTTPURLResponse else {
+                    throw MistralError.http(-1, "réponse invalide")
+                }
+                guard http.statusCode == 200 else {
+                    let text = String(data: data, encoding: .utf8) ?? ""
+                    throw MistralError.http(http.statusCode, String(text.prefix(180)))
+                }
+                let reply = try Self.parseReply(data: data)
+                return Self.parseGradeReadingJSON(reply)
+            } catch {
+                lastError = error
+            }
+        }
+        if let lastError { throw lastError }
+        return nil
+    }
+
     private struct TTSRequest: Encodable {
         let model: String
         let input: String
@@ -554,6 +664,14 @@ struct MistralClient {
     }
 }
 
+/// Résultat structuré du lecteur Vision dédié à la note manuscrite (/20) (#84).
+struct DetectedGradeReading: Equatable, Sendable {
+    let grade: Double
+    let raw: String
+    let location: String
+    let confidence: String
+}
+
 // Testabilité : derrière ce protocol, l'app parle à l'API Mistral ; les tests
 // injectent un fake via APIMode.override (aucune clé ni donnée ne sort en test).
 protocol CoachAPI {
@@ -566,6 +684,7 @@ protocol CoachAPI {
     func ocrDocument(data: Data) async throws -> String
     func ocrDocumentURL(_ url: String) async throws -> String
     func decipherMarkedHomework(pageJPEGs: [Data], ocrDraft: String, startingPage: Int) async throws -> String
+    func detectHomeworkGrade(crops: [(label: String, jpeg: Data)]) async throws -> DetectedGradeReading?
     func voxtralSpeech(text: String, voiceId: String) async throws -> Data
     func voxtralSpeech(text: String, voiceId: String, expressiveness: Double?) async throws -> Data
     func voxtralSpeechStream(text: String, voiceId: String, expressiveness: Double?, onChunk: @escaping @Sendable (Data) async -> Void) async throws
@@ -600,6 +719,10 @@ extension CoachAPI {
         try await voxtralSpeech(text: text, voiceId: voiceId)
     }
 
+    func detectHomeworkGrade(crops: [(label: String, jpeg: Data)]) async throws -> DetectedGradeReading? {
+        nil
+    }
+
     func voxtralSpeechStream(text: String, voiceId: String, expressiveness: Double?, onChunk: @escaping @Sendable (Data) async -> Void) async throws {
         let data = try await voxtralSpeech(text: text, voiceId: voiceId, expressiveness: expressiveness)
         if !data.isEmpty { await onChunk(data) }
@@ -631,6 +754,8 @@ final class FakeCoachAPI: CoachAPI {
     var dernierSubject: BacSubject = .hlp
     var dernierOCRData: Data?
     var dernierVisionPageCount: Int = 0
+    var dernierGradeCropCount: Int = 0
+    var detectedGradeReply: DetectedGradeReading?
     var derniersOCRDrafts: [Int: String] = [:]
 
     func chat(messages: [ChatMessage]) async throws -> String {
@@ -670,6 +795,12 @@ final class FakeCoachAPI: CoachAPI {
         }
         if failHandwriting { throw MistralError.http(500, "{\"detail\":\"Vision simulé en échec\"}") }
         return handwritingReply
+    }
+    func detectHomeworkGrade(crops: [(label: String, jpeg: Data)]) async throws -> DetectedGradeReading? {
+        lock.withLock {
+            dernierGradeCropCount = crops.count
+        }
+        return detectedGradeReply
     }
     func voxtralSpeech(text: String, voiceId: String) async throws -> Data {
         await speechResponse?() ?? Data()

@@ -18,6 +18,9 @@ struct MultiPageOCRResult: Equatable {
     let pageCount: Int
     let engine: OCREngineUsed
     let warning: String?
+    var detectedGrade: Double? = nil
+    var detectedGradeRaw: String? = nil
+    var detectedGradeLocation: String? = nil
 
     var hasContent: Bool {
         !documentText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -97,11 +100,18 @@ enum OCRService {
             let visionClient = APIMode.client(apiKey: apiKey, model: visionModel)
             let shouldRunVision = analyzeHandwriting && !document.pages.isEmpty
 
-            // 1. Prépare les images Vision & zooms marge en tâche de fond PENDANT l'appel Mistral OCR
-            // (0 ms d'attente CPU supplémentaire quand l'OCR revient — #80).
-            let visionPrepTask: Task<[(fullJPEG: Data, leftMarginJPEG: Data?, topHeaderJPEG: Data?)], Never>? = shouldRunVision
+            // 1. Prépare les images Vision, zooms marge ET zooms note haute résolution EN TÂCHE DE FOND
+            // pendant l'appel Mistral OCR (0 ms d'attente CPU supplémentaire quand l'OCR revient — #80 / #84).
+            struct VisionPrepOutput: Sendable {
+                let pageInputs: [(fullJPEG: Data, leftMarginJPEG: Data?, topHeaderJPEG: Data?)]
+                let gradeCrops: [(label: String, jpeg: Data)]
+            }
+            let visionPrepTask: Task<VisionPrepOutput, Never>? = shouldRunVision
                 ? Task.detached(priority: .userInitiated) {
-                    DocumentPackager.visionPageInputs(from: document)
+                    VisionPrepOutput(
+                        pageInputs: DocumentPackager.visionPageInputs(from: document),
+                        gradeCrops: DocumentPackager.gradeBoxCrops(from: document)
+                    )
                 }
                 : nil
 
@@ -115,12 +125,13 @@ enum OCRService {
                 ocrResult = .failure(error)
             }
 
-            // 2. Exécute ensuite le déchiffrage Vision rapide (`mistral-medium-latest`) page par page
-            // EN PARALLÈLE, ancré sur le brouillon OCR exact de chaque page.
-            let visionOut: (text: String, warning: String?)
+            // 2. Exécute ensuite EN PARALLÈLE :
+            // - le déchiffrage Vision rapide (`mistral-medium-latest`) page par page pour les marges,
+            // - le lecteur dédié haute résolution (`mistral-large-latest`, max_tokens 120) pour la note (/20) (#84).
+            let visionOut: (text: String, warning: String?, gradeReading: DetectedGradeReading?)
             if shouldRunVision, let visionPrepTask {
-                await onProgress?("Déchiffrage des annotations du professeur (\(pageLabel))…")
-                let inputs = await visionPrepTask.value
+                await onProgress?("Déchiffrage des annotations et de la note du professeur (\(pageLabel))…")
+                let prep = await visionPrepTask.value
                 let pageDrafts: [String]
                 switch ocrResult {
                 case .success(let cleanedText):
@@ -128,13 +139,29 @@ enum OCRService {
                 case .failure:
                     pageDrafts = document.pages.map { ocrVisionSingleImage($0.jpegData).trimmingCharacters(in: .whitespacesAndNewlines) }
                 }
-                visionOut = await runVisionHandwritingParallel(
+                async let marginTask = runVisionHandwritingParallel(
                     client: visionClient,
-                    pageInputs: inputs,
+                    pageInputs: prep.pageInputs,
                     pageDrafts: pageDrafts
                 )
+                async let gradeTask: DetectedGradeReading? = {
+                    try? await visionClient.detectHomeworkGrade(crops: prep.gradeCrops)
+                }()
+                let (marginRes, gradeReading) = await (marginTask, gradeTask)
+                var mergedAnnotations = marginRes.text
+                if let g = gradeReading {
+                    let formatted = formatGradeOutOf20(g.grade)
+                    let loc = g.location.isEmpty ? "" : " (\(g.location))"
+                    let headerLine = "Note détectée : \(formatted)\(loc)"
+                    if !mergedAnnotations.lowercased().contains("note détectée") {
+                        mergedAnnotations = mergedAnnotations.isEmpty
+                            ? headerLine
+                            : "\(headerLine)\n\(mergedAnnotations)"
+                    }
+                }
+                visionOut = (mergedAnnotations, marginRes.warning, gradeReading)
             } else {
-                visionOut = ("", nil)
+                visionOut = ("", nil, nil)
             }
 
             switch ocrResult {
@@ -147,7 +174,10 @@ enum OCRService {
                         teacherAnnotations: annotations,
                         pageCount: document.pageCount,
                         engine: engine,
-                        warning: visionOut.warning
+                        warning: visionOut.warning,
+                        detectedGrade: visionOut.gradeReading?.grade,
+                        detectedGradeRaw: visionOut.gradeReading?.raw,
+                        detectedGradeLocation: visionOut.gradeReading?.location
                     )
                 }
                 fallbackWarning = "Mistral OCR n'a retourné aucun texte — repli sur Vision local."
@@ -159,7 +189,10 @@ enum OCRService {
                         teacherAnnotations: visionOut.text,
                         pageCount: document.pageCount,
                         engine: .mistralHybrid,
-                        warning: "Mistral OCR indisponible (\(error.localizedDescription)) — texte local complété par les annotations Vision."
+                        warning: "Mistral OCR indisponible (\(error.localizedDescription)) — texte local complété par les annotations Vision.",
+                        detectedGrade: visionOut.gradeReading?.grade,
+                        detectedGradeRaw: visionOut.gradeReading?.raw,
+                        detectedGradeLocation: visionOut.gradeReading?.location
                     )
                 }
                 fallbackWarning = "Mistral OCR indisponible (\(error.localizedDescription)) — repli sur Vision local."

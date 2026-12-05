@@ -2845,4 +2845,62 @@ final class StoreTests: XCTestCase {
         await waitUntil { !store.chatSending }
         XCTAssertEqual(store.homeworkRecords.first?.grade ?? -1, 12.5, accuracy: 0.001, "La note donnée au tour suivant doit mettre à jour le HomeworkRecord (#83)")
     }
+
+    func testLecteurDedieNoteManuscriteCropsNatifJSONEtPropagationOCR() async {
+        let colorSpace = CGColorSpaceCreateDeviceRGB()
+        func pngData(width: Int, height: Int) -> Data {
+            let ctx = CGContext(
+                data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                space: colorSpace, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            )!
+            ctx.setFillColor(red: 0.95, green: 0.95, blue: 0.95, alpha: 1.0)
+            ctx.fill(CGRect(x: 0, y: 0, width: width, height: height))
+            let img = ctx.makeImage()!
+            let data = NSMutableData()
+            let dest = CGImageDestinationCreateWithData(data, UTType.png.identifier as CFString, 1, nil)!
+            CGImageDestinationAddImage(dest, img, nil)
+            CGImageDestinationFinalize(dest)
+            return data as Data
+        }
+
+        let p1 = pngData(width: 1600, height: 2200)
+        let p2 = pngData(width: 1600, height: 2200)
+        let doc = DocumentPackager.packageRawItems([("Page 1", p1), ("Page 2", p2)])!
+
+        // 1. 3 zooms couleur couvrant haut-gauche P1, haut-droit P1 et bas P2 sans angle mort
+        let crops = DocumentPackager.gradeBoxCrops(from: doc)
+        XCTAssertEqual(crops.count, 3)
+        XCTAssertTrue(crops[0].label.contains("haut-gauche"))
+        XCTAssertTrue(crops[1].label.contains("haut-droit"))
+        XCTAssertTrue(crops[2].label.contains("Page 2"))
+
+        // 2. Parsing JSON robuste (nombre, chaîne virgule, bloc markdown, null, hors plage)
+        let parsed1 = MistralClient.parseGradeReadingJSON(#"{"grade": 10.5, "raw": "10,5/20", "location": "haut-gauche page 1", "confidence": "high"}"#)
+        XCTAssertEqual(parsed1?.grade ?? -1, 10.5, accuracy: 0.001)
+        XCTAssertEqual(parsed1?.location, "haut-gauche page 1")
+
+        let parsed2 = MistralClient.parseGradeReadingJSON("```json\n{\"grade\": \"11,25\", \"raw\": \"11,25/20\", \"location\": \"bas page 3\", \"confidence\": \"medium\"}\n```")
+        XCTAssertEqual(parsed2?.grade ?? -1, 11.25, accuracy: 0.001)
+
+        XCTAssertNil(MistralClient.parseGradeReadingJSON(#"{"grade": null, "raw": "", "location": "", "confidence": "none"}"#))
+        XCTAssertNil(MistralClient.parseGradeReadingJSON(#"{"grade": 24, "raw": "24/20", "location": "", "confidence": "low"}"#))
+
+        // 3. Propagation directe dans MultiPageOCRResult et en-tête des annotations Vision
+        let fake = FakeCoachAPI()
+        fake.ocrReply = "### Page 1\nTexte de la copie.\n\n---\n\n### Page 2\nSuite de la copie."
+        fake.handwritingReply = "[Page 1 — marge gauche] → « Problématique à préciser »"
+        fake.detectedGradeReply = DetectedGradeReading(grade: 10.5, raw: "10,5/20", location: "haut-droit page 1", confidence: "high")
+        APIMode.override = fake
+        defer { APIMode.override = nil }
+
+        let result = await OCRService.extractDocument(doc, mode: "mistral", apiKey: "test", analyzeHandwriting: true)
+        XCTAssertEqual(fake.dernierGradeCropCount, 3)
+        XCTAssertEqual(result.detectedGrade ?? -1, 10.5, accuracy: 0.001)
+        XCTAssertTrue(result.teacherAnnotations.contains("Note détectée : 10,5/20"))
+
+        // 4. Vérification factuelle stricte (#85) présente dans HLP, Philo et Atelier
+        XCTAssertTrue(SYS_PROMPT.contains("erreur factuelle manifeste"))
+        XCTAssertTrue(SYS_PROMPT_PHILO.contains("erreur factuelle manifeste"))
+        XCTAssertTrue(AtelierEngine.markingSystemPrompt.contains("erreurs factuelles manifestes"))
+    }
 }

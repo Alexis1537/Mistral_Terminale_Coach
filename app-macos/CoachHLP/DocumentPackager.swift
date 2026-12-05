@@ -228,6 +228,87 @@ enum DocumentPackager {
         return encodeJPEG(outCG, quality: 0.84)
     }
 
+    /// Extrait jusqu'à 3 zooms couleur en pleine résolution native (depuis la page 2200 px) couvrant
+    /// sans angle mort toutes les zones où un professeur français inscrit la note manuscrite (/20) :
+    /// 1. Haut-gauche Page 1 (0–54 % × 0–34 %) : case « Note » standard des copies doubles Seyès ;
+    /// 2. Haut-droit Page 1 (46–100 % × 0–34 %) : professeurs notant dans le coin supérieur droit ;
+    /// 3. Bas de la dernière page (0–100 % × 66–100 %) : appréciation finale + note de conclusion (#84).
+    static func gradeBoxCrops(from document: PackagedDocument) -> [(label: String, jpeg: Data)] {
+        guard let firstPage = document.pages.first else { return [] }
+        var crops: [(label: String, jpeg: Data)] = []
+
+        if let topLeft = colorEnhancedCrop(
+            from: firstPage.jpegData,
+            xRatio: 0.0, yRatio: 0.0, wRatio: 0.54, hRatio: 0.34,
+            maxLongEdge: nil, quality: 0.86
+        ) {
+            crops.append((label: "Page 1 — coin haut-gauche", jpeg: topLeft))
+        }
+        if let topRight = colorEnhancedCrop(
+            from: firstPage.jpegData,
+            xRatio: 0.46, yRatio: 0.0, wRatio: 0.54, hRatio: 0.34,
+            maxLongEdge: nil, quality: 0.86
+        ) {
+            crops.append((label: "Page 1 — coin haut-droit", jpeg: topRight))
+        }
+        if let lastPage = document.pages.last {
+            let lastNum = document.pages.count
+            if let bottom = colorEnhancedCrop(
+                from: lastPage.jpegData,
+                xRatio: 0.0, yRatio: 0.66, wRatio: 1.0, hRatio: 0.34,
+                maxLongEdge: 1400, quality: 0.84
+            ) {
+                crops.append((label: "Page \(lastNum) — bas de page (fin de copie)", jpeg: bottom))
+            }
+        }
+        return crops
+    }
+
+    /// Découpe une zone normalisée (coordonnées CGImage : origine en haut à gauche) avec contraste et
+    /// saturation légèrement renforcés pour faire ressortir l'encre rouge/bleue/crayon du professeur (#84).
+    private static func colorEnhancedCrop(
+        from jpegData: Data,
+        xRatio: Double,
+        yRatio: Double,
+        wRatio: Double,
+        hRatio: Double,
+        maxLongEdge: CGFloat?,
+        quality: CGFloat
+    ) -> Data? {
+        guard let src = CGImageSourceCreateWithData(jpegData as CFData, nil),
+              let full = CGImageSourceCreateImageAtIndex(src, 0, nil) else { return nil }
+        let fw = Double(full.width)
+        let fh = Double(full.height)
+        let x = max(0, min(full.width - 1, Int((fw * xRatio).rounded(.down))))
+        let y = max(0, min(full.height - 1, Int((fh * yRatio).rounded(.down))))
+        let w = max(64, min(full.width - x, Int((fw * wRatio).rounded(.up))))
+        let h = max(64, min(full.height - y, Int((fh * hRatio).rounded(.up))))
+        guard let cropped = full.cropping(to: CGRect(x: x, y: y, width: w, height: h)) else { return nil }
+
+        var ciImage = CIImage(cgImage: cropped)
+        if let cap = maxLongEdge {
+            let longEdge = max(ciImage.extent.width, ciImage.extent.height)
+            if longEdge > cap, longEdge > 0 {
+                let scale = cap / longEdge
+                ciImage = ciImage.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+            }
+        }
+        let enhanced: CIImage
+        if let filter = CIFilter(name: "CIColorControls") {
+            filter.setValue(ciImage, forKey: kCIInputImageKey)
+            filter.setValue(1.24, forKey: kCIInputContrastKey)
+            filter.setValue(0.01, forKey: kCIInputBrightnessKey)
+            filter.setValue(1.22, forKey: kCIInputSaturationKey)
+            enhanced = filter.outputImage ?? ciImage
+        } else {
+            enhanced = ciImage
+        }
+        guard let outCG = sharedCIContext.createCGImage(enhanced, from: enhanced.extent) else {
+            return encodeJPEG(cropped, quality: quality)
+        }
+        return encodeJPEG(outCG, quality: quality)
+    }
+
     static func isPDF(_ data: Data) -> Bool {
         let bytes = [UInt8](data.prefix(4))
         return bytes.count >= 4 && bytes[0] == 0x25 && bytes[1] == 0x50 && bytes[2] == 0x44 && bytes[3] == 0x46

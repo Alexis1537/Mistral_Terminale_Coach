@@ -540,8 +540,9 @@ final class AppStore {
             : trimmedNote
         let meta = "✓ \(pagesLabel) envoyée\(ocrResult.pageCount > 1 ? "s" : "") · \(ocrResult.engine.rawValue)"
 
-        // Extrait la note AVANT d'assembler le prompt afin que le Coach en tienne impérativement compte (#83).
+        // Extrait la note AVANT d'assembler le prompt afin que le Coach en tienne impérativement compte (#83 / #84).
         let detectedGrade = extractGradeOutOf20(from: trimmedNote)
+            ?? ocrResult.detectedGrade
             ?? extractGradeOutOf20(from: ocrResult.teacherAnnotations)
             ?? extractGradeOutOf20(from: ocrResult.documentText)
         let gradeLine: String
@@ -558,11 +559,12 @@ final class AppStore {
         let coachingGuide = """
         \(displayHeader)
 
-        Consignes d'analyse (synthèse exécutive de haute précision + transition explicative sur la note + approfondissement à la carte, fond avant la forme) :
+        Consignes d'analyse (synthèse exécutive de haute précision + vérification factuelle stricte + transition explicative sur la note + approfondissement à la carte, fond avant la forme) :
         - Entre directement dans l'analyse : aucune auto-présentation, aucun préambule ni rappel de ton rôle.
         \(gradeLine)
+        - **VÉRIFICATION FACTUELLE OBLIGATOIRE (ZÉRO OUBLI)** : avant de rédiger, vérifie **chaque paire auteur ↔ œuvre, chaque citation, chaque siècle et chaque thèse** présents dans le texte de la copie. S'il existe une ou plusieurs **erreurs factuelles manifestes** (ex. œuvre attribuée au mauvais auteur, citation attribuée à un autre penseur, contresens net sur une thèse, erreur d'époque), tu DOIS **les signaler franchement et sans détour** (dans un court point **⚠️ Erreur factuelle à corriger tout de suite** ou dans la section « \(bridgeTitle) ») en indiquant clairement ce qui est faux et la vraie référence exacte — **même si le professeur ne l'a pas relevé dans la marge** — et ne compte JAMAIS une référence mal attribuée parmi ses points forts !
         - Donne une **synthèse exécutive claire, fidèle et structurée** avec exactement 4 petits titres dans cet ordre (env. 14 à 18 lignes au total, zéro mur de texte) :
-          1. **Ce qui fonctionne déjà bien** : 2 forces précises ancrées UNIQUEMENT dans les vrais auteurs, arguments ou passages réellement présents dans la copie (et les remarques positives du professeur s'il y en a). N'invente et ne confonds JAMAIS un auteur ou une œuvre.
+          1. **Ce qui fonctionne déjà bien** : 2 forces précises ancrées UNIQUEMENT dans les vrais auteurs, arguments ou passages réellement présents ET factuellement justes dans la copie (et les remarques positives du professeur s'il y en a). N'invente et ne confonds JAMAIS un auteur ou une œuvre, et n'inclus jamais une référence mal attribuée comme point fort.
           2. **Annotations clés de ton professeur** (utilise son nom s'il figure dans ton contexte) : sélectionne et synthétise les **3 à 5 remarques manuscrites les plus décisives** (note/appréciation générale, problématique, plan, argumentation, exemples, conclusion — en précisant page/passage et ce que le professeur attend concrètement). Ne fais PAS une liste exhaustive de chaque « ? », « Par ex. » ou fragment mineur dans cette synthèse initiale (garde le décryptage exhaustif pour l'Option A). Si une annotation porte `(?)` ou `[illisible]` ou semble incohérente avec le texte de la copie, ne bâtis JAMAIS un conseil dessus et signale honnêtement l'incertitude.
           3. **\(bridgeTitle)** : fais une **transition explicite** reliant ce que Claudia a écrit et ce que le professeur a relevé aux critères réels du bac — explique clairement *la raison pour laquelle* elle obtient cette note plutôt que le **15/20** qu'elle vise (par ex. tension problématique encore trop proche de la question, arguments insuffisamment creusés, exemples cités sans être analysés, transitions implicites…). Ajoute en fin de ce bloc un bref **bonus (1 à 2 phrases)** : *« Et pour dépasser 15/20 (16–19/20) »* — ce que font concrètement les copies d'excellence sur ce type de sujet.
           4. **Priorité n° 1 pour atteindre 15/20** : 1 axe majeur concret et actionnable (avec une formule de méthode ou un réflexe précis, sans jamais rédiger à sa place ni pinailler sur l'orthographe/grammaire). Intègre directement à la fin de ce paragraphe les pages exactes du Prépabac recommandées (fiches numérotées précises + Mémo visuel + fiche Méthode, jamais une plage vague comme « pages 10 à 18 »).
