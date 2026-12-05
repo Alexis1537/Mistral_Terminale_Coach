@@ -2,6 +2,9 @@ import Foundation
 import Vision
 import PDFKit
 import ImageIO
+import OSLog
+
+private let ocrPerfLog = Logger(subsystem: "com.alexisarmstrong.coachhlp", category: "CoachPerf")
 
 let MISTRAL_OCR_MODEL = "mistral-ocr-latest"
 let VOXTRAL_TTS_MODEL = "voxtral-mini-tts-3-0"
@@ -110,6 +113,8 @@ enum OCRService {
 
             // Exécute Mistral OCR (PDF compact 1650 px, ~2–3 s) afin de disposer du texte exact
             // de chaque page pour ancrer la passe Vision et repérer la vraie Page 1 même si les photos sont dans le désordre.
+            let tPipelineStart = Date()
+            let tOCRStart = Date()
             let ocrResult: Result<String, Error>
             do {
                 let texte = try await ocrClient.ocrDocument(data: document.pdfData)
@@ -117,13 +122,15 @@ enum OCRService {
             } catch {
                 ocrResult = .failure(error)
             }
+            let ocrMs = Int(Date().timeIntervalSince(tOCRStart) * 1000)
 
             // 2. Exécute ensuite EN PARALLÈLE avec Mistral Large 4 (`reasoning_effort: "low"`) :
             // - le déchiffrage Vision page par page pour les marges,
-            // - le lecteur dédié haute résolution (zooms très serrés + agrandis sur la vraie Page 1, max_tokens 3000) pour la note (/20) (#84 / #86 / #88).
+            // - le lecteur dédié haute résolution (priorité à la vraie Page 1 d'abord pour éviter la congestion 6-appels) (#84 / #86 / #88).
             let visionOut: (text: String, warning: String?, gradeReading: DetectedGradeReading?)
             if shouldRunVision, let visionPrepTask {
                 await onProgress?("Déchiffrage des annotations et de la note du professeur (\(pageLabel))…")
+                let tVisionStart = Date()
                 let pageInputs = await visionPrepTask.value
                 let pageDrafts: [String]
                 switch ocrResult {
@@ -138,16 +145,27 @@ enum OCRService {
                         (pageNumber: idx + 1, crops: DocumentPackager.gradeBoxCropsForSinglePage(document.pages[idx], pageNumber: idx + 1))
                     }
                 }.value
-                async let marginTask = runVisionHandwritingParallel(
-                    client: visionClient,
-                    pageInputs: pageInputs,
-                    pageDrafts: pageDrafts
-                )
-                async let gradeTask: DetectedGradeReading? = runPerPageGradeDetection(
-                    client: visionClient,
-                    perPageCrops: perPageGradeCrops
-                )
-                let (marginRes, gradeReading) = await (marginTask, gradeTask)
+                async let marginTimed: ((text: String, warning: String?), Int) = {
+                    let t0 = Date()
+                    let res = await runVisionHandwritingParallel(
+                        client: visionClient,
+                        pageInputs: pageInputs,
+                        pageDrafts: pageDrafts
+                    )
+                    return (res, Int(Date().timeIntervalSince(t0) * 1000))
+                }()
+                async let gradeTimed: (DetectedGradeReading?, Int) = {
+                    let t0 = Date()
+                    let res = await runPerPageGradeDetection(
+                        client: visionClient,
+                        perPageCrops: perPageGradeCrops
+                    )
+                    return (res, Int(Date().timeIntervalSince(t0) * 1000))
+                }()
+                let ((marginRes, marginMs), (gradeReading, gradeMs)) = await (marginTimed, gradeTimed)
+                let totalMs = Int(Date().timeIntervalSince(tPipelineStart) * 1000)
+                let visionMs = Int(Date().timeIntervalSince(tVisionStart) * 1000)
+                ocrPerfLog.notice("ocrPipeline pages=\(document.pageCount) ocrMs=\(ocrMs) marginMs=\(marginMs) gradeMs=\(gradeMs) visionWallMs=\(visionMs) totalMs=\(totalMs) grade=\(gradeReading.map { String(format: "%.2f", $0.grade) } ?? "none", privacy: .public)")
                 var mergedAnnotations = marginRes.text
                 if let g = gradeReading {
                     let formatted = formatGradeOutOf20(g.grade)
@@ -281,9 +299,6 @@ enum OCRService {
                     if let margin = item.leftMarginJPEG {
                         images.append(margin)
                     }
-                    if let header = item.topHeaderJPEG {
-                        images.append(header)
-                    }
                     do {
                         let res = try await client.decipherMarkedHomework(
                             pageJPEGs: images,
@@ -310,36 +325,56 @@ enum OCRService {
         return (parts.joined(separator: "\n\n"), parts.isEmpty ? firstError : nil)
     }
 
-    /// Inspecte individuellement le tiers supérieur + vue entière de chaque page candidate (jusqu'à 4 pages)
-    /// en parallèle afin de ne JAMAIS manquer la vraie Page 1 quel que soit l'ordre de sélection des photos (#88).
+    /// Inspecte en 2 temps pour combiner vitesse (~10–14 s sans congestion API) et indépendance à l'ordre des photos :
+    /// 1. Teste d'abord uniquement la page d'en-tête prioritaire (`rank == 0`) — si confiance « high », arrêt immédiat
+    ///    (évite de saturer l'API Mistral avec 6 appels Vision simultanés et d'entraîner des timeouts à 60 s) ;
+    /// 2. Seulement si `rank == 0` ne renvoie pas une note « high », inspecte les autres pages en parallèle
+    ///    avec arrêt anticipé dès confiance « high » (#88).
     private static func runPerPageGradeDetection(
         client: CoachAPI,
         perPageCrops: [(pageNumber: Int, crops: [(label: String, jpeg: Data)])]
     ) async -> DetectedGradeReading? {
         guard !perPageCrops.isEmpty else { return nil }
-        let readings: [(rank: Int, reading: DetectedGradeReading)] = await withTaskGroup(
-            of: (Int, DetectedGradeReading?).self
-        ) { group in
-            for (rank, entry) in perPageCrops.enumerated() where !entry.crops.isEmpty {
-                group.addTask {
-                    let reading = try? await client.detectHomeworkGrade(crops: entry.crops)
-                    return (rank, reading)
-                }
+
+        var readings: [(rank: Int, reading: DetectedGradeReading)] = []
+
+        // Phase 1 : page d'en-tête prioritaire uniquement (4 appels Vision max en parallèle avec les marges au lieu de 6).
+        if let primary = perPageCrops.first, !primary.crops.isEmpty,
+           let firstReading = try? await client.detectHomeworkGrade(crops: primary.crops) {
+            readings.append((0, firstReading))
+            if firstReading.confidence.lowercased() == "high" {
+                return firstReading
             }
-            var found: [(Int, DetectedGradeReading)] = []
-            for await (rank, reading) in group {
-                if let reading {
-                    found.append((rank, reading))
-                    // Dès qu'une page renvoie une note avec confiance « high », on annule les autres pages
-                    // pour économiser 15–20 s de latence et des appels inutiles (#88).
-                    if reading.confidence.lowercased() == "high" {
-                        group.cancelAll()
-                        break
+        }
+
+        // Phase 2 : si la page 0 n'a pas donné de note « high » (ex. photos dans le désordre), inspecte les autres pages.
+        let remaining = Array(perPageCrops.dropFirst())
+        if !remaining.isEmpty {
+            let extra: [(rank: Int, reading: DetectedGradeReading)] = await withTaskGroup(
+                of: (Int, DetectedGradeReading?).self
+            ) { group in
+                for (offset, entry) in remaining.enumerated() where !entry.crops.isEmpty {
+                    let rank = offset + 1
+                    group.addTask {
+                        let reading = try? await client.detectHomeworkGrade(crops: entry.crops)
+                        return (rank, reading)
                     }
                 }
+                var found: [(Int, DetectedGradeReading)] = []
+                for await (rank, reading) in group {
+                    if let reading {
+                        found.append((rank, reading))
+                        if reading.confidence.lowercased() == "high" {
+                            group.cancelAll()
+                            break
+                        }
+                    }
+                }
+                return found
             }
-            return found
+            readings.append(contentsOf: extra)
         }
+
         guard !readings.isEmpty else { return nil }
         func score(_ item: (rank: Int, reading: DetectedGradeReading)) -> Int {
             let conf: Int

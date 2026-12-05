@@ -271,6 +271,7 @@ struct MistralClient {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
         request.httpBody = try JSONEncoder().encode(body)
+        let t0 = Date()
         let (bytes, response) = try await URLSession.shared.bytes(for: request)
         guard let http = response as? HTTPURLResponse else {
             throw MistralError.http(-1, "réponse invalide")
@@ -285,12 +286,18 @@ struct MistralClient {
             throw MistralError.http(http.statusCode, text)
         }
         var full = ""
+        var firstTokenMs: Int?
         for try await line in bytes.lines {
             if let delta = Self.parseStreamDelta(line: line) {
+                if firstTokenMs == nil {
+                    firstTokenMs = Int(Date().timeIntervalSince(t0) * 1000)
+                }
                 full += delta
                 await onDelta(delta)
             }
         }
+        let totalMs = Int(Date().timeIntervalSince(t0) * 1000)
+        visionDiagLog.notice("chatStream model=\(self.model, privacy: .public) effort=\(reasoningEffort ?? "default", privacy: .public) firstTokenMs=\(firstTokenMs ?? -1) totalMs=\(totalMs) chars=\(full.count)")
         return full
     }
 
@@ -535,7 +542,7 @@ struct MistralClient {
             }
             var request = URLRequest(url: URL(string: "https://api.mistral.ai/v1/chat/completions")!)
             request.httpMethod = "POST"
-            request.timeoutInterval = 60
+            request.timeoutInterval = 32
             request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.httpBody = try JSONSerialization.data(withJSONObject: payload)
