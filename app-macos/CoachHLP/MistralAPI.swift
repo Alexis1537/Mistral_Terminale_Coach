@@ -411,7 +411,7 @@ struct MistralClient {
         var payload: [String: Any] = [
             "model": modelName,
             "temperature": 0.0,
-            "max_tokens": 3000,
+            "max_tokens": 8000,
             "messages": [
                 [
                     "role": "user",
@@ -480,11 +480,13 @@ struct MistralClient {
     }
 
     /// Appel Vision ultra-focalisé 100 % Mistral Large 4 (`mistral-large-4-0`, `reasoning_effort: "low"`,
-    /// `max_tokens: 1500` pour laisser la place au raisonnement + JSON complet en ~2–4 s, `temperature: 0.0`)
-    /// dédié UNIQUEMENT à lire la note manuscrite du professeur sur les zooms haute résolution (#84 / #86).
+    /// `max_tokens: 12000` afin que les `reasoning_tokens` ne tronquent JAMAIS la réponse JSON en cours de réflexion,
+    /// `temperature: 0.0`) dédié UNIQUEMENT à lire la note manuscrite du professeur sur les zooms haute résolution (#84 / #86 / #88).
     func detectHomeworkGrade(crops: [(label: String, jpeg: Data)]) async throws -> DetectedGradeReading? {
         guard !crops.isEmpty else { return nil }
-        let candidates = ["mistral-large-4-0", "mistral-large-latest"]
+        // Reste strictement sur Mistral Large 4 (avec 1 tentative de secours sur le même modèle en cas d'aléa réseau),
+        // sans jamais rétrograder vers Large 3 (`mistral-large-latest`), nettement moins précis sur les petits chiffres.
+        let candidates = ["mistral-large-4-0", "mistral-large-4-0"]
         let labelsList = crops.enumerated().map { "\($0.offset + 1). \($0.element.label)" }.joined(separator: "\n")
         let instruction = """
         Tu es un lecteur expert spécialisé UNIQUEMENT dans la lecture de la note manuscrite attribuée par un professeur sur une copie de lycée française (HLP ou Philosophie).
@@ -522,7 +524,7 @@ struct MistralClient {
             var payload: [String: Any] = [
                 "model": modelName,
                 "temperature": 0.0,
-                "max_tokens": 3000,
+                "max_tokens": 12000,
                 "response_format": ["type": "json_object"],
                 "messages": [
                     ["role": "user", "content": contentParts]
@@ -533,7 +535,7 @@ struct MistralClient {
             }
             var request = URLRequest(url: URL(string: "https://api.mistral.ai/v1/chat/completions")!)
             request.httpMethod = "POST"
-            request.timeoutInterval = 55
+            request.timeoutInterval = 60
             request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.httpBody = try JSONSerialization.data(withJSONObject: payload)
@@ -553,7 +555,13 @@ struct MistralClient {
                 let reading = Self.parseGradeReadingJSON(reply)
                 let gradeStatus = reading.map { String(format: "%.2f", $0.grade) } ?? "none"
                 let conf = reading?.confidence ?? "none"
-                visionDiagLog.notice("gradeReader model=\(modelName, privacy: .public) http=200 ms=\(elapsedMs) crops=\(crops.count) first=\(crops.first?.label ?? "", privacy: .public) replyLen=\(reply.count) grade=\(gradeStatus, privacy: .public) conf=\(conf, privacy: .public)")
+                let finishMeta: String = {
+                    guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return "" }
+                    let fr = ((obj["choices"] as? [[String: Any]])?.first?["finish_reason"] as? String) ?? "?"
+                    let ct = ((obj["usage"] as? [String: Any])?["completion_tokens"] as? Int) ?? -1
+                    return " finish=\(fr) outTok=\(ct)"
+                }()
+                visionDiagLog.notice("gradeReader model=\(modelName, privacy: .public) http=200 ms=\(elapsedMs) crops=\(crops.count) first=\(crops.first?.label ?? "", privacy: .public) replyLen=\(reply.count)\(finishMeta, privacy: .public) grade=\(gradeStatus, privacy: .public) conf=\(conf, privacy: .public)")
                 if reading != nil || !reply.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     return reading
                 }
