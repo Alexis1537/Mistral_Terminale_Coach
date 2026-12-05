@@ -259,7 +259,22 @@ Shipped on **`main`** (`c06c1bc`), Developer ID signed, Apple-notarized (`Accept
 - **Cleared stale takeaways during re-scan (`Store.swift`, `#78`).** Resetting `prepabacSummary` at the start of `applyPrepabacAttachment` prevents previous-fiche bullet points from lingering while Mistral processes new photos.
 - **Automated Verification (`v1.3.6`).** `python3 scripts/check_static.py` (`RESULTAT: OK`, 37 Swift files, 0 secrets); `xcodebuild test` (`CoachHLPTests` on macOS): **123 executed, 1 skipped, 0 failures (`** TEST SUCCEEDED **`)**.
 
+## Update, 5 December 2026 — `v1.3.7` (build 27): Resilient Hallucination-Free TTS & Official HLP/Philo Méthode Priority (`#79`)
+
+Shipped on **`main`** (`9d3fd6e`), Developer ID signed, Apple-notarized (`Accepted`, id `4ab89f2c-da33-41f9-9bf5-44e130ef5f92`), stapled, Gatekeeper-verified (`Notarized Developer ID`), and published with an EdDSA-signed Sparkle `appcast.xml` at `https://github.com/Alexis1537/Mistral_Terminale_Coach/releases/tag/v1.3.7`.
+
+- **Zero mid-sentence TTS cutoffs (`Speech.swift`, `SpeechText.swift`, `VoiceConversation.swift`, `#79`).**
+  - Replaced the fatal `catch { if recuAudio { lecteurPCM.arreter(); return } }` path with per-segment retries + backoff (450 ms / 1.1 s), per-segment MP3 / Mac-voice fallback (only after queued PCM finishes), and mild backpressure (`buffersEnAttente >= 12`), so a transient 429 or network drop never kills buffered audio or drops remaining sentences.
+  - Fixed the false `Référence(s) :` mute in `DecoupeurFluxParole` and `nettoyerPourLaVoix` so citing literary/philosophical references mid-reply never silences the rest of the response (only genuine trailing `Sources :` / `Bibliographie :` sections stay muted).
+  - Upgraded `LecteurPCMStream` to `.dataPlayedBack` completion callbacks (eliminating clipped final words) + `AVAudioEngineConfigurationChange` recovery, and raised the Conversation Mode speech timeout from 96 s to 300 s.
+- **Eliminated Voxtral TTS verbal hallucination triggers (`SpeechText.swift`, `Models.swift`, `MistralAPI.swift`, `ReglagesView.swift`, `#79`).**
+  - Calibrated and clamped `expressiveness` to `0.85–1.55` (defaults `1.05 / 1.20 / 1.35`, down from `1.55–2.2`), stripped bare `…` ellipses, em-dashes, pipes, and middle dots, expanded Roman outline headings (`I./II./III.`), rejected pure-punctuation/micro fragments, merged tiny tail fragments, and guaranteed terminal punctuation on every segment sent to Voxtral.
+- **Baked official HLP & Philosophie Méthode & Problématisation priority into the Coach (`Models.swift`, `AnnalesBank.swift`, `#79`).**
+  - Added the 5 official core method pillars for Spécialité HLP (BO `MENE2622659N` / éduscol *Attendus HLP*) and Philosophie Tronc commun (BO `MENE1921238A` / éduscol Philosophie) into `SYS_PROMPT`, `SYS_PROMPT_PHILO`, `POSTURE_RAPPEL`, and `POSTURE_RAPPEL_PHILO`, with **Problématiser** explicitly flagged as Priority #1 and active lacuna detection + 1-minute micro-drills on the spot.
+  - Updated `SkillMasteryProfile.promptSummaryForCoach` to continuously remind the Coach to watch `Problématisation` whenever it is not yet `.solide`.
+- **Automated Verification (`v1.3.7`).** `python3 scripts/check_static.py` (`RESULTAT: OK`, 37 Swift files, 0 secrets); `xcodebuild test` (`CoachHLPTests` on macOS): **125 executed, 1 skipped, 0 failures (`** TEST SUCCEEDED **`)**.
+
 ### Resume Here Next
 
-- Update via **Réglages → Vérifier les mises à jour** (Sparkle `v1.3.6`, build 26) and walk through the single-column Atelier end-to-end.
+- Update via **Réglages → Vérifier les mises à jour** (Sparkle `v1.3.7`, build 27) and verify smooth, cutoff-free, hallucination-free Voxtral playback + sharper Coach focus on *méthode* & *problématisation*.
 - Remaining open GitHub issues: `#2` (Epic) and `#16` (SwiftData migration).
