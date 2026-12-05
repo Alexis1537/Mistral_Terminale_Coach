@@ -35,11 +35,17 @@ struct PackagedDocument: Equatable {
 /// et de fichiers PDF (1 ou plusieurs pages) en un PDF multi-pages unique,
 /// correctement orienté et compressé pour rester bien sous la limite API Mistral (50 Mo).
 enum DocumentPackager {
-    /// Taille longue par défaut (2200 px garde l'écriture cursive au crayon bien lisible).
+    /// Taille longue conservée par page pour les zooms marge haute netteté.
     static let defaultMaxLongEdge: CGFloat = 2200
     static let defaultJPEGQuality: CGFloat = 0.84
+    /// Résolution optimale du PDF envoyé à `/v1/ocr` (divise par ~2.5 le poids base64 sans perte OCR — #80).
+    static let ocrPDFMaxLongEdge: CGFloat = 1650
+    static let ocrPDFJPEGQuality: CGFloat = 0.76
     /// Plafond de taille du PDF assemblé avant encodage base64 (+33 % → ~26 Mo max, < 50 Mo).
     static let defaultMaxPDFBytes: Int = 20_000_000
+
+    /// Contexte CoreImage partagé (évite de réallouer un pipeline Metal/GPU à chaque page — #80).
+    private static let sharedCIContext = CIContext(options: [.cacheIntermediates: false])
 
     /// Extrait une ou plusieurs pages normalisées depuis des octets bruts (image HEIC/JPEG/PNG ou PDF).
     static func extractPages(
@@ -58,23 +64,36 @@ enum DocumentPackager {
         return [page]
     }
 
-    /// Assemble une liste ordonnée de pages en un unique PDF multi-pages,
-    /// avec réduction adaptative si la taille dépasse `maxPDFBytes`.
+    /// Assemble une liste ordonnée de pages en un unique PDF multi-pages optimisé pour `/v1/ocr`
+    /// (1650 px Q 0.76 : upload ~60 % plus léger et OCR plus rapide), tout en gardant `pages`
+    /// en haute résolution (2200 px) pour des zooms marge gauche ultra-nets (#80).
     static func package(
         pages: [PackagedPage],
         maxPDFBytes: Int = defaultMaxPDFBytes
     ) -> PackagedDocument? {
         guard !pages.isEmpty else { return nil }
 
-        if let pdf = buildPDF(from: pages), pdf.count <= maxPDFBytes {
+        let ocrPages = pages.map { page -> PackagedPage in
+            if max(page.width, page.height) <= Int(ocrPDFMaxLongEdge) {
+                return page
+            }
+            return normalizeImage(
+                page.jpegData,
+                label: page.label,
+                maxLongEdge: ocrPDFMaxLongEdge,
+                quality: ocrPDFJPEGQuality,
+                preservingID: page.id
+            ) ?? page
+        }
+
+        if let pdf = buildPDF(from: ocrPages), pdf.count <= maxPDFBytes {
             return PackagedDocument(pdfData: pdf, pages: pages)
         }
 
-        // Si le PDF dépasse le plafond (ex. beaucoup de pages), on compresse par paliers.
+        // Si le PDF dépasse encore le plafond (ex. beaucoup de pages), on compresse par paliers.
         let tiers: [(CGFloat, CGFloat)] = [
-            (1800, 0.75),
-            (1400, 0.65),
-            (1100, 0.58)
+            (1400, 0.70),
+            (1150, 0.62)
         ]
         for (edge, q) in tiers {
             let recompressed = pages.compactMap { page in
@@ -82,7 +101,7 @@ enum DocumentPackager {
             }
             guard recompressed.count == pages.count, let pdf = buildPDF(from: recompressed) else { continue }
             if pdf.count <= maxPDFBytes || edge == tiers.last?.0 {
-                return PackagedDocument(pdfData: pdf, pages: recompressed)
+                return PackagedDocument(pdfData: pdf, pages: pages)
             }
         }
         return nil
@@ -106,12 +125,16 @@ enum DocumentPackager {
         return package(pages: pages, maxPDFBytes: maxPDFBytes)
     }
 
-    /// Taille optimisée pour la passe Vision parallèle (1900 px / Q 0.82 préserve la netteté
-    /// de l'écriture cursive au crayon sur toute la page — marges gauche/droite et interlignes).
-    static let visionMaxLongEdge: CGFloat = 1900
-    static let visionJPEGQuality: CGFloat = 0.82
+    /// Tailles optimisées pour la passe Vision parallèle (#80) :
+    /// - Page complète à 1500 px / Q 0.75 (~45 % de patchs Vision en moins qu'à 1900 px) ;
+    /// - Zoom marge gauche découpé depuis la pleine résolution (2200 px) puis plafonné à 1650 px / Q 0.80
+    ///   avec contraste renforcé pour garder le crayon gris parfaitement net tout en accélérant l'envoi.
+    static let visionMaxLongEdge: CGFloat = 1500
+    static let visionJPEGQuality: CGFloat = 0.75
+    static let marginMaxLongEdge: CGFloat = 1650
+    static let marginJPEGQuality: CGFloat = 0.80
 
-    /// Prépare les images optimisées (1900 px) pour la passe Vision multimodale parallèle,
+    /// Prépare les images optimisées (1500 px) pour la passe Vision multimodale parallèle,
     /// accompagnées d'un zoom contrasté de la marge gauche (0–34 % de la largeur) découpé
     /// directement depuis la page pleine résolution (2200 px) pour éviter toute double compression
     /// destructrice sur l'écriture cursive au crayon gris.
@@ -134,9 +157,9 @@ enum DocumentPackager {
         document.pages.map(\.jpegData)
     }
 
-    /// Extrait la bande de marge gauche (34 % de la largeur) depuis l'image pleine résolution
-    /// et renforce modérément le contraste pour rendre les annotations manuscrites pâles au crayon
-    /// parfaitement lisibles par Mistral Vision sans saturer l'encre foncée.
+    /// Extrait la bande de marge gauche (34 % de la largeur) depuis l'image pleine résolution,
+    /// renforce le contraste (désaturation douce) et plafonne la hauteur à `marginMaxLongEdge`
+    /// pour allier rapidité d'upload et netteté de l'écriture cursive au crayon (#80).
     static func enhancedLeftMarginJPEG(from jpegData: Data) -> Data? {
         guard let src = CGImageSourceCreateWithData(jpegData as CFData, nil),
               let full = CGImageSourceCreateImageAtIndex(src, 0, nil) else { return nil }
@@ -144,23 +167,28 @@ enum DocumentPackager {
         let cropRect = CGRect(x: 0, y: 0, width: min(cropWidth, full.width), height: full.height)
         guard let cropped = full.cropping(to: cropRect) else { return nil }
 
-        let ciImage = CIImage(cgImage: cropped)
+        var ciImage = CIImage(cgImage: cropped)
+        let longEdge = max(ciImage.extent.width, ciImage.extent.height)
+        if longEdge > marginMaxLongEdge, longEdge > 0 {
+            let scale = marginMaxLongEdge / longEdge
+            ciImage = ciImage.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+        }
+
         let enhanced: CIImage
         if let filter = CIFilter(name: "CIColorControls") {
             filter.setValue(ciImage, forKey: kCIInputImageKey)
-            filter.setValue(1.32, forKey: kCIInputContrastKey)
+            filter.setValue(1.34, forKey: kCIInputContrastKey)
             filter.setValue(0.02, forKey: kCIInputBrightnessKey)
-            filter.setValue(0.40, forKey: kCIInputSaturationKey)
+            filter.setValue(0.25, forKey: kCIInputSaturationKey)
             enhanced = filter.outputImage ?? ciImage
         } else {
             enhanced = ciImage
         }
 
-        let context = CIContext(options: nil)
-        guard let outCG = context.createCGImage(enhanced, from: enhanced.extent) else {
-            return encodeJPEG(cropped, quality: 0.90)
+        guard let outCG = sharedCIContext.createCGImage(enhanced, from: enhanced.extent) else {
+            return encodeJPEG(cropped, quality: marginJPEGQuality)
         }
-        return encodeJPEG(outCG, quality: 0.90)
+        return encodeJPEG(outCG, quality: marginJPEGQuality)
     }
 
     static func isPDF(_ data: Data) -> Bool {

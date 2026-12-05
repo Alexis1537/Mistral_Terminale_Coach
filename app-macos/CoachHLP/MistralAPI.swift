@@ -74,19 +74,23 @@ struct MistralClient {
         return 0.45
     }
 
-    /// Ordre de priorité des modèles Vision pour déchiffrer les annotations manuscrites :
-    /// respecte le modèle configuré (ex. `mistral-large-4-0`, hors modèles texte/raisonnement `magistral-*`),
-    /// puis replie proprement sur `mistral-large-latest` et `mistral-medium-latest`.
+    /// Ordre de priorité des modèles Vision pour déchiffrer les annotations manuscrites (#80) :
+    /// privilégie `mistral-medium-latest` (multimodal rapide ~4–7 s/page, 5× plus rapide que
+    /// `mistral-large-4-0` sur des images haute résolution) tout en gardant le modèle principal
+    /// (`mistral-large-4-0`) pour l'analyse pédagogique finale du Coach, avec repli sur `mistral-large-latest`.
     static func visionModelCandidates(preferred: String) -> [String] {
         let trimmed = preferred.trimmingCharacters(in: .whitespacesAndNewlines)
-        var candidates: [String] = []
+        let lower = trimmed.lowercased()
+        var candidates: [String] = ["mistral-medium-latest"]
         if !trimmed.isEmpty,
-           !trimmed.lowercased().contains("magistral"),
-           !trimmed.lowercased().contains("ocr") {
+           !lower.contains("magistral"),
+           !lower.contains("ocr"),
+           !lower.contains("large-4"),
+           !candidates.contains(trimmed) {
             candidates.append(trimmed)
         }
-        for fallback in ["mistral-large-latest", "mistral-medium-latest"] where !candidates.contains(fallback) {
-            candidates.append(fallback)
+        if !candidates.contains("mistral-large-latest") {
+            candidates.append("mistral-large-latest")
         }
         return candidates
     }
@@ -370,7 +374,7 @@ struct MistralClient {
         let payload: [String: Any] = [
             "model": modelName,
             "temperature": 0.0,
-            "max_tokens": 900,
+            "max_tokens": 550,
             "messages": [
                 [
                     "role": "user",
@@ -381,7 +385,7 @@ struct MistralClient {
 
         var request = URLRequest(url: URL(string: "https://api.mistral.ai/v1/chat/completions")!)
         request.httpMethod = "POST"
-        request.timeoutInterval = 45
+        request.timeoutInterval = 24
         request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try JSONSerialization.data(withJSONObject: payload)

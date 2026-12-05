@@ -97,7 +97,15 @@ enum OCRService {
             let visionClient = APIMode.client(apiKey: apiKey, model: visionModel)
             let shouldRunVision = analyzeHandwriting && !document.pages.isEmpty
 
-            // 1. Exécute d'abord Mistral OCR (PDF complet, ~2 s) afin de disposer du texte exact
+            // 1. Prépare les images Vision & zooms marge en tâche de fond PENDANT l'appel Mistral OCR
+            // (0 ms d'attente CPU supplémentaire quand l'OCR revient — #80).
+            let visionPrepTask: Task<[(fullJPEG: Data, leftMarginJPEG: Data?)], Never>? = shouldRunVision
+                ? Task.detached(priority: .userInitiated) {
+                    DocumentPackager.visionPageInputs(from: document)
+                }
+                : nil
+
+            // Exécute Mistral OCR (PDF compact 1650 px, ~2–3 s) afin de disposer du texte exact
             // de chaque page pour ancrer la passe Vision et éviter toute hallucination d'auteur ou de mot.
             let ocrResult: Result<String, Error>
             do {
@@ -107,12 +115,12 @@ enum OCRService {
                 ocrResult = .failure(error)
             }
 
-            // 2. Exécute ensuite le déchiffrage Vision page par page EN PARALLÈLE, en injectant
-            // le brouillon OCR de chaque page comme ancre fiable.
+            // 2. Exécute ensuite le déchiffrage Vision rapide (`mistral-medium-latest`) page par page
+            // EN PARALLÈLE, ancré sur le brouillon OCR exact de chaque page.
             let visionOut: (text: String, warning: String?)
-            if shouldRunVision {
+            if shouldRunVision, let visionPrepTask {
                 await onProgress?("Déchiffrage des annotations du professeur (\(pageLabel))…")
-                let inputs = DocumentPackager.visionPageInputs(from: document)
+                let inputs = await visionPrepTask.value
                 let pageDrafts: [String]
                 switch ocrResult {
                 case .success(let cleanedText):

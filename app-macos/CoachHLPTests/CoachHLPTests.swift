@@ -1487,18 +1487,19 @@ final class CoachHLPTests: XCTestCase {
 
         let fullH = pixelHeight(of: inputs[0].fullJPEG)
         let marginH = pixelHeight(of: inputs[0].leftMarginJPEG ?? Data())
-        XCTAssertEqual(fullH, 1900, "La page entière Vision doit être à 1900 px")
-        XCTAssertEqual(marginH, 2200, "Le zoom marge gauche doit être découpé directement depuis la page 2200 px sans double réduction")
+        XCTAssertEqual(fullH, 1500, "La page entière Vision doit être optimisée à 1500 px (#80)")
+        XCTAssertEqual(marginH, 1650, "Le zoom marge gauche doit être découpé depuis la pleine résolution puis plafonné à 1650 px (#80)")
+        XCTAssertEqual(doc.pages[0].height, 2200, "La page source conservée dans PackagedDocument reste à 2200 px")
     }
 
     func testVisionModelCandidatesRespecteLeModelePrincipalEtTemperatureEstCalibree() {
         XCTAssertEqual(
             MistralClient.visionModelCandidates(preferred: "mistral-large-4-0"),
-            ["mistral-large-4-0", "mistral-large-latest", "mistral-medium-latest"]
+            ["mistral-medium-latest", "mistral-large-latest"]
         )
         XCTAssertEqual(
             MistralClient.visionModelCandidates(preferred: "magistral-medium-latest"),
-            ["mistral-large-latest", "mistral-medium-latest"]
+            ["mistral-medium-latest", "mistral-large-latest"]
         )
 
         let homeworkTurn = [ChatMessage(role: .user, text: "Analyse ce devoir\n\n[Pièce jointe : Devoir corrigé — texte extrait :\nTexte]")]
@@ -1667,6 +1668,17 @@ final class StoreTests: XCTestCase {
         XCTAssertEqual(wavDecoder.detectedEncoding, .float32LE)
         XCTAssertEqual(wavSamples.count, 1)
         XCTAssertEqual(wavSamples[0], 0.25, accuracy: 0.0001)
+
+        // Un silence initial Float32 contenant un échantillon subnormal ne doit JAMAIS basculer en int16LE (#81).
+        let subnormalSamples: [Float] = [0.0, Float.leastNonzeroMagnitude, 0.0, Float.leastNonzeroMagnitude]
+        var subRaw = Data()
+        for f in subnormalSamples {
+            var le = f.bitPattern.littleEndian
+            withUnsafeBytes(of: &le) { subRaw.append(contentsOf: $0) }
+        }
+        var subDecoder = VoxtralPCMDecoder()
+        _ = subDecoder.decode(subRaw)
+        XCTAssertEqual(subDecoder.detectedEncoding, .float32LE, "un silence initial subnormal ne doit pas corrompre le segment en int16LE")
     }
 
     func testHistoriqueConversationsArchiveRouvreFiltreEtExporte() {

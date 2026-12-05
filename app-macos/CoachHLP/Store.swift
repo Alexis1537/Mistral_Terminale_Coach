@@ -1049,12 +1049,14 @@ final class AppStore {
         }
 
         let key = APIMode.override != nil ? nil : KeychainHelper.load()
+        // Brouillon personnel de Claudia (sans annotations de professeur) : Mistral OCR lit directement
+        // son écriture manuscrite en ~2–3 s sans lancer la passe Vision « marges du prof » (#80).
         let ocrResult = await OCRService.extractDocument(
             packaged,
             mode: settings.ocr,
             apiKey: key,
             visionModel: settings.model,
-            analyzeHandwriting: true
+            analyzeHandwriting: false
         ) { step in
             await MainActor.run { self.atelierStatusMessage = step }
         }
