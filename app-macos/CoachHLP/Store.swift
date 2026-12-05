@@ -149,6 +149,7 @@ final class AppStore {
             } else {
                 let now = Date()
                 let migrated = ConversationThread(
+                    subject: settings.activeSubject,
                     title: ConversationThread.makeTitle(from: chat, fallbackDate: now),
                     createdAt: now,
                     updatedAt: now,
@@ -157,6 +158,19 @@ final class AppStore {
                 conversations.insert(migrated, at: 0)
                 activeConversationID = migrated.id
                 save("conversations", conversations)
+            }
+        }
+        // Si le fil chargé appartient à l'autre matière (ex. migration depuis une version antérieure),
+        // aligne immédiatement le fil actif sur la matière sélectionnée (#88).
+        if let activeID = activeConversationID,
+           let thread = conversations.first(where: { $0.id == activeID }),
+           thread.subject != settings.activeSubject {
+            if let matching = conversations.first(where: { $0.subject == settings.activeSubject }) {
+                activeConversationID = matching.id
+                chat = matching.messages
+            } else {
+                activeConversationID = nil
+                chat = []
             }
         }
         #if DEBUG
@@ -261,13 +275,30 @@ final class AppStore {
         activeToast = nil
     }
 
-    /// Bascule entre Mode HLP (spécialité, coeff. 16) et Mode Philo (tronc commun, coeff. 8) (#72, #73).
-    /// Chaque matière conserve ses propres notes, son observation, ses échanges récents et son atelier actif.
+    /// Bascule entre Mode HLP (spécialité, coeff. 16) et Mode Philo (tronc commun, coeff. 8) (#72, #73, #88).
+    /// Chaque matière conserve ses propres notes, son observation, son fil de discussion actif et son atelier :
+    /// un échange HLP ne peut donc jamais fuiter dans l'historique envoyé au Coach en Mode Philo (et inversement).
     @MainActor
     func switchSubject(to newSubject: BacSubject) {
         guard settings.activeSubject != newSubject else { return }
+        speech.stop()
+        if !chat.isEmpty {
+            syncActiveConversation()
+        }
         settings.activeSubject = newSubject
         saveSettings()
+
+        if let latestForSubject = conversations.first(where: { $0.subject == newSubject }) {
+            activeConversationID = latestForSubject.id
+            chat = latestForSubject.messages
+        } else {
+            activeConversationID = nil
+            chat = []
+        }
+        chatError = ""
+        lastPromptForCopy = ""
+        save("chat", chat)
+
         showToast(
             "\(newSubject.modeLabel) activé",
             subtitle: "\(newSubject.fullTitle) (coeff. \(newSubject.coefficient))",
@@ -360,12 +391,16 @@ final class AppStore {
         save("chat", chat)
     }
 
-    /// Rouvre une conversation passée depuis l'historique.
+    /// Rouvre une conversation passée depuis l'historique en alignant la matière active sur celle du fil.
     func openConversation(_ id: UUID) {
         guard let thread = conversations.first(where: { $0.id == id }) else { return }
         speech.stop()
         if !chat.isEmpty, activeConversationID != id {
             syncActiveConversation()
+        }
+        if settings.activeSubject != thread.subject {
+            settings.activeSubject = thread.subject
+            saveSettings()
         }
         activeConversationID = thread.id
         chat = thread.messages
@@ -556,6 +591,16 @@ final class AppStore {
             bridgeTitle = "Pourquoi ta copie n'est pas encore à 15/20"
         }
 
+        let prepabacInstruction: String
+        let atelierTagInstruction: String
+        if settings.activeSubject == .philo {
+            prepabacInstruction = "suivi d'une courte puce dédiée indiquant les pages exactes du **Prépabac Philosophie Terminale (Hatier)** recommandées (fiches numérotées exactes entre Fiche 1 et Fiche 51 + Mémo visuel + fiche de La Liste des Méthodes Philo, JAMAIS de fiches HLP ni de confusion entre numéro de chapitre Ch. 1–17 et numéro de fiche)."
+            atelierTagInstruction = "Si un entraînement guidé est pertinent, la balise `[ATELIER:competence|Notion]` avec l'une des **17 notions officielles de Philosophie** (ex. `La vérité`, `La liberté`, `La conscience`, jamais un thème HLP)."
+        } else {
+            prepabacInstruction = "suivi d'une courte puce dédiée indiquant les pages exactes du **Prépabac HLP Terminale (Hatier)** recommandées (fiches numérotées précises entre Fiche 1 et Fiche 34 + Mémo visuel + Fiche 35 ou 36, jamais une plage vague)."
+            atelierTagInstruction = "Si un entraînement guidé est pertinent, la balise `[ATELIER:competence|Theme]` avec l'un des **6 thèmes officiels d'HLP**."
+        }
+
         let coachingGuide = """
         \(displayHeader)
 
@@ -576,10 +621,10 @@ final class AppStore {
             - Termine cette section par un court encadré bonus distinct :
               `> Bonus 16–19/20 :` 1 à 2 phrases expliquant ce que font concrètement les copies d'excellence sur ce type de sujet.
           - `### Priorité n° 1 pour atteindre 15/20`
-            1 axe majeur concret et actionnable (avec une formule de méthode en **gras**, sans jamais rédiger à sa place ni pinailler sur l'orthographe/grammaire), suivi d'une courte puce dédiée indiquant les pages exactes du Prépabac recommandées (fiches numérotées précises + Mémo visuel + fiche Méthode, jamais une plage vague).
+            1 axe majeur concret et actionnable (avec une formule de méthode en **gras**, sans jamais rédiger à sa place ni pinailler sur l'orthographe/grammaire), \(prepabacInstruction)
         - Termine STRICTEMENT dans cet ordre, sans AUCUN paragraphe supplémentaire après la question :
           1. La question exacte : « Souhaites-tu que j’aille plus dans le détail ? »
-          2. Si un entraînement guidé est pertinent, la balise `[ATELIER:competence|Theme]`
+          2. \(atelierTagInstruction)
           3. Le bloc `[CHOIX]` de 3 cartes cliquables :
              - A | Décrypter en détail chaque annotation du professeur
              - B | Travailler le fond, la progression et les transitions sur cette copie

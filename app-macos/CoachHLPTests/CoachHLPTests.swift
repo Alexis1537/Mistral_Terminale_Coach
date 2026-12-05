@@ -2493,6 +2493,29 @@ final class StoreTests: XCTestCase {
         XCTAssertEqual(store.activeAtelier?.subject, .hlp)
         XCTAssertEqual(store.activeAtelier?.draftText, "Brouillon HLP en cours")
 
+        // Isolation stricte du fil de discussion actif lors de la bascule Mode HLP ↔ Mode Philo (#88)
+        store.chat = [
+            ChatMessage(role: .user, text: "Analyse mon devoir HLP"),
+            ChatMessage(role: .assistant, text: "Prépabac HLP : Fiche 1 (dès p. 10), Fiche 36 (p. 190).")
+        ]
+        store.saveChat()
+        XCTAssertEqual(store.chat.count, 2)
+
+        store.switchSubject(to: .philo)
+        XCTAssertTrue(store.chat.isEmpty, "Basculer en Mode Philo ne doit JAMAIS conserver un fil HLP actif dans le chat")
+
+        // Même si le modèle émettait par erreur un thème HLP dans [ATELIER:...], Mode Philo reste strictement en Philo (#88)
+        let parsedPhilo = separerCorpsEtAtelier(
+            "Conseil Philo\n[ATELIER:problematisation|Éducation, transmission et émancipation]",
+            defaultSubject: .philo
+        )
+        XCTAssertEqual(parsedPhilo.suggestion?.subject, .philo)
+
+        // Retour en Mode HLP : le fil HLP sauvegardé est restauré sans perte
+        store.switchSubject(to: .hlp)
+        XCTAssertEqual(store.chat.count, 2)
+        XCTAssertTrue(store.chat.last?.text.contains("Fiche 36") == true)
+
         // Persistance complète après relance
         let reloaded = AppStore(defaults: suite)
         XCTAssertEqual(reloaded.schoolAverage(for: .hlp) ?? -1, 11.0, accuracy: 0.001)

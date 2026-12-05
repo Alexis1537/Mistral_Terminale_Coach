@@ -191,16 +191,12 @@ private func parseSubjectAndChapter(_ raw: String, defaultSubject: BacSubject) -
     }
     let lower = trimmed.lowercased()
 
-    // Correspondance exacte avec l'une des 17 notions Philo Tronc commun
-    if let philoExact = PrepabacPhiloIndex.chapters.first(where: { $0.theme.lowercased() == lower || $0.titreLivre.lowercased() == lower }) {
-        return (.philo, philoExact)
-    }
-    // Correspondance exacte avec l'un des 6 thèmes HLP
-    if let hlpExact = PrepabacIndex.chapters.first(where: { $0.theme.lowercased() == lower || $0.titreLivre.lowercased() == lower }) {
-        return (.hlp, hlpExact)
-    }
-
+    // Respecte strictement la matière active (#88) : en Mode Philo, ne bascule JAMAIS sur un chapitre HLP
+    // (et en Mode HLP, ne bascule jamais sur une notion Philo).
     let targetChapters = defaultSubject == .philo ? PrepabacPhiloIndex.chapters : PrepabacIndex.chapters
+    if let exact = targetChapters.first(where: { $0.theme.lowercased() == lower || $0.titreLivre.lowercased() == lower }) {
+        return (defaultSubject, exact)
+    }
     for ch in targetChapters {
         if lower.contains("ch. \(ch.numero)") || lower.contains("chapitre \(ch.numero)") || lower == "\(ch.numero)" {
             return (defaultSubject, ch)
