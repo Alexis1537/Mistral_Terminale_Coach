@@ -238,3 +238,20 @@ Shipped on **`main`** (`e83c9c6`), Developer ID signed, Apple-notarized (`Accept
 - **2-column Prépabac fiche grid (`AtelierStudioView.swift`, `#76`).** Replaced the clipped horizontal pill strip with a 2-column `LazyVGrid` displaying all recommended fiches and exact multi-page ranges (`p. 42–43 · 2 pages`, etc.) cleanly without mid-word clipping, and made Steps 2–4 column widths strictly proportional to available pane width.
 - **Clean Step 1 brief (`AtelierEngine.swift`, `AnnalesBank.swift`, `#76`).** Added `AtelierSession.cleanStep1Brief` and stripped markdown/OCR margin tags (`stripMarkdownForPlainText`) when anchoring homework records so neither new nor legacy persisted ateliers display raw backticks, `**`, or `[Page 1 — marge gauche]` snippets.
 - **Automated Verification (`v1.3.4`).** `python3 scripts/check_static.py` (`RESULTAT: OK`, 37 Swift files, 0 secrets); `xcodebuild test` (`CoachHLPTests` on macOS): **123 executed, 1 skipped, 0 failures (`** TEST SUCCEEDED **`)**.
+
+## Update, 5 December 2026 — `v1.3.5` (build 25): Single-Column One-Action Atelier & Explicit Why/Outcome Goal (`#77`)
+
+Shipped on **`main`** (`e4b4729`), Developer ID signed, Apple-notarized (`Accepted`, id `ce866b05-a975-49a3-83ba-9fcfe2834540`), stapled, Gatekeeper-verified (`Notarized Developer ID`), and published with an EdDSA-signed Sparkle `appcast.xml` at `https://github.com/Alexis1537/Mistral_Terminale_Coach/releases/tag/v1.3.5`. Claudia's branch (`vibe/hlp-coach-47a097` / PR `#1`) remains untouched.
+
+- **Explicit exercise purpose on Step 1 (`AtelierEngine.swift`, `AtelierStudioView.swift`, `#77`).** Step 1 now clearly displays **Pourquoi cet atelier ?** (*because X*, grounded in her last homework/atelier or target skill) and **À la fin de ces 45 minutes, tu sauras :** (*by the end you will be able to do Y*, tailored to each HLP/Philo skill), followed by the large Bac question, a discreet collapsible Prépabac drawer (collapsed by default until needed), and one clear `Commencer avec le Coach →` button.
+- **Single-column, one-action-per-screen flow across Steps 2–4 (`AtelierStudioView.swift`, `#77`).** Eliminated the competing split-screen form + chat layout:
+  - Step 2 (*Réfléchir*): single centered Coach card (input + mic directly below the Coach's question, zero empty white void), topped by a clean 3-pill progress strip (`1. Problématique` · `2. Mes axes` · `3. Mes exemples`) that turns green as Claudia answers, with Prépabac takeaways tucked into a popover button.
+  - Step 3 (*Rédiger*): centered full-height writing sheet (`Écrire ici` / `J'écris sur papier`) with a collapsible 3-line plan bar at top and a quiet `Je bloque — un indice ?` button at bottom-left.
+  - Step 4 (*Corriger*): single vertical flow (score `/20`, strengths & priority, Coach analysis & Prépabac comparison, compact optional 2-min micro-exercise box, and `Terminer l'atelier` closure).
+- **Short, natural Coach questions (`AtelierEngine.swift`, `#77`).** Tightened Step 2 & Prépabac opening prompts to 1–2 plain-French sentences and explicitly barred referencing the exam's companion text author during autonomous *Essai* / *Dissertation* / *Plan* exercises.
+- **Automated Verification (`v1.3.5`).** `python3 scripts/check_static.py` (`RESULTAT: OK`, 37 Swift files, 0 secrets); `xcodebuild test` (`CoachHLPTests` on macOS): **123 executed, 1 skipped, 0 failures (`** TEST SUCCEEDED **`)**.
+
+### Resume Here Next
+
+- Update via **Réglages → Vérifier les mises à jour** (Sparkle `v1.3.5`, build 25) and walk through the simplified single-column Atelier end-to-end.
+- Remaining open GitHub issues: `#2` (Epic) and `#16` (SwiftData migration).
