@@ -340,7 +340,23 @@ Shipped on **`main`** (`da5f316`), Developer ID signed, Apple-notarized (`Accept
   - Reinforced `VOCAL_STYLE_PROMPT` and `Store.sendHomework` for 100% pure natural French without emojis or English tech acronyms (`OCR`, `PDF`, `feedback`, `prompt`), and upgraded `SpeechText.nettoyerPourLaVoix` to strip all emojis/pictographs, convert `l'OCR`/`OCR`/`PDF`/`feedback`/`prompt`/`checklist` into spoken French, and format grade ranges (`16-19/20` → `16 à 19 sur 20`).
 - **Automated Verification (`v1.3.12`).** `python3 scripts/check_static.py` (`RESULTAT: OK`, 37 Swift files, 119 UUIDs, 0 secrets); `xcodebuild test` (`CoachHLPTests` on macOS): **131 executed, 1 skipped, 0 failures (`** TEST SUCCEEDED **`)**.
 
+## Update, 5 December 2026 — `v1.0.1` (build 33): Version Re-Baseline, Editorial Coach Layout, Order-Independent Grade Reader, Mode Philo Isolation & Clean Voxtral TTS (`#88`)
+
+Re-baselined marketing versioning cleanly from rapid dev iterations (`v1.0.1`–`v1.3.12`) to **`v1.0.1`** while incrementing `CFBundleVersion` monotonically (**build `33` > `32`**) so Sparkle 2 auto-updates existing Macs seamlessly without reinstalling. Old dev releases/tags (`v1.0.1`–`v1.3.12`) were cleaned up on GitHub Releases so `v1.0.1` (build 33) is the clean baseline release. Claudia's branch (`vibe/hlp-coach-47a097` / PR `#1`) remains untouched.
+
+- **Editorial Coach UI layout (`MarkdownMessageView.swift`, `Store.swift`, `Models.swift`, `#88`).**
+  - Replaced dense plain-text walls with color-coded section pills (`Ce qui fonctionne déjà bien`, `Annotations clés`, `Pourquoi tu as eu X/20 plutôt que 15/20`, `Priorité n° 1`), bullet lists, section dividers, a coral factual-error alert callout card, and a gold `16–19/20` excellence bonus card.
+- **Order-independent full top-third grade detection (`DocumentPackager.swift`, `OCRService.swift`, `MistralAPI.swift`, `#88`).**
+  - Each page (up to 4 pages) receives 5 dedicated Vision crops: 3 overlapping high-magnification tiles across `0–22%` height (left, center, right), 1 overlapping `16–35%` lower top-third band, and 1 full-page context view — eliminating photo-order blind spots and top-left assumptions.
+  - Raised `mistral-large-4-0` Vision `max_tokens` to `12000` (eliminating mid-thought reasoning truncation / empty replies), removed the fallback downgrade to Large 3, added early cancellation on `high`-confidence readings, and prevented the general margin reader from guessing bare-digit grades.
+- **Strict Mode HLP ↔ Mode Philo isolation & exact Prépabac Philosophie guidance (`Store.swift`, `SpeechText.swift`, `Models.swift`, `PhiloCatalog.swift`, `#88`).**
+  - `switchSubject(to:)`, `openConversation(_:)`, and app launch now isolate active chat threads per subject so HLP turns never leak into Mode Philo.
+  - `SYS_PROMPT_PHILO` explicitly lists `Mémo / Fiches 1–51 / Sujets / Corrigés` for all 17 chapters (eliminating chapter-vs-fiche confusion), `PrepabacPhiloIndex.contextForCoachMessage` injects the top 2 matching chapters with exact Fiche titles/pages, `sendHomework` locks the active subject's Prépabac book, and `parseSubjectAndChapter` never flips a Mode Philo Atelier card to HLP.
+- **Full TTS text-scrubbing audit (`SpeechText.swift`, `#88`).**
+  - Stripped Markdown blockquote prefixes (`> `, `> - `) before headings/bullets, moved `16–19/20` and decimal-grade expansion before em/en-dash cleanup, expanded year/fiche ranges (`1751-1772` → `1751 à 1772`), dropped horizontal rules (`---`), and scrubbed `&`, `~`, `_`, `(?)`, `[`, `]`, `<`, `>`, `#`, and nested guillemets.
+- **Automated Verification (`v1.0.1`, build 33).** `python3 scripts/gen_pbxproj.py` + `python3 scripts/check_static.py` (`RESULTAT: OK`, 37 Swift files, 119 UUIDs, 0 secrets); `xcodebuild test` (`CoachHLPTests` on macOS): **132 executed, 1 skipped, 0 failures (`** TEST SUCCEEDED **`)**.
+
 ### Resume Here Next
 
-- Update via **Réglages → Vérifier les mises à jour** (Sparkle `v1.3.12`, build 32) and re-test importing a marked HLP or Philosophie copy to verify automatic Large 4 grade detection (~2–4 s), factual error flagging, and pure French Voxtral speech.
+- Update via **Réglages → Vérifier les mises à jour** (Sparkle `v1.0.1`, build 33 — auto-updates smoothly from `v1.3.12` build 32).
 - Remaining open GitHub issues: `#2` (Epic) and `#16` (SwiftData migration).
