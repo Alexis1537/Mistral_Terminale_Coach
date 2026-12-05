@@ -211,9 +211,9 @@ Shipped on **`main`** (`58d7945`), Developer ID signed, Apple-notarized (`Accept
 - Update the second Mac via **Réglages → Vérifier les mises à jour** (or `CoachHLP-1.3.2.zip`) and re-run the same marked homework analysis on a clean profile to confirm consistent high-quality output across machines.
 - Remaining open GitHub issues: `#2` (Epic), `#16` (SwiftData migration), and `#75` (Atelier redesign below — ready for live review & notarized `v1.3.3` release).
 
-## Update, 5 December 2026 — Coach-Led Full-Page Atelier Redesign & Multi-Page Prépabac Ranges (`#75`)
+## Update, 5 December 2026 — `v1.3.3` (build 23): Coach-Led Full-Page Atelier Redesign & Multi-Page Prépabac Ranges (`#75`)
 
-Committed on **`main`** (pending live review & notarized `v1.3.3` release). Claudia's branch (`vibe/hlp-coach-47a097` / PR `#1`) remains untouched.
+Shipped on **`main`** (`a0ba450`), Developer ID signed, Apple-notarized (`Accepted`, id `1bf03b63-4422-4c86-ba15-adca58cc59d0`), stapled, Gatekeeper-verified (`Notarized Developer ID`), and published with an EdDSA-signed Sparkle `appcast.xml` at `https://github.com/Alexis1537/Mistral_Terminale_Coach/releases/tag/v1.3.3`. Claudia's branch (`vibe/hlp-coach-47a097` / PR `#1`) remains untouched.
 
 - **Uncluttered full-page Atelier Studio (`HomeBentoView.swift`, `AtelierStudioView.swift`, `#75`).** Promoted expanded `.session` to a dedicated full-window studio (mirroring `CoachView`) with zero surrounding dashboard widgets, a slim top bar (`← Accueil`, 4-step stepper `1. Préparer → 2. Réfléchir → 3. Rédiger → 4. Corriger & progresser`, subtle pacing chrono pill, and discreet `⋯` overflow menu for subject/format/free-session options), plus a clean full-page *Séance libre* view.
 - **Coach-led step-by-step workflow (`AtelierEngine.swift`, `Store.swift`, `AtelierStudioView.swift`, `#75`).**
@@ -227,5 +227,5 @@ Committed on **`main`** (pending live review & notarized `v1.3.3` release). Clau
 
 ### Resume Here Next
 
-- Visually test the new full-page Atelier in Xcode/Debug on macOS, then push `main`, ship notarized `v1.3.3` via `scripts/release_macos.sh`, and close `#75`.
-- Remaining open GitHub issues: `#2` (Epic), `#16` (SwiftData migration), `#75`.
+- Update via **Réglages → Vérifier les mises à jour** (Sparkle `v1.3.3`, build 23) and walk through a live 4-step Atelier with multi-page Prépabac photos to verify pacing, voice rail, and auto-filled prep notes.
+- Remaining open GitHub issues: `#2` (Epic) and `#16` (SwiftData migration).
