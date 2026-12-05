@@ -227,5 +227,14 @@ Shipped on **`main`** (`a0ba450`), Developer ID signed, Apple-notarized (`Accept
 
 ### Resume Here Next
 
-- Update via **Réglages → Vérifier les mises à jour** (Sparkle `v1.3.3`, build 23) and walk through a live 4-step Atelier with multi-page Prépabac photos to verify pacing, voice rail, and auto-filled prep notes.
+- Update via **Réglages → Vérifier les mises à jour** (Sparkle `v1.3.4`, build 24) and walk through a live 4-step Atelier to confirm zero cutoffs and clean Step 1 brief.
 - Remaining open GitHub issues: `#2` (Epic) and `#16` (SwiftData migration).
+
+## Update, 5 December 2026 — `v1.3.4` (build 24): Atelier UI Cutoff & Brief Sanitization Fixes (`#76`)
+
+Shipped on **`main`** (`e83c9c6`), Developer ID signed, Apple-notarized (`Accepted`, id `76119dbd-fca2-4b6f-99fd-2a4cf517bd10`), stapled, Gatekeeper-verified (`Notarized Developer ID`), and published with an EdDSA-signed Sparkle `appcast.xml` at `https://github.com/Alexis1537/Mistral_Terminale_Coach/releases/tag/v1.3.4`.
+
+- **Zero top-bar cutoff (`AtelierStudioView.swift`, `AtelierEngine.swift`, `#76`).** Shortened Step 4 pill to `Corriger`, tightened horizontal spacing, and locked layout priorities so the 4-step stepper, chrono pill, and `⋯` overflow menu stay fully visible even with the sidebar open at minimum window width.
+- **2-column Prépabac fiche grid (`AtelierStudioView.swift`, `#76`).** Replaced the clipped horizontal pill strip with a 2-column `LazyVGrid` displaying all recommended fiches and exact multi-page ranges (`p. 42–43 · 2 pages`, etc.) cleanly without mid-word clipping, and made Steps 2–4 column widths strictly proportional to available pane width.
+- **Clean Step 1 brief (`AtelierEngine.swift`, `AnnalesBank.swift`, `#76`).** Added `AtelierSession.cleanStep1Brief` and stripped markdown/OCR margin tags (`stripMarkdownForPlainText`) when anchoring homework records so neither new nor legacy persisted ateliers display raw backticks, `**`, or `[Page 1 — marge gauche]` snippets.
+- **Automated Verification (`v1.3.4`).** `python3 scripts/check_static.py` (`RESULTAT: OK`, 37 Swift files, 0 secrets); `xcodebuild test` (`CoachHLPTests` on macOS): **123 executed, 1 skipped, 0 failures (`** TEST SUCCEEDED **`)**.
