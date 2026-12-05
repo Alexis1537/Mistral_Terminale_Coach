@@ -228,37 +228,46 @@ enum DocumentPackager {
         return encodeJPEG(outCG, quality: 0.84)
     }
 
-    /// Extrait jusqu'à 3 zooms couleur en pleine résolution native (depuis la page 2200 px) couvrant
-    /// sans angle mort toutes les zones où un professeur français inscrit la note manuscrite (/20) :
-    /// 1. Haut-gauche Page 1 (0–54 % × 0–34 %) : case « Note » standard des copies doubles Seyès ;
-    /// 2. Haut-droit Page 1 (46–100 % × 0–34 %) : professeurs notant dans le coin supérieur droit ;
-    /// 3. Bas de la dernière page (0–100 % × 66–100 %) : appréciation finale + note de conclusion (#84).
+    /// Extrait jusqu'à 4 vues haute netteté couvrant 100 % des pixels de la Page 1 et de la Dernière page
+    /// (zéro angle mort même si la note est écrite au milieu de la marge, en haut ou juste sous la conclusion
+    /// à mi-page de la dernière feuille — #84 / #88) :
+    /// 1. Page 1 entière (1600 px couleur) ;
+    /// 2. Zoom natif coin haut-gauche Page 1 (0–54 % × 0–34 %) ;
+    /// 3. Zoom natif coin haut-droit Page 1 (46–100 % × 0–34 %) ;
+    /// 4. Dernière page entière (1600 px couleur, si le devoir compte >= 2 pages).
     static func gradeBoxCrops(from document: PackagedDocument) -> [(label: String, jpeg: Data)] {
         guard let firstPage = document.pages.first else { return [] }
         var crops: [(label: String, jpeg: Data)] = []
 
+        if let fullFirst = colorEnhancedCrop(
+            from: firstPage.jpegData,
+            xRatio: 0.0, yRatio: 0.0, wRatio: 1.0, hRatio: 1.0,
+            maxLongEdge: 1600, quality: 0.82
+        ) {
+            crops.append((label: "Page 1 — page entière", jpeg: fullFirst))
+        }
         if let topLeft = colorEnhancedCrop(
             from: firstPage.jpegData,
             xRatio: 0.0, yRatio: 0.0, wRatio: 0.54, hRatio: 0.34,
             maxLongEdge: nil, quality: 0.86
         ) {
-            crops.append((label: "Page 1 — coin haut-gauche", jpeg: topLeft))
+            crops.append((label: "Page 1 — zoom coin haut-gauche", jpeg: topLeft))
         }
         if let topRight = colorEnhancedCrop(
             from: firstPage.jpegData,
             xRatio: 0.46, yRatio: 0.0, wRatio: 0.54, hRatio: 0.34,
             maxLongEdge: nil, quality: 0.86
         ) {
-            crops.append((label: "Page 1 — coin haut-droit", jpeg: topRight))
+            crops.append((label: "Page 1 — zoom coin haut-droit", jpeg: topRight))
         }
-        if let lastPage = document.pages.last {
+        if document.pages.count >= 2, let lastPage = document.pages.last {
             let lastNum = document.pages.count
-            if let bottom = colorEnhancedCrop(
+            if let fullLast = colorEnhancedCrop(
                 from: lastPage.jpegData,
-                xRatio: 0.0, yRatio: 0.66, wRatio: 1.0, hRatio: 0.34,
-                maxLongEdge: 1400, quality: 0.84
+                xRatio: 0.0, yRatio: 0.0, wRatio: 1.0, hRatio: 1.0,
+                maxLongEdge: 1600, quality: 0.82
             ) {
-                crops.append((label: "Page \(lastNum) — bas de page (fin de copie)", jpeg: bottom))
+                crops.append((label: "Page \(lastNum) — dernière page entière (fin de copie & conclusion)", jpeg: fullLast))
             }
         }
         return crops

@@ -282,6 +282,15 @@ enum MarkdownBlockParser {
                 continue
             }
 
+            // Titre en gras seul sur sa ligne (**Ce qui fonctionne déjà bien**) ou titre de section
+            // reconnu du Coach même sans `#` ni ligne vide (évite tout mur de texte plat — #88).
+            if let promotedHeading = detectStandaloneSectionHeading(trimmed) {
+                flushAll()
+                blocks.append(.heading(id: nextID, level: 3, text: promotedHeading))
+                nextID += 1
+                continue
+            }
+
             // Citation > ...
             if trimmed.hasPrefix(">") {
                 flushParagraph()
@@ -315,15 +324,130 @@ enum MarkdownBlockParser {
                 continue
             }
 
-            // Paragraphe normal
+            // Alerte erreurs factuelles ou encadré Bonus 16–19/20 : détaché en callout visuel distinct (#88).
+            if isStandaloneCalloutLine(trimmed) {
+                flushAll()
+                let pieces = splitInlineBonusSentence(trimmed)
+                for piece in pieces {
+                    if isStandaloneCalloutLine(piece) {
+                        blocks.append(.blockquote(id: nextID, text: piece))
+                    } else {
+                        blocks.append(.paragraph(id: nextID, text: piece))
+                    }
+                    nextID += 1
+                }
+                continue
+            }
+
+            // Question finale « Souhaites-tu que j’aille plus dans le détail ? » : toujours sur son propre bloc.
+            if isClosingFollowUpLine(trimmed) {
+                flushAll()
+                blocks.append(.paragraph(id: nextID, text: trimmed))
+                nextID += 1
+                continue
+            }
+
+            // Paragraphe normal (sépare aussi un éventuel « Et pour dépasser 15/20… » collé en fin de bloc).
             flushBullets()
             flushNumbered()
             flushQuote()
-            paragraphBuffer.append(trimmed)
+            let pieces = splitInlineBonusSentence(trimmed)
+            if pieces.count > 1 {
+                paragraphBuffer.append(pieces[0])
+                flushParagraph()
+                for bonus in pieces.dropFirst() {
+                    blocks.append(.blockquote(id: nextID, text: bonus))
+                    nextID += 1
+                }
+            } else {
+                paragraphBuffer.append(trimmed)
+            }
         }
 
         flushAll()
         return blocks
+    }
+
+    /// Détecte un titre de section écrit en gras seul (`**Titre**`) ou en titre connu du Coach
+    /// même si le modèle a omis `#` (empêche la fusion en un mur de texte plat — #88).
+    private static func detectStandaloneSectionHeading(_ trimmed: String) -> String? {
+        guard trimmed.count >= 4, trimmed.count <= 130 else { return nil }
+        // 1. Ligne entièrement entourée de **...** (hors phrase complète longue terminée par un point)
+        if trimmed.hasPrefix("**"), trimmed.hasSuffix("**"), trimmed.count > 4 {
+            let inner = String(trimmed.dropFirst(2).dropLast(2)).trimmingCharacters(in: .whitespaces)
+            if !inner.contains("**"), !inner.hasSuffix("."), inner.count <= 95 {
+                let lowerInner = inner.lowercased()
+                if !lowerInner.hasPrefix("attention") && !lowerInner.hasPrefix("bonus") {
+                    return inner
+                }
+            }
+        }
+        // 2. Titre de section canonique du Coach sans `#` ni `**`
+        let plain = trimmed
+            .replacingOccurrences(of: #"^(?:\d+[.)]\s*)"#, with: "", options: .regularExpression)
+            .replacingOccurrences(of: #"(\*\*|__)"#, with: "", options: .regularExpression)
+            .trimmingCharacters(in: .whitespaces)
+        guard !plain.hasSuffix("."), !plain.hasSuffix("!") else { return nil }
+        let lower = plain.lowercased()
+        let knownPrefixes = [
+            "ce qui fonctionne",
+            "points forts",
+            "annotations clés",
+            "annotations cles",
+            "remarques clés",
+            "pourquoi ta copie",
+            "pourquoi tu as eu",
+            "ce qui sépare",
+            "priorité n°",
+            "priorite n°",
+            "priorité 1",
+            "priorite 1",
+            "plan progressif",
+            "micro-exercice",
+            "en résumé"
+        ]
+        if knownPrefixes.contains(where: { lower.hasPrefix($0) }) {
+            return plain
+        }
+        return nil
+    }
+
+    private static func isStandaloneCalloutLine(_ trimmed: String) -> Bool {
+        let lower = trimmed
+            .replacingOccurrences(of: #"(\*\*|__)"#, with: "", options: .regularExpression)
+            .lowercased()
+        if lower.hasPrefix("attention") && (lower.contains("erreur") || lower.contains("factuel") || lower.contains("faute")) {
+            return true
+        }
+        if lower.hasPrefix("erreur factuelle") || lower.hasPrefix("erreurs factuelles") {
+            return true
+        }
+        if lower.hasPrefix("bonus 16") || lower.hasPrefix("et pour dépasser 15/20") || lower.hasPrefix("pour dépasser 15/20") || lower.hasPrefix("pour viser 16") {
+            return true
+        }
+        return false
+    }
+
+    private static func isClosingFollowUpLine(_ trimmed: String) -> Bool {
+        let lower = trimmed.lowercased()
+        return lower.hasPrefix("souhaites-tu que j") && lower.contains("détail")
+    }
+
+    /// Si un paragraphe contient « Et pour dépasser 15/20 » ou « Pour viser 16–19/20 » collé au milieu/à la fin,
+    /// le détache proprement pour l'afficher dans son encadré Bonus visuel (#88).
+    private static func splitInlineBonusSentence(_ text: String) -> [String] {
+        let pattern = #"(?<=[.!?])\s+((?:\*\*)?(?:Et\s+pour\s+d[ée]passer\s+15/20|Pour\s+d[ée]passer\s+15/20|Pour\s+viser\s+16[-–]19/20|Bonus\s+16[-–]19/20)[\s\S]+)$"#
+        guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]),
+              let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
+              let fullRange = Range(match.range, in: text),
+              let bonusRange = Range(match.range(at: 1), in: text) else {
+            return [text]
+        }
+        let before = String(text[..<fullRange.lowerBound])
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let bonus = String(text[bonusRange]).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !before.isEmpty, !bonus.isEmpty else { return [text] }
+        return [before, bonus]
     }
 
     /// Convertit un segment inline Markdown en `AttributedString` propre, sans jamais
@@ -348,32 +472,47 @@ struct MarkdownMessageView: View {
     let confort: Bool
     let isStreaming: Bool
 
-    private var bodySize: CGFloat { confort ? 19 : 16.5 }
+    private var bodySize: CGFloat { confort ? 18.5 : 15.5 }
+    private var lineGap: CGFloat { confort ? 6 : 4.5 }
 
     var body: some View {
         let blocks = MarkdownBlockParser.parse(text, isStreaming: isStreaming)
-        VStack(alignment: .leading, spacing: confort ? 12 : 9) {
-            ForEach(blocks) { block in
+        VStack(alignment: .leading, spacing: confort ? 14 : 11) {
+            ForEach(Array(blocks.enumerated()), id: \.element.id) { index, block in
                 switch block {
                 case .heading(_, let level, let title):
-                    sectionHeadingView(title: title, level: level)
+                    sectionHeadingView(title: title, level: level, isFirst: index == 0)
 
                 case .paragraph(_, let content):
-                    Text(MarkdownBlockParser.inlineAttributed(content))
-                        .font(confort ? confortFont : appBodyFont(size: bodySize))
-                        .foregroundColor(AppTheme.ink)
-                        .fixedSize(horizontal: false, vertical: true)
+                    if content.lowercased().hasPrefix("souhaites-tu que j") && content.lowercased().contains("détail") {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Divider()
+                                .overlay(AppTheme.line.opacity(0.8))
+                                .padding(.top, 4)
+                            Text(MarkdownBlockParser.inlineAttributed(content))
+                                .font(.system(size: bodySize - 0.5, weight: .semibold, design: .rounded))
+                                .foregroundColor(AppTheme.accentDark)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    } else {
+                        Text(MarkdownBlockParser.inlineAttributed(content))
+                            .font(confort ? confortFont : appBodyFont(size: bodySize))
+                            .lineSpacing(lineGap)
+                            .foregroundColor(AppTheme.ink)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
 
                 case .bulletList(_, let items):
-                    VStack(alignment: .leading, spacing: confort ? 8 : 6) {
+                    VStack(alignment: .leading, spacing: confort ? 10 : 8) {
                         ForEach(Array(items.enumerated()), id: \.offset) { _, item in
-                            HStack(alignment: .firstTextBaseline, spacing: 9) {
+                            HStack(alignment: .firstTextBaseline, spacing: 10) {
                                 Circle()
                                     .fill(AppTheme.accent)
                                     .frame(width: 6, height: 6)
                                     .offset(y: -2)
                                 Text(MarkdownBlockParser.inlineAttributed(item))
                                     .font(confort ? confortFont : appBodyFont(size: bodySize))
+                                    .lineSpacing(lineGap)
                                     .foregroundColor(AppTheme.ink)
                                     .fixedSize(horizontal: false, vertical: true)
                             }
@@ -382,15 +521,16 @@ struct MarkdownMessageView: View {
                     .padding(.leading, 4)
 
                 case .numberedList(_, let items):
-                    VStack(alignment: .leading, spacing: confort ? 8 : 6) {
+                    VStack(alignment: .leading, spacing: confort ? 10 : 8) {
                         ForEach(Array(items.enumerated()), id: \.offset) { _, item in
-                            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            HStack(alignment: .firstTextBaseline, spacing: 9) {
                                 Text("\(item.number).")
-                                    .font(.system(size: bodySize - 1, weight: .bold, design: .rounded))
+                                    .font(.system(size: bodySize - 0.5, weight: .bold, design: .rounded))
                                     .foregroundColor(AppTheme.accentDark)
                                     .frame(minWidth: 20, alignment: .trailing)
                                 Text(MarkdownBlockParser.inlineAttributed(item.text))
                                     .font(confort ? confortFont : appBodyFont(size: bodySize))
+                                    .lineSpacing(lineGap)
                                     .foregroundColor(AppTheme.ink)
                                     .fixedSize(horizontal: false, vertical: true)
                             }
@@ -398,20 +538,7 @@ struct MarkdownMessageView: View {
                     }
 
                 case .blockquote(_, let content):
-                    HStack(alignment: .top, spacing: 10) {
-                        Capsule()
-                            .fill(AppTheme.accent)
-                            .frame(width: 3.5)
-                        Text(MarkdownBlockParser.inlineAttributed(content))
-                            .font(confort ? confortFont : appBodyFont(size: bodySize - 0.5))
-                            .foregroundColor(AppTheme.ink.opacity(0.92))
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 9)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(AppTheme.accentSoft.opacity(0.55))
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    calloutView(content: content)
 
                 case .divider:
                     Divider()
@@ -424,34 +551,108 @@ struct MarkdownMessageView: View {
     }
 
     @ViewBuilder
-    private func sectionHeadingView(title: String, level: Int) -> some View {
+    private func calloutView(content: String) -> some View {
+        let lower = content
+            .replacingOccurrences(of: #"(\*\*|__)"#, with: "", options: .regularExpression)
+            .lowercased()
+        let isFactualAlert = (lower.hasPrefix("attention") && (lower.contains("erreur") || lower.contains("factuel") || lower.contains("faute")))
+            || lower.hasPrefix("erreur factuelle")
+            || lower.hasPrefix("erreurs factuelles")
+        let isBonus = lower.hasPrefix("bonus")
+            || lower.contains("dépasser 15/20")
+            || lower.contains("depasser 15/20")
+            || lower.contains("16–19")
+            || lower.contains("16-19")
+
+        let accent: Color = isFactualAlert
+            ? Color(hex: 0xdc2626)
+            : (isBonus ? Color(hex: 0xd97706) : AppTheme.accent)
+        let bg: Color = isFactualAlert
+            ? Color(hex: 0xfef2f2)
+            : (isBonus ? Color(hex: 0xfffbeb) : AppTheme.accentSoft.opacity(0.55))
+        let border: Color = isFactualAlert
+            ? Color(hex: 0xfecaca)
+            : (isBonus ? Color(hex: 0xfde68a) : AppTheme.accent.opacity(0.22))
+        let iconName: String? = isFactualAlert
+            ? "exclamationmark.triangle.fill"
+            : (isBonus ? "sparkles" : nil)
+
+        HStack(alignment: .top, spacing: 10) {
+            Capsule()
+                .fill(accent)
+                .frame(width: 3.5)
+            VStack(alignment: .leading, spacing: 4) {
+                if let iconName {
+                    HStack(spacing: 6) {
+                        Image(systemName: iconName)
+                            .font(.system(size: 12.5, weight: .bold))
+                            .foregroundColor(accent)
+                        Text(isFactualAlert ? "Erreurs factuelles à corriger" : "Cap excellence · 16–19/20")
+                            .font(.system(size: 12.5, weight: .bold, design: .rounded))
+                            .foregroundColor(accent)
+                    }
+                }
+                Text(MarkdownBlockParser.inlineAttributed(content))
+                    .font(confort ? confortFont : appBodyFont(size: bodySize - 0.5))
+                    .lineSpacing(lineGap)
+                    .foregroundColor(AppTheme.ink.opacity(0.95))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(.horizontal, 13)
+        .padding(.vertical, 11)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(bg)
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .stroke(border, lineWidth: 1)
+        )
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+
+    @ViewBuilder
+    private func sectionHeadingView(title: String, level: Int, isFirst: Bool) -> some View {
         let lower = title.lowercased()
         let isPositive = lower.contains("fonctionne") || lower.contains("points forts") || lower.contains("réussi")
         let isAnnotations = lower.contains("annotation") || lower.contains("professeur") || lower.contains("remarque")
-        let isPriority = lower.contains("priorité") || lower.contains("action") || lower.contains("prochaine")
+        let isBridge = lower.contains("pourquoi ta copie") || lower.contains("pourquoi tu as eu") || lower.contains("ce qui sépare")
+        let isPriority = lower.contains("priorité") || lower.contains("priorite") || lower.contains("action") || lower.contains("prochaine")
 
-        if isPositive || isAnnotations || isPriority {
-            let tint: Color = isPositive ? AppTheme.ok : AppTheme.accentDark
-            let bg: Color = isPositive ? AppTheme.ok.opacity(0.11) : AppTheme.accentSoft.opacity(0.75)
-            let icon: String = isPositive ? "checkmark.circle.fill" : (isAnnotations ? "pencil.and.outline" : "flag.fill")
-            HStack(spacing: 7) {
-                Image(systemName: icon)
-                    .font(.system(size: 13.5, weight: .semibold))
-                    .foregroundColor(tint)
-                Text(title)
-                    .displayFont(bodySize + 0.5, .bold)
-                    .foregroundColor(tint)
+        VStack(alignment: .leading, spacing: 8) {
+            if !isFirst {
+                Divider()
+                    .overlay(AppTheme.line.opacity(0.75))
+                    .padding(.top, 4)
             }
-            .padding(.horizontal, 11)
-            .padding(.vertical, 5)
-            .background(bg)
-            .clipShape(Capsule())
-            .padding(.top, 6)
-        } else {
-            Text(title)
-                .displayFont(level <= 2 ? bodySize + 2.5 : bodySize + 1, .bold)
-                .foregroundColor(AppTheme.ink)
-                .padding(.top, 4)
+
+            if isPositive || isAnnotations || isBridge || isPriority {
+                let tint: Color = isPositive
+                    ? AppTheme.ok
+                    : (isBridge ? Color(hex: 0xb45309) : (isPriority ? Color(hex: 0x7c3aed) : AppTheme.accentDark))
+                let bg: Color = isPositive
+                    ? AppTheme.ok.opacity(0.11)
+                    : (isBridge ? Color(hex: 0xfef3c7).opacity(0.85) : (isPriority ? Color(hex: 0xf3e8ff) : AppTheme.accentSoft.opacity(0.78)))
+                let icon: String = isPositive
+                    ? "checkmark.circle.fill"
+                    : (isAnnotations ? "pencil.and.outline" : (isBridge ? "chart.line.uptrend.xyaxis" : "flag.fill"))
+                HStack(spacing: 7) {
+                    Image(systemName: icon)
+                        .font(.system(size: 13.5, weight: .semibold))
+                        .foregroundColor(tint)
+                    Text(title)
+                        .displayFont(bodySize + 0.5, .bold)
+                        .foregroundColor(tint)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(bg)
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            } else {
+                Text(title)
+                    .displayFont(level <= 2 ? bodySize + 2.5 : bodySize + 1, .bold)
+                    .foregroundColor(AppTheme.ink)
+            }
         }
     }
 }

@@ -1,4 +1,7 @@
 import Foundation
+import OSLog
+
+private let visionDiagLog = Logger(subsystem: "com.alexisarmstrong.coachhlp", category: "VisionGrade")
 
 enum MistralError: LocalizedError {
     case http(Int, String)
@@ -408,7 +411,7 @@ struct MistralClient {
         var payload: [String: Any] = [
             "model": modelName,
             "temperature": 0.0,
-            "max_tokens": 1800,
+            "max_tokens": 3000,
             "messages": [
                 [
                     "role": "user",
@@ -422,7 +425,7 @@ struct MistralClient {
 
         var request = URLRequest(url: URL(string: "https://api.mistral.ai/v1/chat/completions")!)
         request.httpMethod = "POST"
-        request.timeoutInterval = 30
+        request.timeoutInterval = 35
         request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try JSONSerialization.data(withJSONObject: payload)
@@ -512,10 +515,11 @@ struct MistralClient {
 
         var lastError: Error?
         for modelName in candidates {
+            let t0 = Date()
             var payload: [String: Any] = [
                 "model": modelName,
                 "temperature": 0.0,
-                "max_tokens": 1500,
+                "max_tokens": 3000,
                 "response_format": ["type": "json_object"],
                 "messages": [
                     ["role": "user", "content": contentParts]
@@ -526,22 +530,30 @@ struct MistralClient {
             }
             var request = URLRequest(url: URL(string: "https://api.mistral.ai/v1/chat/completions")!)
             request.httpMethod = "POST"
-            request.timeoutInterval = 24
+            request.timeoutInterval = 35
             request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.httpBody = try JSONSerialization.data(withJSONObject: payload)
 
             do {
                 let (data, response) = try await URLSession.shared.data(for: request)
+                let elapsedMs = Int(Date().timeIntervalSince(t0) * 1000)
                 guard let http = response as? HTTPURLResponse else {
                     throw MistralError.http(-1, "réponse invalide")
                 }
                 guard http.statusCode == 200 else {
                     let text = String(data: data, encoding: .utf8) ?? ""
+                    visionDiagLog.error("gradeReader model=\(modelName, privacy: .public) http=\(http.statusCode) ms=\(elapsedMs)")
                     throw MistralError.http(http.statusCode, String(text.prefix(180)))
                 }
                 let reply = try Self.parseReply(data: data)
-                return Self.parseGradeReadingJSON(reply)
+                let reading = Self.parseGradeReadingJSON(reply)
+                let gradeStatus = reading.map { String(format: "%.2f", $0.grade) } ?? "none"
+                let conf = reading?.confidence ?? "none"
+                visionDiagLog.notice("gradeReader model=\(modelName, privacy: .public) http=200 ms=\(elapsedMs) crops=\(crops.count) replyLen=\(reply.count) grade=\(gradeStatus, privacy: .public) conf=\(conf, privacy: .public)")
+                if reading != nil || !reply.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    return reading
+                }
             } catch {
                 lastError = error
             }

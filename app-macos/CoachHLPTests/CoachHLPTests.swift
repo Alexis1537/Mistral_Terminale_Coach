@@ -2871,12 +2871,13 @@ final class StoreTests: XCTestCase {
         let p2 = pngData(width: 1600, height: 2200)
         let doc = DocumentPackager.packageRawItems([("Page 1", p1), ("Page 2", p2)])!
 
-        // 1. 3 zooms couleur couvrant haut-gauche P1, haut-droit P1 et bas P2 sans angle mort
+        // 1. 4 vues couleur couvrant 100 % de la Page 1 (entière + 2 coins natifs) et 100 % de la Page 2 (#88)
         let crops = DocumentPackager.gradeBoxCrops(from: doc)
-        XCTAssertEqual(crops.count, 3)
-        XCTAssertTrue(crops[0].label.contains("haut-gauche"))
-        XCTAssertTrue(crops[1].label.contains("haut-droit"))
-        XCTAssertTrue(crops[2].label.contains("Page 2"))
+        XCTAssertEqual(crops.count, 4)
+        XCTAssertTrue(crops[0].label.contains("page entière"))
+        XCTAssertTrue(crops[1].label.contains("haut-gauche"))
+        XCTAssertTrue(crops[2].label.contains("haut-droit"))
+        XCTAssertTrue(crops[3].label.contains("Page 2"))
 
         // 2. Parsing JSON robuste (nombre, chaîne virgule, bloc markdown, null, hors plage)
         let parsed1 = MistralClient.parseGradeReadingJSON(#"{"grade": 10.5, "raw": "10,5/20", "location": "haut-gauche page 1", "confidence": "high"}"#)
@@ -2898,7 +2899,7 @@ final class StoreTests: XCTestCase {
         defer { APIMode.override = nil }
 
         let result = await OCRService.extractDocument(doc, mode: "mistral", apiKey: "test", analyzeHandwriting: true)
-        XCTAssertEqual(fake.dernierGradeCropCount, 3)
+        XCTAssertEqual(fake.dernierGradeCropCount, 4)
         XCTAssertEqual(result.detectedGrade ?? -1, 10.5, accuracy: 0.001)
         XCTAssertTrue(result.teacherAnnotations.contains("Note détectée : 10,5/20"))
 
@@ -2924,5 +2925,30 @@ final class StoreTests: XCTestCase {
         XCTAssertFalse(propre.lowercased().contains("feedback"))
         XCTAssertTrue(propre.contains("la lecture de la copie"), "l'OCR doit être lu en français : \(propre)")
         XCTAssertTrue(propre.contains("16 à 19 sur 20"), "16-19/20 doit être lu en français : \(propre)")
+    }
+
+    func testMarkdownBlockParserTransformeUnMurDeTexteEnSectionsEtEncadres() {
+        let wallOfText = """
+        Ce qui fonctionne déjà bien
+        Ta référence à Platon dans la République est juste.
+        Annotations clés de ton professeur
+        Il note « pas de problème philosophique ».
+        Pourquoi ta copie n'est pas encore à 15/20
+        Attention, erreurs factuelles à corriger tout de suite : Gargantua est de Rabelais, pas de Flaubert. Et pour dépasser 15/20 (16-19/20), les copies d'excellence posent un paradoxe initial net.
+        Priorité n° 1 pour atteindre 15/20
+        Travaille la problématisation page 74.
+        Souhaites-tu que j'aille plus dans le détail ?
+        """
+        let blocks = MarkdownBlockParser.parse(wallOfText)
+        let headings = blocks.compactMap { block -> String? in
+            if case .heading(_, _, let t) = block { return t }
+            return nil
+        }
+        XCTAssertEqual(headings.count, 4, "Les 4 titres de section doivent être promus même sans '#' ni ligne vide : \(headings)")
+        let callouts = blocks.compactMap { block -> String? in
+            if case .blockquote(_, let q) = block { return q }
+            return nil
+        }
+        XCTAssertEqual(callouts.count, 2, "L'alerte erreurs factuelles et le bonus 16-19/20 doivent devenir 2 encadrés distincts : \(callouts)")
     }
 }

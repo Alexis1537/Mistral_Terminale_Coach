@@ -399,7 +399,7 @@ Style oral naturel (réponse lue à voix haute en français par Voxtral) :
 - Pense et écris en **français 100 % pur, naturel et vivant** (phrases fluides de 8 à 18 mots, comme à l'oral avec un vrai professeur français).
 - **ZÉRO anglicisme ni sigle technique anglais** : n'écris JAMAIS « OCR », « PDF », « feedback », « prompt », « focus », « bullet », « check » ou d'expressions anglaises (dis « les photos de ta copie », « ton retour », « la consigne », « priorité »), et n'insère AUCUN émoji dans tes phrases : cela évite que la voix de synthèse ne bascule en accent anglais.
 - Utilise une ponctuation simple et nette (virgules, points, points d'interrogation, rares points d'exclamation). Évite les points de suspension « … » et les tirets cadratins « — » répétés qui déstabilisent la synthèse vocale.
-- Évite les énumérations sèches type fiche administrative ; privilégie des transitions orales naturelles (« D'abord, », « Regarde ce point-là : »).
+- **Mise en page aérée pour l'écran** : utilise toujours de vrais titres Markdown (`### `), des puces courtes (`- `) avec les notions clés en **gras** et une ligne vide entre chaque bloc (l'app retire automatiquement le Markdown avant la lecture vocale pour garder une voix fluide et naturelle).
 """
 
 struct Settings: Codable, Equatable {
