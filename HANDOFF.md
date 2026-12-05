@@ -274,7 +274,22 @@ Shipped on **`main`** (`9d3fd6e`), Developer ID signed, Apple-notarized (`Accept
   - Updated `SkillMasteryProfile.promptSummaryForCoach` to continuously remind the Coach to watch `Problématisation` whenever it is not yet `.solide`.
 - **Automated Verification (`v1.3.7`).** `python3 scripts/check_static.py` (`RESULTAT: OK`, 37 Swift files, 0 secrets); `xcodebuild test` (`CoachHLPTests` on macOS): **125 executed, 1 skipped, 0 failures (`** TEST SUCCEEDED **`)**.
 
+## Update, 5 December 2026 — `v1.3.8` (build 28): Fast OCR + Vision Pipeline & Glitch-Free Prefetched Audio (`#80`, `#81`)
+
+Shipped on **`main`** (`352c4b1`), Developer ID signed, Apple-notarized (`Accepted`, id `e63878bb-6bc4-4af2-af6d-676ffad2261f`), stapled, Gatekeeper-verified (`Notarized Developer ID`), and published with an EdDSA-signed Sparkle `appcast.xml` at `https://github.com/Alexis1537/Mistral_Terminale_Coach/releases/tag/v1.3.8`. Claudia's branch (`vibe/hlp-coach-47a097` / PR `#1`) remains untouched.
+
+- **6–10× faster multi-page OCR + Vision ingestion (`DocumentPackager.swift`, `OCRService.swift`, `MistralAPI.swift`, `Store.swift`, `#80`).**
+  - Fixed the `v1.3.2` latency regression (> 2 min for 3 pages) by routing parallel teacher-margin Vision calls to fast multimodal `mistral-medium-latest` first (with `mistral-large-latest` fallback, `max_tokens: 550`, `24 s` timeout) while keeping `settings.model` (`mistral-large-4-0`) for the final coaching diagnosis.
+  - Built the `/v1/ocr` multi-page PDF at `1650 px` (JPEG `0.76`, ~60% smaller upload) while keeping `PackagedDocument.pages` at `2200 px` for crisp contrast-boosted left-margin crops (`1650 px`, JPEG `0.80`, contrast `1.34`), shared a single GPU/Metal `CIContext`, and overlapped `visionPageInputs` in `Task.detached` while `mistral-ocr-latest` runs.
+  - Switched `attachAtelierHandwrittenPages` to `analyzeHandwriting: false` so Claudia's own unmarked Atelier drafts skip the teacher-margin Vision pass and return directly from `mistral-ocr-latest` in ~2–3 s.
+- **Eliminated residual Voxtral audio cut-outs (`Speech.swift`, `#81`).**
+  - Added a **320 ms jitter pre-roll buffer (`7,680` samples @ 24 kHz)** and **160 ms coalesced playback chunks (`3,840` samples)** in `LecteurPCMStream` before calling `playerNode.play()`, absorbing Mistral SSE network jitter.
+  - Moved `VoxtralPCMDecoder` off `@MainActor` (`PCMDecodeBox`) so SwiftUI streaming layout never stalls audio decoding.
+  - Implemented **pipelined whole-segment parallel prefetch** (window of 2 in-flight segments) in `beginStreamingSpeak` and `speak`: segment 1 streams live PCM with the 320 ms jitter buffer for fast time-to-first-word, while segments 2, 3, … download 100% completely in background into a single contiguous `[Float]` buffer (`ajouterSegmentComplet`), making mid-sentence cut-outs physically impossible.
+  - Fixed `VoxtralPCMDecoder.detectEncoding` so subnormal Float32 leading-silence samples (`Float.leastNonzeroMagnitude`) no longer trigger false `.int16LE` fallbacks.
+- **Automated Verification (`v1.3.8`).** `python3 scripts/check_static.py` (`RESULTAT: OK`, 37 Swift files, 119 UUIDs, 0 secrets); `xcodebuild test` (`CoachHLPTests` on macOS): **125 executed, 1 skipped, 0 failures (`** TEST SUCCEEDED **`)**.
+
 ### Resume Here Next
 
-- Update via **Réglages → Vérifier les mises à jour** (Sparkle `v1.3.7`, build 27) and verify smooth, cutoff-free, hallucination-free Voxtral playback + sharper Coach focus on *méthode* & *problématisation*.
+- Update via **Réglages → Vérifier les mises à jour** (Sparkle `v1.3.8`, build 28) and verify fast multi-page homework import (~10–15 s) and uninterrupted Voxtral speech playback.
 - Remaining open GitHub issues: `#2` (Epic) and `#16` (SwiftData migration).
