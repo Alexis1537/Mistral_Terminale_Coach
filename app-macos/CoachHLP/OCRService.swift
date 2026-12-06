@@ -50,11 +50,12 @@ struct MultiPageOCRResult: Equatable {
     }
 }
 
-/// Zooms « large » (tiers supérieur) + zooms extrêmes des coins produits pour une page candidate (#89).
+/// Zooms « large » (tiers supérieur) + zooms naturels des coins + départage combiné pour une page candidate (#89 / #90).
 private struct PerPageGradeCrops {
     let pageNumber: Int
     let crops: [(label: String, jpeg: Data)]
     let cornerCrops: [(label: String, jpeg: Data)]
+    let tieBreakerCrops: [(label: String, jpeg: Data)]
 }
 
 enum OCRService {
@@ -98,6 +99,7 @@ enum OCRService {
         apiKey: String?,
         visionModel: String = "mistral-large-4-0",
         analyzeHandwriting: Bool = true,
+        skipGradeDetection: Bool = false,
         onProgress: (@Sendable (String) async -> Void)? = nil
     ) async -> MultiPageOCRResult {
         let pageLabel = "\(document.pageCount) page\(document.pageCount > 1 ? "s" : "")"
@@ -146,18 +148,22 @@ enum OCRService {
                 case .failure:
                     pageDrafts = document.pages.map { ocrVisionSingleImage($0.jpegData).trimmingCharacters(in: .whitespacesAndNewlines) }
                 }
-                let candidateIndices = DocumentPackager.gradeCandidatePageIndices(for: document, pageDrafts: pageDrafts, limit: 4)
+                let candidateIndices = skipGradeDetection
+                    ? []
+                    : DocumentPackager.gradeCandidatePageIndices(for: document, pageDrafts: pageDrafts, limit: 4)
                 let perPageGradeCrops: [PerPageGradeCrops] = await Task.detached(priority: .userInitiated) {
                     candidateIndices.map { idx in
                         PerPageGradeCrops(
                             pageNumber: idx + 1,
                             crops: DocumentPackager.gradeBoxCropsForSinglePage(document.pages[idx], pageNumber: idx + 1),
-                            cornerCrops: DocumentPackager.gradeCornerCropsForSinglePage(document.pages[idx], pageNumber: idx + 1)
+                            cornerCrops: DocumentPackager.gradeCornerCropsForSinglePage(document.pages[idx], pageNumber: idx + 1),
+                            tieBreakerCrops: DocumentPackager.gradeTieBreakerCropsForSinglePage(document.pages[idx], pageNumber: idx + 1)
                         )
                     }
                 }.value
                 let perPageCrops = perPageGradeCrops.map { (pageNumber: $0.pageNumber, crops: $0.crops) }
                 let perPageCornerCrops = perPageGradeCrops.map { (pageNumber: $0.pageNumber, crops: $0.cornerCrops) }
+                let perPageTieBreakerCrops = perPageGradeCrops.map { (pageNumber: $0.pageNumber, crops: $0.tieBreakerCrops) }
                 async let marginTimed: ((text: String, warning: String?), Int) = {
                     let t0 = Date()
                     let res = await runVisionHandwritingParallel(
@@ -168,11 +174,13 @@ enum OCRService {
                     return (res, Int(Date().timeIntervalSince(t0) * 1000))
                 }()
                 async let gradeTimed: (DetectedGradeReading?, Int) = {
+                    if skipGradeDetection { return (nil, 0) }
                     let t0 = Date()
                     let res = await runPerPageGradeDetection(
                         client: visionClient,
                         perPageCrops: perPageCrops,
-                        perPageCornerCrops: perPageCornerCrops
+                        perPageCornerCrops: perPageCornerCrops,
+                        perPageTieBreakerCrops: perPageTieBreakerCrops
                     )
                     return (res, Int(Date().timeIntervalSince(t0) * 1000))
                 }()
@@ -377,36 +385,42 @@ enum OCRService {
         return valid.max { confidenceRank($0) < confidenceRank($1) }
     }
 
-    /// Inspecte en 2 temps pour combiner vitesse et indépendance à l'ordre des photos (#88 / #89) :
+    /// Inspecte en 2 temps pour combiner vitesse et indépendance à l'ordre des photos (#88 / #89 / #90) :
     /// 1. Page d'en-tête prioritaire (`rank == 0`) : une fraction explicite « high » (ex. `11,5/20`)
-    ///    termine immédiatement ; un CHIFFRE NU ou une confiance < high est confirmé par 1–2 lectures
-    ///    des zooms extrêmes des coins (payload léger, rapide même sous charge) résolues par vote
-    ///    majoritaire — un seul avis « high » sur chiffre nu ne suffit plus ;
+    ///    termine immédiatement ; un CHIFFRE NU ou une confiance < high est confirmé par 1 lecture
+    ///    sur les zooms naturels des coins. En cas de désaccord (ou d'un seul vote), un 3e appel
+    ///    DISTINCT (coins naturels + vue entière contexte) départage par vote majoritaire sans jamais
+    ///    biaisier le scrutin en renvoyant deux fois le même payload coins ;
     /// 2. Si la page 0 reste sans note majoritaire, inspecte les autres pages en parallèle
     ///    avec arrêt anticipé dès fraction explicite « high ».
     static func runPerPageGradeDetection(
         client: CoachAPI,
         perPageCrops: [(pageNumber: Int, crops: [(label: String, jpeg: Data)])],
-        perPageCornerCrops: [(pageNumber: Int, crops: [(label: String, jpeg: Data)])] = []
+        perPageCornerCrops: [(pageNumber: Int, crops: [(label: String, jpeg: Data)])] = [],
+        perPageTieBreakerCrops: [(pageNumber: Int, crops: [(label: String, jpeg: Data)])] = []
     ) async -> DetectedGradeReading? {
         guard !perPageCrops.isEmpty else { return nil }
 
         var readings: [(rank: Int, reading: DetectedGradeReading)] = []
 
-        // Phase 1 : page d'en-tête prioritaire + confirmation par coins si chiffre nu / confiance faible.
+        // Phase 1 : page d'en-tête prioritaire + confirmation par coins naturels + départage distinct.
         if let primary = perPageCrops.first, !primary.crops.isEmpty {
             let wide = try? await client.detectHomeworkGrade(crops: primary.crops)
             if let w = wide, w.confidence.lowercased() == "high", isExplicitGradeFraction(w.raw) {
                 return w
             }
             let corners = perPageCornerCrops.first?.crops ?? []
+            let tieBreaker = perPageTieBreakerCrops.first?.crops ?? []
             var votes: [DetectedGradeReading] = []
             if let w = wide { votes.append(w) }
             if !corners.isEmpty {
                 if let t1 = try? await client.detectHomeworkGrade(crops: corners) { votes.append(t1) }
-                // 3e avis dès qu'il y a désaccord ou un seul vote (timeout, etc.)
+                // 3e avis DISTINCT dès qu'il y a désaccord ou un seul vote (timeout, etc.)
                 let needsThird = votes.count < 2 || !votes.allSatisfy({ sameGradeReading($0, votes[0]) })
-                if needsThird, let t2 = try? await client.detectHomeworkGrade(crops: corners) { votes.append(t2) }
+                let thirdPayload = tieBreaker.isEmpty ? corners : tieBreaker
+                if needsThird, let t2 = try? await client.detectHomeworkGrade(crops: thirdPayload) {
+                    votes.append(t2)
+                }
             }
             if let winner = majorityGradeVote(votes) {
                 let agree = votes.filter { sameGradeReading($0, winner) }.count

@@ -23,6 +23,8 @@ struct CoachView: View {
     @State private var exportStatus = ""
     @State private var pausedVoiceForPicker = false
     @State private var dictationBaseText = ""
+    @State private var gradePopoverMessageID: UUID? = nil
+    @State private var gradeCorrectionDraft = ""
 
     private var highlightUploadHint: Bool {
         guard store.pendingHomeworkPages.isEmpty,
@@ -121,6 +123,7 @@ struct CoachView: View {
                 CoachPromptBox(
                     input: $input,
                     attachedPages: $bindableStore.pendingHomeworkPages,
+                    manualGradeText: $bindableStore.pendingHomeworkGradeText,
                     activeMode: $activeMode,
                     isBusy: store.chatSending || store.isProcessingHomework,
                     processingMessage: store.homeworkProcessingMessage,
@@ -1356,6 +1359,89 @@ struct CoachView: View {
                         .buttonStyle(.plain)
                         .disabled(store.chatSending)
                         .accessibilityIdentifier("coachMoreDetail")
+
+                        // Pastille de correction rapide de la note (/20) sous une analyse de devoir (#90)
+                        let activeHomework = store.latestHomeworkRecordForActiveConversation
+                        let isHomeworkReply = activeHomework != nil
+                            || message.text.contains("plutôt que 15/20")
+                            || message.text.contains("n'est pas encore à 15/20")
+                        if isLatestAssistant && isHomeworkReply {
+                            let currentGrade = activeHomework?.grade
+                            Button {
+                                if let g = currentGrade {
+                                    gradeCorrectionDraft = formatGradeOutOf20(g).replacingOccurrences(of: "/20", with: "")
+                                } else {
+                                    gradeCorrectionDraft = ""
+                                }
+                                gradePopoverMessageID = message.id
+                            } label: {
+                                Label(
+                                    currentGrade.map { "Note : \(formatGradeOutOf20($0))" } ?? "Corriger la note",
+                                    systemImage: "pencil"
+                                )
+                                .font(.caption.weight(.semibold))
+                                .padding(.horizontal, 11)
+                                .padding(.vertical, 6)
+                                .background(Color(hex: 0xfefce8))
+                                .foregroundColor(Color(hex: 0x92400e))
+                                .overlay(Capsule().stroke(Color(hex: 0xf59e0b).opacity(0.45), lineWidth: 1))
+                                .clipShape(Capsule())
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(store.chatSending || store.isProcessingHomework)
+                            .help("Corriger la note si l'écriture du professeur était ambiguë")
+                            .accessibilityIdentifier("coachCorrectGradeChip")
+                            .popover(isPresented: Binding(
+                                get: { gradePopoverMessageID == message.id },
+                                set: { if !$0 { gradePopoverMessageID = nil } }
+                            ), arrowEdge: .top) {
+                                let parsedCorrection = parseManualGradeInput(gradeCorrectionDraft)
+                                VStack(alignment: .leading, spacing: 10) {
+                                    Text("Corriger la note du devoir")
+                                        .font(.caption.weight(.bold))
+                                        .foregroundColor(AppTheme.ink)
+                                    HStack(spacing: 6) {
+                                        TextField("ex. 9 ou 11,5", text: $gradeCorrectionDraft)
+                                            .textFieldStyle(.roundedBorder)
+                                            .font(.subheadline.weight(.semibold))
+                                            .frame(width: 110)
+                                            .onSubmit {
+                                                if let val = parseManualGradeInput(gradeCorrectionDraft) {
+                                                    gradePopoverMessageID = nil
+                                                    store.correctLatestHomeworkGrade(val)
+                                                }
+                                            }
+                                            .accessibilityIdentifier("coachCorrectGradeInput")
+                                        Text("/ 20")
+                                            .font(.subheadline.weight(.semibold))
+                                            .foregroundColor(AppTheme.muted)
+                                        Spacer()
+                                        Button("Valider") {
+                                            if let val = parsedCorrection {
+                                                gradePopoverMessageID = nil
+                                                store.correctLatestHomeworkGrade(val)
+                                            }
+                                        }
+                                        .font(.caption.weight(.bold))
+                                        .padding(.horizontal, 11)
+                                        .padding(.vertical, 6)
+                                        .background(parsedCorrection != nil ? AppTheme.accent : AppTheme.accent.opacity(0.35))
+                                        .foregroundColor(.white)
+                                        .clipShape(Capsule())
+                                        .buttonStyle(.plain)
+                                        .disabled(parsedCorrection == nil)
+                                        .accessibilityIdentifier("coachCorrectGradeSubmit")
+                                    }
+                                    Text("Met à jour ta courbe de progression et recale brièvement le bilan du Coach.")
+                                        .font(.caption2)
+                                        .foregroundColor(AppTheme.muted)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
+                                .padding(12)
+                                .frame(width: 265)
+                                .background(AppTheme.card)
+                            }
+                        }
 
                         Menu {
                             Button("Réponse en Markdown (.md)") {

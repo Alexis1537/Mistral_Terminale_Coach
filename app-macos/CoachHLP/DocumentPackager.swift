@@ -257,9 +257,9 @@ enum DocumentPackager {
     }
 
     /// Produit les 5 zooms dédiés à la lecture de la note manuscrite pour **une seule page** :
-    /// - 3 tuiles très haute netteté couvrant le haut (`0–22 %` hauteur : gauche `0–36 %`, centre `32–68 %`, droite `64–100 %`, ×1.8, max `1050 px`) ;
+    /// - 3 tuiles haute fidélité (Lanczos sans accentuation artificielle) couvrant le haut (`0–22 %` hauteur : gauche `0–36 %`, centre `32–68 %`, droite `64–100 %`, ×1.8, max `1050 px`) ;
     /// - 1 bandeau complémentaire (`16–35 %` hauteur, pleine largeur, max `1200 px`) couvrant le reste du tiers supérieur sans angle mort ;
-    /// - 1 vue entière compacte (`1200 px`) donnant au modèle Vision le contexte complet de la page (en-tête, titre, agrafe, marge).
+    /// - 1 vue entière compacte (`1200 px`, couleurs naturelles brutes) donnant au modèle Vision le contexte complet de la page (en-tête, titre, agrafe, marge).
     static func gradeBoxCropsForSinglePage(
         _ page: PackagedPage,
         pageNumber: Int
@@ -268,66 +268,97 @@ enum DocumentPackager {
         if let topLeft = colorEnhancedCrop(
             from: page.jpegData,
             xRatio: 0.0, yRatio: 0.0, wRatio: 0.36, hRatio: 0.22,
-            maxLongEdge: 1050, upscaleFactor: 1.8, sharpen: true, quality: 0.90
+            maxLongEdge: 1050, upscaleFactor: 1.8, preserveRawColors: false, quality: 0.92
         ) {
             crops.append((label: "Photo \(pageNumber) — zoom serré tiers supérieur gauche (0–36 % × 0–22 %)", jpeg: topLeft))
         }
         if let topCenter = colorEnhancedCrop(
             from: page.jpegData,
             xRatio: 0.32, yRatio: 0.0, wRatio: 0.36, hRatio: 0.22,
-            maxLongEdge: 1050, upscaleFactor: 1.8, sharpen: true, quality: 0.88
+            maxLongEdge: 1050, upscaleFactor: 1.8, preserveRawColors: false, quality: 0.90
         ) {
             crops.append((label: "Photo \(pageNumber) — zoom serré tiers supérieur centre (32–68 % × 0–22 %)", jpeg: topCenter))
         }
         if let topRight = colorEnhancedCrop(
             from: page.jpegData,
             xRatio: 0.64, yRatio: 0.0, wRatio: 0.36, hRatio: 0.22,
-            maxLongEdge: 1050, upscaleFactor: 1.8, sharpen: true, quality: 0.88
+            maxLongEdge: 1050, upscaleFactor: 1.8, preserveRawColors: false, quality: 0.90
         ) {
             crops.append((label: "Photo \(pageNumber) — zoom serré tiers supérieur droit (64–100 % × 0–22 %)", jpeg: topRight))
         }
         if let lowerTopThird = colorEnhancedCrop(
             from: page.jpegData,
             xRatio: 0.0, yRatio: 0.16, wRatio: 1.0, hRatio: 0.19,
-            maxLongEdge: 1200, upscaleFactor: 1.2, sharpen: true, quality: 0.85
+            maxLongEdge: 1200, upscaleFactor: 1.2, preserveRawColors: false, quality: 0.88
         ) {
             crops.append((label: "Photo \(pageNumber) — bandeau bas du tiers supérieur (0–100 % × 16–35 %)", jpeg: lowerTopThird))
         }
         if let fullPage = colorEnhancedCrop(
             from: page.jpegData,
             xRatio: 0.0, yRatio: 0.0, wRatio: 1.0, hRatio: 1.0,
-            maxLongEdge: 1200, upscaleFactor: 1.0, sharpen: false, quality: 0.78
+            maxLongEdge: 1200, upscaleFactor: 1.0, preserveRawColors: true, quality: 0.80
         ) {
             crops.append((label: "Photo \(pageNumber) — vue entière (contexte en-tête / page)", jpeg: fullPage))
         }
         return crops
     }
 
-    /// Zooms EXTRÊMES des coins supérieurs (gauche 0–22 %, centre-gauche 15–45 %, droit 78–100 %,
-    /// hauteur 0–13 %, ×3, ~1250 px max, netteté renforcée) dédiés à la lecture d'un CHIFFRE DE NOTE
-    /// ISOLÉ et de petite taille : un chiffre seul manuscrit occupe quelques dizaines de pixels dans
-    /// les tuiles du tiers supérieur — isolé et agrandi ×3, il devient lisible sans ambiguïté (#89).
+    /// Zooms photographiques propres (Lanczos ×2.5, couleurs 100 % naturelles, SANS filtre de netteté ni
+    /// contraste excessif qui créaient des halos blancs/noirs autour des petits traits manuscrits) sur les
+    /// coins supérieurs (gauche 0–25 %, centre-gauche 15–45 %, droit 75–100 %, hauteur 0–18 %) (#89 / #90).
     static func gradeCornerCropsForSinglePage(
         _ page: PackagedPage,
         pageNumber: Int
     ) -> [(label: String, jpeg: Data)] {
         let tiles: [(x: Double, w: Double, side: String)] = [
-            (0.0, 0.22, "gauche"),
+            (0.0, 0.25, "gauche"),
             (0.15, 0.30, "centre-gauche"),
-            (0.78, 0.22, "droite"),
+            (0.75, 0.25, "droite"),
         ]
         var crops: [(label: String, jpeg: Data)] = []
         for (x, w, side) in tiles {
             if let crop = colorEnhancedCrop(
                 from: page.jpegData,
-                xRatio: x, yRatio: 0.0, wRatio: w, hRatio: 0.13,
-                maxLongEdge: 1250, upscaleFactor: 3.0, sharpen: true, quality: 0.90
+                xRatio: x, yRatio: 0.0, wRatio: w, hRatio: 0.18,
+                maxLongEdge: 1150, upscaleFactor: 2.5, preserveRawColors: true, quality: 0.92
             ) {
                 crops.append((
-                    label: "Photo \(pageNumber) — zoom extrême coin haut \(side) (\(Int(x * 100))–\(Int((x + w) * 100)) % × 0–13 %)",
+                    label: "Photo \(pageNumber) — zoom naturel coin haut \(side) (\(Int(x * 100))–\(Int((x + w) * 100)) % × 0–18 %)",
                     jpeg: crop
                 ))
             }
+        }
+        return crops
+    }
+
+    /// Payload de départage DISTINCT (utilisé uniquement si la passe large et la passe coins divergent) :
+    /// associe les 2 coins supérieurs en zoom Lanczos naturel (gauche & droit) à la vue entière brute
+    /// pour combiner précision du trait et contexte complet de la copie (#90).
+    static func gradeTieBreakerCropsForSinglePage(
+        _ page: PackagedPage,
+        pageNumber: Int
+    ) -> [(label: String, jpeg: Data)] {
+        var crops: [(label: String, jpeg: Data)] = []
+        if let left = colorEnhancedCrop(
+            from: page.jpegData,
+            xRatio: 0.0, yRatio: 0.0, wRatio: 0.25, hRatio: 0.18,
+            maxLongEdge: 1150, upscaleFactor: 2.5, preserveRawColors: true, quality: 0.92
+        ) {
+            crops.append((label: "Photo \(pageNumber) — départage coin haut gauche naturel (0–25 % × 0–18 %)", jpeg: left))
+        }
+        if let right = colorEnhancedCrop(
+            from: page.jpegData,
+            xRatio: 0.75, yRatio: 0.0, wRatio: 0.25, hRatio: 0.18,
+            maxLongEdge: 1150, upscaleFactor: 2.5, preserveRawColors: true, quality: 0.92
+        ) {
+            crops.append((label: "Photo \(pageNumber) — départage coin haut droite naturel (75–100 % × 0–18 %)", jpeg: right))
+        }
+        if let full = colorEnhancedCrop(
+            from: page.jpegData,
+            xRatio: 0.0, yRatio: 0.0, wRatio: 1.0, hRatio: 1.0,
+            maxLongEdge: 1400, upscaleFactor: 1.0, preserveRawColors: true, quality: 0.84
+        ) {
+            crops.append((label: "Photo \(pageNumber) — départage vue entière naturelle (contexte complet)", jpeg: full))
         }
         return crops
     }
@@ -367,8 +398,9 @@ enum DocumentPackager {
         return gradeBoxCropsForSinglePage(document.pages[firstIdx], pageNumber: firstIdx + 1)
     }
 
-    /// Découpe une zone normalisée (coordonnées CGImage : origine en haut à gauche) avec contraste,
-    /// saturation et accentuation optionnelle de la netteté + agrandissement pour lire les petits chiffres manuscrits (#84 / #88).
+    /// Découpe une zone normalisée (coordonnées CGImage : origine en haut à gauche) avec mise à l'échelle
+    /// propre `CILanczosScaleTransform` et fidélité couleur naturelle (sans `CISharpenLuminance`, qui créait
+    /// des halos blancs/noirs autour des petits chiffres manuscrits) (#84 / #88 / #90).
     private static func colorEnhancedCrop(
         from jpegData: Data,
         xRatio: Double,
@@ -377,7 +409,7 @@ enum DocumentPackager {
         hRatio: Double,
         maxLongEdge: CGFloat?,
         upscaleFactor: CGFloat = 1.0,
-        sharpen: Bool = false,
+        preserveRawColors: Bool = false,
         quality: CGFloat
     ) -> Data? {
         guard let src = CGImageSourceCreateWithData(jpegData as CFData, nil),
@@ -391,27 +423,27 @@ enum DocumentPackager {
         guard let cropped = full.cropping(to: CGRect(x: x, y: y, width: w, height: h)) else { return nil }
 
         var ciImage = CIImage(cgImage: cropped)
-        if upscaleFactor > 1.01 {
-            ciImage = ciImage.transformed(by: CGAffineTransform(scaleX: upscaleFactor, y: upscaleFactor))
+        let baseLongEdge = max(ciImage.extent.width, ciImage.extent.height)
+        var targetScale: CGFloat = max(0.01, upscaleFactor)
+        if let cap = maxLongEdge, baseLongEdge > 0, baseLongEdge * targetScale > cap {
+            targetScale = cap / baseLongEdge
         }
-        if let cap = maxLongEdge {
-            let longEdge = max(ciImage.extent.width, ciImage.extent.height)
-            if longEdge > cap, longEdge > 0 {
-                let scale = cap / longEdge
-                ciImage = ciImage.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+        if abs(targetScale - 1.0) > 0.01 {
+            if let lanczos = CIFilter(name: "CILanczosScaleTransform") {
+                lanczos.setValue(ciImage, forKey: kCIInputImageKey)
+                lanczos.setValue(targetScale, forKey: kCIInputScaleKey)
+                lanczos.setValue(1.0, forKey: kCIInputAspectRatioKey)
+                ciImage = lanczos.outputImage ?? ciImage
+            } else {
+                ciImage = ciImage.transformed(by: CGAffineTransform(scaleX: targetScale, y: targetScale))
             }
         }
-        if let filter = CIFilter(name: "CIColorControls") {
+        if !preserveRawColors, let filter = CIFilter(name: "CIColorControls") {
             filter.setValue(ciImage, forKey: kCIInputImageKey)
-            filter.setValue(sharpen ? 1.38 : 1.24, forKey: kCIInputContrastKey)
-            filter.setValue(0.01, forKey: kCIInputBrightnessKey)
-            filter.setValue(sharpen ? 1.35 : 1.22, forKey: kCIInputSaturationKey)
+            filter.setValue(1.08, forKey: kCIInputContrastKey)
+            filter.setValue(0.0, forKey: kCIInputBrightnessKey)
+            filter.setValue(1.10, forKey: kCIInputSaturationKey)
             ciImage = filter.outputImage ?? ciImage
-        }
-        if sharpen, let sharp = CIFilter(name: "CISharpenLuminance") {
-            sharp.setValue(ciImage, forKey: kCIInputImageKey)
-            sharp.setValue(0.65, forKey: kCIInputSharpnessKey)
-            ciImage = sharp.outputImage ?? ciImage
         }
         guard let outCG = sharedCIContext.createCGImage(ciImage, from: ciImage.extent) else {
             return encodeJPEG(cropped, quality: quality)

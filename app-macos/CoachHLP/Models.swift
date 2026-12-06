@@ -227,6 +227,22 @@ func formatGradeOutOf20(_ grade: Double) -> String {
     return "\(formatted)/20"
 }
 
+/// Analyse une note saisie manuellement dans un champ dédié (`9`, `9,5`, `11.25`, `9/20`, `9 sur 20`) (#90).
+/// Renvoie `nil` si la chaîne est vide ou hors `[0, 20]`.
+func parseManualGradeInput(_ text: String) -> Double? {
+    let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !trimmed.isEmpty else { return nil }
+    if let extracted = extractGradeOutOf20(from: trimmed) {
+        return extracted
+    }
+    let normalized = trimmed
+        .replacingOccurrences(of: ",", with: ".")
+        .replacingOccurrences(of: "/20", with: "")
+        .trimmingCharacters(in: .whitespacesAndNewlines)
+    guard let val = Double(normalized), val >= 0.0, val <= 20.0 else { return nil }
+    return (val * 100).rounded() / 100
+}
+
 /// Extrait une note obtenue sur 20 depuis un texte libre, un retour Vision ou un OCR Mistral :
 /// - Priorité 1 : mention explicite (`Note détectée : 11,5/20`, `Note : 11,5`, `J'ai eu 12 sur 20`, `Noté 10,25/20`) ;
 /// - Priorité 2 : fraction LaTeX générée par Mistral OCR (`\frac{11,5}{20}`, `\dfrac{12}{20}`) ;

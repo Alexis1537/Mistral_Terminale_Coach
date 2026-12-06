@@ -228,6 +228,7 @@ func pagePlatformImage(_ data: Data) -> Image {
 struct CoachPromptBox: View {
     @Binding var input: String
     @Binding var attachedPages: [PackagedPage]
+    @Binding var manualGradeText: String
     @Binding var activeMode: CoachComposerMode?
     let isBusy: Bool
     let processingMessage: String
@@ -683,6 +684,9 @@ struct CoachPromptBox: View {
                                     Spacer()
                                     Button {
                                         attachedPages.remove(at: idx)
+                                        if attachedPages.isEmpty {
+                                            manualGradeText = ""
+                                        }
                                     } label: {
                                         Image(systemName: "xmark")
                                             .font(.system(size: 9, weight: .bold))
@@ -762,13 +766,57 @@ struct CoachPromptBox: View {
                 .padding(.vertical, 2)
             }
 
-            HStack {
-                Text("\(attachedPages.count) page\(attachedPages.count > 1 ? "s" : "") jointe\(attachedPages.count > 1 ? "s" : "") — écris, dicte ou parle pour les analyser avec Mistral.")
-                    .font(.caption)
+            HStack(spacing: 8) {
+                Text("\(attachedPages.count) page\(attachedPages.count > 1 ? "s" : "") jointe\(attachedPages.count > 1 ? "s" : "")")
+                    .font(.caption.weight(.medium))
                     .foregroundColor(AppTheme.muted)
+
+                // Champ discret et optionnel pour préciser sa note avant l'envoi (#90)
+                let parsedManual = parseManualGradeInput(manualGradeText)
+                HStack(spacing: 4) {
+                    Text("Note")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundColor(parsedManual != nil ? Color(hex: 0x15803d) : AppTheme.accentDark)
+                    TextField("opt.", text: $manualGradeText)
+                        .textFieldStyle(.plain)
+                        .font(.caption.weight(.semibold))
+                        .multilineTextAlignment(.center)
+                        .frame(width: 40)
+                        .padding(.horizontal, 4)
+                        .padding(.vertical, 2)
+                        .background(Color.white)
+                        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .stroke(parsedManual != nil ? Color(hex: 0x22c55e).opacity(0.65) : AppTheme.line, lineWidth: 1)
+                        )
+                        .disabled(isBusy)
+                        .accessibilityIdentifier("homeworkManualGradeField")
+                    Text("/20")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundColor(AppTheme.muted)
+                    if parsedManual != nil {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.system(size: 11))
+                            .foregroundColor(Color(hex: 0x16a34a))
+                    }
+                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 3)
+                .background(parsedManual != nil ? Color(hex: 0xecfdf5) : AppTheme.accentSoft.opacity(0.55))
+                .overlay(
+                    Capsule().stroke(
+                        parsedManual != nil ? Color(hex: 0x22c55e).opacity(0.45) : AppTheme.accent.opacity(0.25),
+                        lineWidth: 1
+                    )
+                )
+                .clipShape(Capsule())
+                .help("Optionnel : indique ta note sur 20 si elle est peu lisible (sinon Mistral la lit automatiquement).")
+
                 Spacer()
                 Button("Tout retirer") {
                     attachedPages.removeAll()
+                    manualGradeText = ""
                 }
                 .font(.caption.weight(.medium))
                 .foregroundColor(AppTheme.warn)

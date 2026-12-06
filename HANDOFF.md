@@ -387,6 +387,21 @@ Shipped on **`main`** (`07b83af` + version bump), Developer ID signed, Apple-not
 
 ### Resume Here Next
 
-- **Real-homework field test:** update Claudia's Mac via **Réglages → Vérifier les mises à jour** (Sparkle `v1.0.2`, build 35) and verify bare corner-digit grade accuracy alongside real HLP and Philosophie copies (factual-error flagging, Prépabac cross-references, editorial layout, French Voxtral TTS clarity).
-- **Known future speed target (if needed):** `marginMs` (~57.7 s on 3 pages) remains the main latency contributor in `OCRService.runVisionHandwritingParallel`; optimizing per-page margin Vision payload/prompt can bring total ingestion under ~25 s in a future `v1.0.3` (build 36) if needed.
+- **Real-homework field test:** update Claudia's Mac via **Réglages → Vérifier les mises à jour** (Sparkle `v1.0.3`, build 36) and verify bare corner-digit grade accuracy, optional grade input, and 1-click quick-correct chip across real HLP and Philosophie copies.
+- **Known future speed target (if needed):** `marginMs` (~19–57 s on 3 pages) remains the main latency contributor in `OCRService.runVisionHandwritingParallel`; optimizing per-page margin Vision payload/prompt can bring total ingestion under ~25 s in a future `v1.0.4` (build 37) if needed.
 - Remaining open GitHub issues: `#2` (Epic) and `#16` (SwiftData migration).
+
+## Update, 6 December 2026 (late morning) — `v1.0.3` (build 36): Clean Lanczos Grade Crops, Unbiased Tie-Breaker Vote, Optional Grade Field & Quick-Correct Chip (`#90`)
+
+Shipped on **`main`**, Developer ID signed, Apple-notarized (`Accepted`, id `5b0f4343-9149-4ad5-8576-4cdd00fe323d`), stapled, Gatekeeper-verified (`Notarized Developer ID`), and published with an EdDSA-signed Sparkle `appcast.xml` (`sparkle:shortVersionString="1.0.3"`, `sparkle:version="36"`, Dark Mode–safe semantic HTML release notes) at `https://github.com/Alexis1537/Mistral_Terminale_Coach/releases/tag/v1.0.3`. Issue `#90` closed; Claudia's branch (`vibe/hlp-coach-47a097` / PR `#1`) remains untouched.
+
+- **Root cause diagnosed from live logs & exact Swift crops (`#90`).**
+  - On `v1.0.2`, the wide 5-crop pass read the bare corner digit correctly (`high` confidence, `6.7 s`, `845` tokens), but `gradeCornerCropsForSinglePage` applied bilinear `×3` + `CIColorControls(contrast: 1.38, saturation: 1.35)` + `CISharpenLuminance(0.65)`, burning white/black halos through the small ink strokes and darkening shadows into an extra loop. Because `OCRService.runPerPageGradeDetection` re-sent the exact same corner payload twice on disagreement (`temperature: 0.0`), the corrupted corner crop outvoted the wide crop 2-to-1.
+- **Photographic Lanczos crops & unbiased tie-breaker (`DocumentPackager.swift`, `OCRService.swift`, `#90`).**
+  - Replaced `CISharpenLuminance` and harsh contrast with single-step `CILanczosScaleTransform` + natural colors (`preserveRawColors: true` on `0–18%` corner crops and full-page context; gentle `1.08` contrast on wide tiles).
+  - Added distinct `DocumentPackager.gradeTieBreakerCropsForSinglePage` (both raw Lanczos top corners + raw full-page context) so Call 3 never repeats Call 2's corner payload on disagreement.
+  - Added `skipGradeDetection: Bool` on `OCRService.extractDocument` to bypass Vision grade calls whenever the user already supplied a grade.
+  - Live-verified **9/9** consecutive reads against `mistral-large-4-0` (`3/3` wide, `3/3` corners at `high` confidence in `6.3–9.5 s`, `3/3` full pipeline).
+- **Optional grade input & 1-click quick-correct chip (`Models.swift`, `Store.swift`, `CoachPromptBox.swift`, `CoachView.swift`, `#90`).**
+  - Added `parseManualGradeInput`, discreet inline `Note [opt.] /20` pill inside the attached-pages strip (authoritative if filled, zero friction if blank, saves ~15 s of Vision grade calls), and a 1-click `Note : X/20 ✎` / `Corriger la note` popover chip under Coach homework analyses (`Store.correctLatestHomeworkGrade`) that updates `HomeworkRecord` / Progression immediately and recalibrates the Coach's `15/20` bridge in 3 concise bullets.
+- **Automated Verification (`v1.0.3`, build 36).** `python3 scripts/gen_pbxproj.py` + `python3 scripts/check_static.py` (`RESULTAT: OK`, 37 Swift files, 119 UUIDs, 0 secrets); `xcodebuild test` (`CoachHLPTests` on macOS): **134 executed, 1 skipped, 0 failures (`** TEST SUCCEEDED **`)**, including new unit test `testDepartageNoteDistinctEtCorrectionManuelleRapide`.

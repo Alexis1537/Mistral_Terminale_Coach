@@ -3083,4 +3083,99 @@ final class StoreTests: XCTestCase {
         }
         XCTAssertEqual(callouts.count, 2, "L'alerte erreurs factuelles et le bonus 16-19/20 doivent devenir 2 encadrés distincts : \(callouts)")
     }
+
+    @MainActor
+    func testDepartageNoteDistinctEtCorrectionManuelleRapide() async {
+        // 1. Payload de départage distinct (2 coins naturels + vue entière) (#90)
+        let colorSpace = CGColorSpaceCreateDeviceRGB()
+        let ctx = CGContext(
+            data: nil, width: 1600, height: 2200, bitsPerComponent: 8, bytesPerRow: 1600 * 4,
+            space: colorSpace, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        )!
+        ctx.setFillColor(red: 0.96, green: 0.95, blue: 0.93, alpha: 1.0)
+        ctx.fill(CGRect(x: 0, y: 0, width: 1600, height: 2200))
+        let img = ctx.makeImage()!
+        let pngData = NSMutableData()
+        let dest = CGImageDestinationCreateWithData(pngData, UTType.png.identifier as CFString, 1, nil)!
+        CGImageDestinationAddImage(dest, img, nil)
+        CGImageDestinationFinalize(dest)
+        let doc = DocumentPackager.packageRawItems([("Page 1", pngData as Data)])!
+
+        let tieCrops = DocumentPackager.gradeTieBreakerCropsForSinglePage(doc.pages[0], pageNumber: 1)
+        XCTAssertEqual(tieCrops.count, 3)
+        XCTAssertTrue(tieCrops[0].label.contains("départage coin haut gauche"), tieCrops[0].label)
+        XCTAssertTrue(tieCrops[1].label.contains("départage coin haut droite"), tieCrops[1].label)
+        XCTAssertTrue(tieCrops[2].label.contains("vue entière"), tieCrops[2].label)
+
+        // 2. Vote non biaisé : large=9 vs coins=8 -> le 3e appel utilise le payload de départage distinct (3 images), PAS coins (2 images)
+        let fakeCrop = Data([0xFF, 0xD8, 0xFF, 0xD9])
+        let wideCrops = [(pageNumber: 1, crops: [("large", fakeCrop)])]
+        let cornerCrops = [(pageNumber: 1, crops: [("coin G", fakeCrop), ("coin D", fakeCrop)])]
+        let tieBreakerCrops = [(pageNumber: 1, crops: [("tie G", fakeCrop), ("tie D", fakeCrop), ("tie full", fakeCrop)])]
+        let fakeVote = FakeCoachAPI()
+        fakeVote.detectedGradeReplies = [
+            DetectedGradeReading(grade: 9, raw: "9", location: "haut-gauche", confidence: "high"),
+            DetectedGradeReading(grade: 8, raw: "8", location: "haut-gauche", confidence: "high"),
+            DetectedGradeReading(grade: 9, raw: "9", location: "haut-gauche", confidence: "high")
+        ]
+        let winner = await OCRService.runPerPageGradeDetection(
+            client: fakeVote,
+            perPageCrops: wideCrops,
+            perPageCornerCrops: cornerCrops,
+            perPageTieBreakerCrops: tieBreakerCrops
+        )
+        XCTAssertEqual(winner?.grade ?? -1, 9.0, accuracy: 0.001)
+        XCTAssertEqual(fakeVote.gradeCropCounts, [1, 2, 3], "Le 3e avis doit utiliser le payload de départage distinct (3 images)")
+
+        // 3. Parsing de la note saisie manuellement (optionnel)
+        XCTAssertEqual(parseManualGradeInput("9") ?? -1, 9.0, accuracy: 0.001)
+        XCTAssertEqual(parseManualGradeInput("11,5") ?? -1, 11.5, accuracy: 0.001)
+        XCTAssertEqual(parseManualGradeInput("13.25/20") ?? -1, 13.25, accuracy: 0.001)
+        XCTAssertEqual(parseManualGradeInput("14 sur 20") ?? -1, 14.0, accuracy: 0.001)
+        XCTAssertNil(parseManualGradeInput(""))
+        XCTAssertNil(parseManualGradeInput("25"))
+        XCTAssertNil(parseManualGradeInput("-2"))
+        XCTAssertNil(parseManualGradeInput("abc"))
+
+        // 4. Note manuelle avant envoi : court-circuite la détection Vision et enregistre directement 9/20
+        let suite = "coachHLP.tests.manualGrade.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defaults.removePersistentDomain(forName: suite)
+        let fakeAPI = FakeCoachAPI()
+        fakeAPI.ocrReply = "Texte de copie de test."
+        fakeAPI.handwritingReply = "Simple reprise du sujet."
+        fakeAPI.detectedGradeReply = DetectedGradeReading(grade: 5, raw: "5", location: "haut-gauche", confidence: "high")
+        fakeAPI.chatReply = "Analyse calée sur 9/20."
+        APIMode.override = fakeAPI
+        defer {
+            APIMode.override = nil
+            defaults.removePersistentDomain(forName: suite)
+        }
+
+        func waitUntil(_ cond: () -> Bool) async {
+            let deadline = Date().addingTimeInterval(3)
+            while !cond() && Date() < deadline {
+                try? await Task.sleep(nanoseconds: 25_000_000)
+            }
+        }
+
+        let store = AppStore(defaults: defaults)
+        store.settings.mode = "texte"
+        store.pendingHomeworkPages = doc.pages
+        store.pendingHomeworkGradeText = "9"
+        let sent = await store.submitPendingHomework(userNote: "")
+        XCTAssertTrue(sent)
+        await waitUntil { !store.chatSending }
+        XCTAssertEqual(fakeAPI.gradeCallCount, 0, "La détection Vision de note doit être ignorée quand l'élève a saisi sa note")
+        XCTAssertEqual(store.homeworkRecords.first?.grade ?? -1, 9.0, accuracy: 0.001)
+        XCTAssertTrue(store.pendingHomeworkGradeText.isEmpty)
+        XCTAssertTrue((fakeAPI.derniersMessages ?? []).contains { $0.text.contains("Note relevée sur la copie : 9/20") })
+
+        // 5. Correction rapide en 1 clic (pastille « Corriger la note »)
+        store.correctLatestHomeworkGrade(10.5)
+        await waitUntil { !store.chatSending }
+        XCTAssertEqual(store.homeworkRecords.first?.grade ?? -1, 10.5, accuracy: 0.001)
+        XCTAssertEqual(store.activeToast?.title, "Note mise à jour : 10,5/20")
+        XCTAssertTrue(fakeAPI.derniersMessages?.last?.text.contains("10,5/20") ?? false)
+    }
 }

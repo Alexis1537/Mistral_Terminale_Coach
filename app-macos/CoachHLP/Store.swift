@@ -65,6 +65,8 @@ final class AppStore {
     var lastPromptForCopy = ""
     /// Pages de devoir / manuel jointes dans le Coach (partagées entre saisie écrite, dictée et conversation vocale).
     var pendingHomeworkPages: [PackagedPage] = []
+    /// Note optionnelle saisie manuellement par l'élève avant l'envoi des pages (ex. « 9 » ou « 11,5 ») (#90).
+    var pendingHomeworkGradeText: String = ""
     var isProcessingHomework = false
     var homeworkProcessingMessage = ""
     var homeworkWarningMessage = ""
@@ -460,6 +462,7 @@ final class AppStore {
         settings = Settings()
         extraits = []
         pendingHomeworkPages = []
+        pendingHomeworkGradeText = ""
         homeworkProcessingMessage = ""
         homeworkWarningMessage = ""
         reward = RewardState()
@@ -485,21 +488,25 @@ final class AppStore {
     ) async -> Bool {
         guard !pendingHomeworkPages.isEmpty, !isProcessingHomework else { return false }
         let pagesToProcess = pendingHomeworkPages
+        let savedGradeText = pendingHomeworkGradeText
+        let manualGrade = parseManualGradeInput(savedGradeText) ?? extractGradeOutOf20(from: userNote)
         let pageCount = pagesToProcess.count
         let pagesLabel = "\(pageCount) page\(pageCount > 1 ? "s" : "")"
         let trimmedNote = userNote.trimmingCharacters(in: .whitespacesAndNewlines)
         let displayHeader = trimmedNote.isEmpty
             ? "Peux-tu analyser ce devoir corrigé (\(pagesLabel)) et les annotations de mon professeur ?"
             : trimmedNote
+        let gradeBadge = manualGrade.map { " · Note : \(formatGradeOutOf20($0))" } ?? ""
 
         // Bulle utilisateur immédiate (optimiste) + libération du champ de saisie.
         let optimisticMessage = ChatMessage(
             role: .user,
-            text: "\(displayHeader)\n\n(✓ \(pagesLabel) envoyée\(pageCount > 1 ? "s" : "") — lecture Mistral en cours…)"
+            text: "\(displayHeader)\n\n(✓ \(pagesLabel) envoyée\(pageCount > 1 ? "s" : "")\(gradeBadge) — lecture Mistral en cours…)"
         )
         chat.append(optimisticMessage)
         saveChat()
         pendingHomeworkPages = []
+        pendingHomeworkGradeText = ""
         homeworkWarningMessage = ""
         isProcessingHomework = true
         homeworkProcessingMessage = "Lecture de \(pagesLabel) en cours…"
@@ -521,6 +528,7 @@ final class AppStore {
             chat.removeAll { $0.id == optimisticMessage.id }
             saveChat()
             pendingHomeworkPages = pagesToProcess
+            pendingHomeworkGradeText = savedGradeText
             return false
         }
 
@@ -529,7 +537,8 @@ final class AppStore {
             mode: settings.ocr,
             apiKey: key,
             visionModel: settings.model,
-            analyzeHandwriting: true
+            analyzeHandwriting: true,
+            skipGradeDetection: manualGrade != nil
         ) { step in
             await MainActor.run {
                 self.homeworkProcessingMessage = step
@@ -543,6 +552,7 @@ final class AppStore {
             chat.removeAll { $0.id == optimisticMessage.id }
             saveChat()
             pendingHomeworkPages = pagesToProcess
+            pendingHomeworkGradeText = savedGradeText
             return false
         }
         if let warn = ocrResult.warning {
@@ -551,6 +561,7 @@ final class AppStore {
         sendHomework(
             userNote: userNote,
             ocrResult: ocrResult,
+            manualGrade: manualGrade,
             fromVoiceLoop: fromVoiceLoop,
             existingUserMessageID: optimisticMessage.id,
             shouldSpeak: shouldSpeak
@@ -564,6 +575,7 @@ final class AppStore {
     func sendHomework(
         userNote: String,
         ocrResult: MultiPageOCRResult,
+        manualGrade: Double? = nil,
         fromVoiceLoop: Bool = false,
         existingUserMessageID: UUID? = nil,
         shouldSpeak: @escaping () -> Bool = { true }
@@ -573,13 +585,15 @@ final class AppStore {
         let displayHeader = trimmedNote.isEmpty
             ? "Peux-tu analyser ce devoir corrigé (\(pagesLabel)) et les annotations de mon professeur ?"
             : trimmedNote
-        let meta = "✓ \(pagesLabel) envoyée\(ocrResult.pageCount > 1 ? "s" : "") · \(ocrResult.engine.rawValue)"
 
-        // Extrait la note AVANT d'assembler le prompt afin que le Coach en tienne impérativement compte (#83 / #84).
-        let detectedGrade = extractGradeOutOf20(from: trimmedNote)
+        // Extrait la note AVANT d'assembler le prompt afin que le Coach en tienne impérativement compte (#83 / #84 / #90).
+        let detectedGrade = manualGrade
+            ?? extractGradeOutOf20(from: trimmedNote)
             ?? ocrResult.detectedGrade
             ?? extractGradeOutOf20(from: ocrResult.teacherAnnotations)
             ?? extractGradeOutOf20(from: ocrResult.documentText)
+        let gradeMeta = detectedGrade.map { " · Note : \(formatGradeOutOf20($0))" } ?? ""
+        let meta = "✓ \(pagesLabel) envoyée\(ocrResult.pageCount > 1 ? "s" : "") · \(ocrResult.engine.rawValue)\(gradeMeta)"
         let gradeLine: String
         let bridgeTitle: String
         if let detectedGrade {
@@ -677,6 +691,47 @@ final class AppStore {
                 await refreshCoachObservation(for: recordSubject)
             }
         }
+    }
+
+    /// Dernier devoir analysé rattaché à la conversation active (pour la pastille de correction de note — #90).
+    var latestHomeworkRecordForActiveConversation: HomeworkRecord? {
+        guard let activeID = activeConversationID else { return nil }
+        return homeworkRecords.first { $0.conversationID == activeID }
+    }
+
+    /// Corrige en 1 clic la note du devoir de la conversation active (met à jour `HomeworkRecord` + Progression
+    /// immédiatement et demande au Coach de recaler brièvement son analyse sur la vraie note) (#90).
+    @MainActor
+    func correctLatestHomeworkGrade(_ newGrade: Double, recalibrateWithCoach: Bool = true) {
+        let clamped = max(0.0, min(20.0, (newGrade * 100).rounded() / 100))
+        let formatted = formatGradeOutOf20(clamped)
+        var previousGrade: Double? = nil
+
+        if let activeID = activeConversationID,
+           let idx = homeworkRecords.firstIndex(where: { $0.conversationID == activeID }) {
+            previousGrade = homeworkRecords[idx].grade
+            homeworkRecords[idx].grade = clamped
+            saveHomeworkRecords()
+            refreshSkillProfileFromHistory()
+            if APIMode.override == nil {
+                let recordSubject = homeworkRecords[idx].subject
+                Task { @MainActor in
+                    await refreshCoachObservation(for: recordSubject)
+                }
+            }
+        } else if let idx = homeworkRecords.firstIndex(where: { $0.subject == settings.activeSubject }) {
+            previousGrade = homeworkRecords[idx].grade
+            homeworkRecords[idx].grade = clamped
+            saveHomeworkRecords()
+            refreshSkillProfileFromHistory()
+        }
+
+        showToast("Note mise à jour : \(formatted)", icon: "checkmark.circle.fill", style: .success)
+
+        guard recalibrateWithCoach else { return }
+        let prevClause = previousGrade.map { " (et non \(formatGradeOutOf20($0)))" } ?? ""
+        let followUp = "Correction de note : j'ai eu \(formatted)\(prevClause) sur ce devoir. Peux-tu recaler brièvement ton analyse « Pourquoi tu as eu \(formatted) plutôt que 15/20 » en 3 points concis sans répéter tout le reste ?"
+        sendChat(followUp)
     }
 
     // MARK: - Atelier ciblé HLP (#65) : Rappel → Transfert → Prépabac → Bloc 45 min → Correction & Débriefing
