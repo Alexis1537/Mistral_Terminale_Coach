@@ -378,4 +378,15 @@ Shipped on **`main`** (`a8cabe5`), Developer ID signed, Apple-notarized (`Accept
 - `OCRService.runPerPageGradeDetection`: explicit-fraction `high` readings still early-exit; bare-digit or medium/low readings are confirmed by 1–2 corner-crop reads resolved by `majorityGradeVote` (strict majority on quarter-point buckets, else highest confidence; third read on disagreement). Timeout on the wide read falls back to the small corner payload.
 - `FakeCoachAPI` gained a grade-reply queue (`detectedGradeReplies`, `gradeCallCount`, `gradeCropCounts`); new test `testVoteMajoritaireEtZoomsCoinsPourChiffreNuDeNote` covers corner crops, vote rules, single-call early exit, 3-call correction of a wrong "high" bare digit, and timeout fallback.
 - GitHub issue **#89** filed (no student data in it). `check_static.py`: OK. `xcodebuild test` CoachHLPTests: **TEST SUCCEEDED, 0 failures**.
-- **Next:** commit is local on `main`; cut notarized `v1.0.2` (build 35) via `scripts/release_macos.sh` when approved, then close #89.
+
+## Update, 6 December 2026 — `v1.0.2` (build 35) shipped (`#89`)
+
+Shipped on **`main`** (`07b83af` + version bump), Developer ID signed, Apple-notarized (`Accepted`, id `458ff79c-cea9-4d9d-923c-38b9524b7141`), stapled, Gatekeeper-verified (`Notarized Developer ID`), and published with an EdDSA-signed Sparkle `appcast.xml` (including Dark Mode–safe semantic HTML release notes, `sparkle:shortVersionString="1.0.2"`, `sparkle:version="35"`) at `https://github.com/Alexis1537/Mistral_Terminale_Coach/releases/tag/v1.0.2`. Issue `#89` closed; Claudia's branch (`vibe/hlp-coach-47a097` / PR `#1`) remains untouched.
+
+- **Automated Verification (`v1.0.2`, build 35).** `python3 scripts/gen_pbxproj.py` + `python3 scripts/check_static.py` (`RESULTAT: OK`, 37 Swift files, 119 UUIDs, 0 secrets); `xcodebuild test` (`CoachHLPTests` on macOS): **133 executed, 1 skipped, 0 failures (`** TEST SUCCEEDED **`)**.
+
+### Resume Here Next
+
+- **Real-homework field test:** update Claudia's Mac via **Réglages → Vérifier les mises à jour** (Sparkle `v1.0.2`, build 35) and verify bare corner-digit grade accuracy alongside real HLP and Philosophie copies (factual-error flagging, Prépabac cross-references, editorial layout, French Voxtral TTS clarity).
+- **Known future speed target (if needed):** `marginMs` (~57.7 s on 3 pages) remains the main latency contributor in `OCRService.runVisionHandwritingParallel`; optimizing per-page margin Vision payload/prompt can bring total ingestion under ~25 s in a future `v1.0.3` (build 36) if needed.
+- Remaining open GitHub issues: `#2` (Epic) and `#16` (SwiftData migration).
